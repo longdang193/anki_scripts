@@ -1,0 +1,609 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optimized Anki Card Template</title>
+    <style>
+        /* Global Styles & Reset/Base (if any, simplified here) */
+        body {
+            padding-bottom: 70px; /* Space for fixed bottom buttons */
+        }
+
+        .linkRender a.noteLink {
+            color: #007bff;
+            text-decoration: none;
+        }
+        .linkRender a.noteLink:hover {
+            text-decoration: underline;
+        }
+
+        /* Pronunciation Dot + Tooltip */
+        .pronunciation-tooltip {
+            position: relative;
+            display: inline-block;
+            width: 0.5em; height: 0.5em;
+            border-radius: 50%;
+            background-color: #777;
+            vertical-align: middle;
+            cursor: pointer;
+            margin: 0 0.1em;
+        }
+        .pronunciation-tooltip .tooltiptext {
+            visibility: hidden;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 4px;
+            padding: 5px 8px;
+            position: absolute;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .pronunciation-tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* Bold inline differences */
+        .bold {
+            font-weight: bold;
+            text-decoration: underline;
+        }
+
+        /* Gender Section */
+        .gender-bg {
+            border-radius: 5px;
+            width: 100%;
+            padding: 5px 0;
+            display: inline-block;
+            text-align: center;
+            text-shadow: 2px 2px 4px rgba(0,0,0,1);
+            color: white;
+        }
+        .blue-bg { background-color: navy; }
+        .pink-bg { background-color: pink; }
+        .gray-bg { background-color: gray; }
+        .purple-bg { background-color: purple; }
+
+        /* Containers */
+        .inline-container {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            text-align: left;
+        }
+        .section-title {
+            margin-left: -0.5em;
+            color: #a1aeb1;
+            text-decoration: none;
+        }
+
+        /* Tag & Word Containers */
+        .tag-container, .word-container {
+            position: fixed;
+            right: 0;
+            background-color: rgba(255,255,255,0.7);
+            padding: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border-radius: 4px;
+            z-index: 10000;
+            font-size: 14px;
+            color: black;
+        }
+        .tag-container { top: 20px; }
+        .word-container { top: 100px; }
+
+        @media (max-width: 768px), (max-height: 768px) {
+            .tag-container, .word-container { display: none; }
+        }
+
+        /* IFrame */
+        .mobile_top { display: none !important; }
+        .entry { margin-top: 50px; }
+        .iframe-container {
+            display: none;
+            margin-top: 20px;
+        }
+        .iframe-container iframe {
+            width: 100%;
+            height: 500px;
+            border: none;
+        }
+
+        /* Bottom-fixed buttons */
+        .bottom-fixed {
+            position: fixed;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(255,255,255,0.3);
+            padding: 8px 15px;
+            box-shadow: 0 0px 12px rgba(0,0,0,0.15);
+            border-radius: 20px;
+            white-space: nowrap;
+            z-index: 9999;
+        }
+        .bottom-fixed button {
+            background-color: rgba(38,167,222,0.75);
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            padding: 10px 15px;
+            border: none;
+            cursor: pointer;
+            margin: 0 5px;
+            border-radius: 15px;
+            transition: background-color 0.2s ease, transform 0.2s ease;
+        }
+        .bottom-fixed button:hover {
+            background-color: rgba(38,167,222,1);
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+
+    <div style="font-family:'Lucida Console',monospace;font-size:30px;text-align:center;line-height:1.2;" class="linkRender">
+        {{edit:WORD}}
+    </div>
+
+    <div class="pronunciation-target" style="font-size:25px;text-align:center;word-spacing:0.5em;color:#FF4500;">
+        {{edit:Noun forms}}
+    </div>
+    <div class="pronunciation-target" style="font-size:25px;text-align:center;color:#808b8d;">
+        {{edit:Verb forms}}
+    </div>
+
+    {{#Gender}}
+    <div id="genderContainer" class="gender-bg linkRender">{{edit:Gender}}</div>
+    {{/Gender}}
+
+    <div style="font-family:Arial,sans-serif;font-size:20px;text-align:center;" class="linkRender">
+        {{edit:Phonetic symbols}}
+    </div>
+    <div style="text-align:center;line-height:1.2;">
+        <div class="linkRender">
+            {{Pronunciation}}
+        </div>
+    </div>
+
+    {{#base_form}}
+    <div>
+        <span class="section-title">basic form:</span>
+        <div class="inline-container">
+            <!-- Added id here for highlighting -->
+            <div style="font-family:Arial,sans-serif;font-size:20px;" class="linkRender">
+                <b id="basicFormContent">{{edit:base_form}}</b>
+            </div>
+            <div style="margin-left:5px;">
+                {{edit:Phonetic symbols (for Basic Form)}}
+            </div>
+            <div class="linkRender">
+                {{edit:Pronunciation (for Basic Form)}}
+            </div>
+        </div>
+    </div>
+    {{/base_form}}
+
+    <!-- Hidden for boldMatchingWords -->
+    <div id="wordMeaning" style="display:none;" class="linkRender">{{edit:WORD}}</div>
+    <div id="basicFormMeaning" style="display:none;" class="linkRender">{{base_form}}</div>
+    <div id="differentFormsMeaning" style="display:none;" class="linkRender">{{Different forms}}</div>
+
+    {{#MEANING}}
+    <div id="meaning" style="font-size:20px;margin-bottom:5px;">
+        <span class="section-title">meaning:</span>
+        <span id="meaningContent" class="linkRender" style="color:#0099FF;font-size:22px;">
+            {{edit:MEANING}}
+        </span>
+    </div>
+    <div class="inline-container" style="font-size:20px;text-align:left;">
+        <div id="contextShuffled">
+            <span id="contextShuffledContent" class="linkRender">{{edit:context_de}}</span>
+        </div>
+        <div id="audiomoney" class="linkRender">{{context_de_audio}}</div>
+    </div>
+    <div style="font-size:20px;font-style:italic;" class="linkRender">
+        {{edit:context_en}}
+    </div>
+    {{/MEANING}}
+
+    {{#meaning_2}}
+    <br>
+    <div id="meaning2" style="font-size:20px;margin-bottom:5px;">
+        <span id="meaning2Content" class="linkRender" style="color:#0099FF;font-size:22px;">
+            {{edit:meaning_2}}
+        </span>
+    </div>
+    <div class="inline-container" style="font-size:20px;">
+        <div id="contextDe2">
+            <span id="contextDe2Content" class="linkRender">{{edit:context_de_2}}</span>
+        </div>
+        <div class="linkRender">{{context_de_2_audio}}</div>
+    </div>
+    <div style="font-size:20px;font-style:italic;" class="linkRender">
+        {{edit:context_en_2}}
+    </div>
+    {{/meaning_2}}
+
+    {{#meaning_3}}
+    <br>
+    <div id="meaning3" style="font-size:20px;margin-bottom:5px;">
+        <span id="meaning3Content" class="linkRender" style="color:#0099FF;font-size:22px;">
+            {{edit:meaning_3}}
+        </span>
+    </div>
+    <div class="inline-container" style="font-size:20px;">
+        <div id="contextDe3">
+            <span id="contextDe3Content" class="linkRender">{{edit:context_de_3}}</span>
+        </div>
+        <div class="linkRender">{{context_de_3_audio}}</div>
+    </div>
+    <div style="font-size:20px;font-style:italic;" class="linkRender">
+        {{edit:context_en_3}}
+    </div>
+    {{/meaning_3}}
+
+    {{#meaning_4}}
+    <br>
+    <div id="meaning4" style="font-size:20px;margin-bottom:5px;">
+        <span id="meaning4Content" class="linkRender" style="color:#0099FF;font-size:22px;">
+            {{edit:meaning_4}}
+        </span>
+    </div>
+    <div class="inline-container" style="font-size:20px;">
+        <div id="contextDe4">
+            <span id="contextDe4Content" class="linkRender">{{edit:context_de_4}}</span>
+        </div>
+        <div class="linkRender">{{context_de_4_audio}}</div>
+    </div>
+    <div style="font-size:20px;font-style:italic;" class="linkRender">
+        {{edit:context_en_4}}
+    </div>
+    {{/meaning_4}}
+
+    {{#THINK}}
+    <div><br>
+        <span class="section-title">think:</span>
+        <div class="main_image {{Tags}} linkRender">{{edit:THINK}}</div>
+    </div>
+    {{/THINK}}
+
+    <br>
+
+    {{#Genitiv Singular}}
+    <div style="font-size:16px;">
+        <span class="section-title">genitive singular:</span>
+        <div id="genitivSingular" class="linkRender">{{edit:Genitiv Singular}}</div>
+    </div>
+    {{/Genitiv Singular}}
+
+    {{#Plural}}
+    <div style="font-size:16px;">
+        <span class="section-title">plural:</span>
+        <div id="plural" class="linkRender">{{edit:Plural}}</div>
+    </div>
+    {{/Plural}}
+
+    {{#Third-person singular Present tense}}
+    <div style="font-size:16px;">
+        <span class="section-title">third-person singular present tense:</span>
+        <div id="thirdPersonSingularPresent" class="linkRender">
+            {{edit:Third-person singular Present tense}}
+        </div>
+    </div>
+    {{/Third-person singular Present tense}}
+
+    {{#Simple past tense}}
+    <div style="font-size:16px;">
+        <span class="section-title">simple past tense:</span>
+        <div id="simplePastTense" class="linkRender">{{edit:Simple past tense}}</div>
+    </div>
+    {{/Simple past tense}}
+
+    {{#Perfect tense}}
+    <div style="font-size:16px;">
+        <span class="section-title">perfect tense:</span>
+        <div id="perfectTense" class="linkRender">{{edit:Perfect tense}}</div>
+    </div>
+    {{/Perfect tense}}
+
+    <!-- Hidden for boldDifferences -->
+    <div id="basicFormForDiff" style="display:none;" class="linkRender">{{base_form}}</div>
+    <div id="wordForDiff" style="display:none;" class="linkRender">{{edit:WORD}}</div>
+
+    {{#see_also}}
+    <br>
+    <span class="section-title">see also:</span>
+    <div id="see_also_content" class="linkRender" style="line-height:1.3;">
+        {{edit:see_also}}
+    </div>
+    {{/see_also}}
+
+    <div class="tag-container linkRender">
+        <div><span class="tags">tag:</span></div>
+        <div>{{edit:Tags}}</div>
+    </div>
+
+    {{#WordContainer}}
+    <div class="word-container linkRender">
+        noise: <div>{{edit:WordContainer}}</div>
+    </div>
+    {{/WordContainer}}
+
+    <br>
+    <div class="main_image {{Tags}}">{{edit:Image}}</div>
+
+    <div class="content">
+        <div id="iframeContainer" class="iframe-container">
+            <iframe id="myFrame" src=""></iframe>
+        </div>
+    </div>
+
+    <div class="bottom-fixed">
+        <button onclick="showFaztaa()">Faztaa</button>
+        <button onclick="showDwds()">DWDS</button>
+    </div>
+
+    <script>
+        // Pronunciation wrapping
+        function wrapPronunciationsIn(selector) {
+            document.querySelectorAll(selector).forEach(el => {
+                if (el.dataset.processedPronunciation) return;
+                el.innerHTML = el.innerHTML.replace(
+                    /\[\(\s*([^)\]]+?)\s*\)\]/g,
+                    (_, pron) => `
+                        <span class="pronunciation-tooltip">
+                            <span class="tooltiptext">${pron.trim()}</span>
+                        </span>
+                    `
+                );
+                el.dataset.processedPronunciation = 'true';
+            });
+        }
+        wrapPronunciationsIn('.hide_context');
+        wrapPronunciationsIn('.pronunciation-target');
+
+        // Gender background
+        {{#Gender}}
+        (function(){
+            const c = document.getElementById('genderContainer');
+            if (!c) return;
+            const t = c.textContent.trim();
+            c.classList.remove('blue-bg','pink-bg','purple-bg','gray-bg');
+            c.style.background = '';
+            if (t==='der')       c.classList.add('blue-bg');
+            else if (t==='die')  c.classList.add('pink-bg');
+            else if (t==='das')  c.classList.add('purple-bg');
+            else if (t==='die (plural)') c.classList.add('gray-bg');
+            else if (t.includes('der/die')||t.includes('die/der'))
+                c.style.background='linear-gradient(to right,navy 50%,pink 50%)';
+            else if (t.includes('der/das')||t.includes('das/der'))
+                c.style.background='linear-gradient(to right,navy 50%,purple 50%)';
+            else if (t==='die/das'||t==='das/die')
+                c.style.background='linear-gradient(to right,pink 50%,purple 50%)';
+            else if (t==='die (plural)/der'||t==='der/die (plural)')
+                c.style.background='linear-gradient(to right,gray 50%,navy 50%)';
+        })();
+        {{/Gender}}
+
+        // Auto-play basic-form audio
+        (function(){
+            async function playMoney(){
+                const x = document.querySelector("#audiomoney .soundLink, #audiomoneyBasicForm .replaybutton");
+                if(x){ x.click(); }
+            }
+            if (typeof onShownHook!=='undefined') onShownHook.push(playMoney);
+        })();
+
+        // Bold matches and wrap pronunciations in meanings
+        (function(){
+            function boldMatchingWords(id){
+                const cont = document.getElementById(id);
+                if(!cont) return;
+                const word = document.getElementById('wordMeaning')?.innerText.trim()||'';
+                const basic = document.getElementById('basicFormMeaning')?.innerText.trim()||'';
+                const diff  = document.getElementById('differentFormsMeaning')?.innerText.trim()||'';
+                let arr = [];
+                if(word) arr.push(word);
+                if(basic && basic.toLowerCase()!==word.toLowerCase()) arr.push(basic);
+                diff.split(';').map(w=>w.trim()).filter(w=>w && w.toLowerCase()!==word.toLowerCase()&&w.toLowerCase()!==basic.toLowerCase()).forEach(w=>arr.push(w));
+                if(!arr.length) return;
+                arr.sort((a,b)=>b.length-a.length);
+                const esc = s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+                const pat = arr.map(esc).join('|');
+                const re = new RegExp(`(?<![\\p{L}\\p{N}_])(${pat})(?![\\p{L}\\p{N}_])`,'giu');
+                const walker = document.createTreeWalker(cont,NodeFilter.SHOW_TEXT);
+                let n, nodes=[];
+                while(n=walker.nextNode()) nodes.push(n);
+                nodes.forEach(textNode=>{
+                    const p = textNode.parentNode;
+                    if(!p||p.nodeName==='B'||['SCRIPT','STYLE'].includes(p.nodeName)) return;
+                    const orig = textNode.nodeValue;
+                    const repl = orig.replace(re,'<b>$1</b>');
+                    if(repl!==orig){
+                        const df = document.createDocumentFragment();
+                        const tmp = document.createElement('div');
+                        tmp.innerHTML = repl;
+                        while(tmp.firstChild) df.appendChild(tmp.firstChild);
+                        p.replaceChild(df,textNode);
+                    }
+                });
+            }
+            function wrapPron(id){
+                const el = document.getElementById(id);
+                if(!el||el.dataset.processedPron) return;
+                el.innerHTML = el.innerHTML.replace(
+                    /\[\(\s*([^)\]]+?)\s*\)\]/g,
+                    (_,pron)=>`
+                        <span class="pronunciation-tooltip">
+                            <span class="tooltiptext">${pron.trim()}</span>
+                        </span>`
+                );
+                el.dataset.processedPron='true';
+            }
+            ['meaningContent','meaning2Content','meaning3Content','meaning4Content'].forEach(id=>{
+                if(document.getElementById(id)){
+                    boldMatchingWords(id);
+                    wrapPron(id);
+                }
+            });
+            [['contextShuffledContent'],['contextDe2Content'],['contextDe3Content'],['contextDe4Content']].forEach(ids=>{
+                ids.forEach(id=>{
+                    if(document.getElementById(id)){
+                        boldMatchingWords(id);
+                        wrapPron(id);
+                    }
+                });
+            });
+        })();
+
+        // Combined highlighting for see_also & basic form
+
+        (function(){
+            const targets = ['see_also_content','basicFormContent'];
+            const colorMap = { die:'pink', der:'navy', das:'purple', plural:'gray' };
+            targets.forEach(id=>{
+                const el = document.getElementById(id);
+                if(!el||el.dataset.processedHighlight) return;
+                let html = el.innerHTML.replace(/<br\s*\/?>/g,
+                    "<div style='border-bottom:1px dotted #aaa;margin:5px 0;'></div>"
+                );
+                for(const [word,color] of Object.entries(colorMap)){
+                    const re = new RegExp(`\\b${word}\\b`,'g');
+                    html = html.replace(re, m=>`
+                        <span style="
+                            background-color:${color};
+                            color:white;
+                            padding:0 5px;
+                            border-radius:3px;
+                            text-shadow:1px 1px 2px rgba(0,0,0,0.7);
+                        ">${m}</span>
+                    `);
+                }
+                el.innerHTML = html;
+                el.dataset.processedHighlight = 'true';
+            });
+        })();
+
+        // IFrame loaders
+        function showFaztaa(){
+            const w = document.getElementById('wordMeaning');
+            if(!w) return;
+            const word = w.innerText.replace(/\s*\(.*?\)\s*/g,'').trim();
+            const c = document.getElementById('iframeContainer');
+            const f = document.getElementById('myFrame');
+            c.style.display='block';
+            f.src = `https://faztaa.com/search/word/${encodeURIComponent(word)}?hl=en`;
+            c.scrollIntoView({behavior:'smooth'});
+        }
+        function showDwds(){
+            const w = document.getElementById('wordMeaning');
+            if(!w) return;
+            const word = w.innerText.replace(/\s*\(.*?\)\s*/g,'').trim();
+            const c = document.getElementById('iframeContainer');
+            const f = document.getElementById('myFrame');
+            c.style.display='block';
+            f.src = `https://www.dwds.de/?q=${encodeURIComponent(word)}&from=wb`;
+            c.scrollIntoView({behavior:'smooth'});
+        }
+
+        // AnkiNoteLinker
+        var disableLinks = false;
+        if (!window.AnkiNoteLinkerIsActive) {
+            const renderLinks = () => {
+                document.querySelectorAll('.linkRender').forEach(el => {
+                    el.innerHTML = el.innerHTML.replace(
+                        /\[((?:[^\[]|\\\[)*)\|nid(\d{13})\]/g,
+                        (m,title,nid) => {
+                            title = title.replace(/\\\[/g,'[');
+                            let link;
+                            if(document.documentElement.classList.contains('iphone')||
+                               document.documentElement.classList.contains('ipad')){
+                                link = `anki://x-callback-url/search?query=nid%3a${nid}`;
+                            } else try {
+                                window.jsAPI ||= new AnkiDroidJS({version:"0.0.3",developer:"github.com/gugutu"});
+                                link = `javascript:window.jsAPI.ankiSearchCard(\`nid:${nid}\`)`;
+                            } catch {
+                                link = `https://ankiuser.net/edit/${nid}' target='_blank`;
+                            }
+                            return disableLinks ? title : `<a href='${link}' class='noteLink'>${title}</a>`;
+                        }
+                    );
+                });
+            };
+            document.readyState!=='loading'
+                ? renderLinks()
+                : document.addEventListener('DOMContentLoaded',renderLinks,{once:true});
+        }
+    </script>
+</body>
+</html>
+
+
+
+
+{{#wave_pronunciation}}
+<!-- Load player styles (you can also @import this in the Styling tab) -->
+<link rel="stylesheet" href="_player.css">
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<!-- Inline initialization (Anki substitutes here) -->
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  // Create plain JS values after substitution
+  const cfg = {
+    wave: "{{wave_pronunciation}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  };
+
+  initPlayer(cfg);
+</script>
+{{/wave_pronunciation}}
+</body>
+</html>

@@ -1,0 +1,95 @@
+<link rel="stylesheet" href="_gv_card-base.css">
+<link rel="stylesheet" href="_gv_card-components.css">
+
+<section class="gv-card">
+  <header class="gv-word-header linkRender">
+    {{edit:WORD}}
+  </header>
+
+  {{#Noun forms}}
+  <section class="gv-section gv-section--forms">
+    <span class="gv-section-title">Noun Forms</span>
+    <span class="gv-forms-value">(-?, -?)</span>{{type:Noun forms}}
+  </section>
+  {{/Noun forms}}
+
+  {{#Verb forms}}
+  <section class="gv-section gv-section--forms">
+    <span class="gv-section-title">Verb Forms</span>
+    <span class="gv-forms-value">???</span>{{type:Verb forms}}
+  </section>
+  {{/Verb forms}}
+
+  <section class="gv-section gv-phonetics linkRender">
+    {{edit:Phonetic symbols}}
+  </section>
+
+  <section class="gv-section gv-pronunciation linkRender" id="audiomoney">
+    {{Pronunciation}}
+  </section>
+
+  {{#context_de}}
+  <section class="gv-contexts">
+    <div id="contextShuffled" class="gv-context-link linkRender">{{context_de}}</div>
+    <div class="gv-context-line">
+      (1) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:context_de}}</span>
+    </div>
+  </section>
+  {{/context_de}}
+
+  {{#context_de_2}}
+  <section class="gv-contexts">
+    <div id="contextShuffled2" class="gv-context-link linkRender">{{context_de_2}}</div>
+    <div class="gv-context-line">
+      (2) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:context_de_2}}</span>
+    </div>
+  </section>
+  {{/context_de_2}}
+
+  {{#context_de_3}}
+  <section class="gv-contexts">
+    <div id="contextShuffled3" class="gv-context-link linkRender">{{context_de_3}}</div>
+    <div class="gv-context-line">
+      (3) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:context_de_3}}</span>
+    </div>
+  </section>
+  {{/context_de_3}}
+
+</section>
+
+<section id="gv-data-cache" class="gv-hidden">
+  <span data-key="word" class="linkRender">{{edit:WORD}}</span>
+  <span data-key="base" class="linkRender">{{base_form}}</span>
+  <span data-key="variants" class="linkRender">{{Different forms}}</span>
+</section>
+
+<script type="module">
+  import { boldMatchingContext } from "./_gv_contextHighlighter.js";
+  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+  import { initPronunciationAutoplay } from "./_gv_audioAutoplay.js";
+
+  const cache = document.querySelector("#gv-data-cache");
+  const readValue = (key) =>
+    cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+
+  const data = {
+    word: readValue("word"),
+    baseForm: readValue("base"),
+    variants: readValue("variants")
+  };
+
+  boldMatchingContext(data);
+  wrapPronunciations();
+  initPronunciationAutoplay({ selector: "#audiomoney" });
+</script>
+
+<script>
+  document.querySelectorAll(".hide_context[data-tags]").forEach((el) => {
+    const tags = (el.dataset.tags || "").toLowerCase();
+    if (tags.includes("noun")) {
+      el.classList.add("noun");
+    } else {
+      el.classList.remove("noun");
+    }
+  });
+</script>

@@ -1,0 +1,87 @@
+{{#show_reverse}}
+<link rel="stylesheet" href="_gv_card-base.css">
+<link rel="stylesheet" href="_gv_card-components.css">
+
+<section class="gv-card gv-card--reverse">
+  <section id="gv-data-cache" class="gv-hidden">
+    <span data-key="word" class="linkRender">{{WORD}}</span>
+    <span data-key="base" class="linkRender">{{base_form}}</span>
+    <span data-key="variants" class="linkRender">{{Different forms}}</span>
+  </section>
+
+  {{#MEANING}}
+  <section class="gv-section gv-meaning">
+    <div class="gv-meaning-text" id="meaning">{{MEANING}}</div>
+    <div class="gv-meaning-context">
+      <div id="contextShuffled" class="linkRender">{{context_de}}</div>
+    </div>
+    <div class="gv-meaning-translation linkRender">{{context_en}}</div>
+  </section>
+  {{/MEANING}}
+
+  {{#meaning_2}}
+  <section class="gv-section gv-meaning">
+    <div class="gv-meaning-text" id="meaning2">{{meaning_2}}</div>
+    <div class="gv-meaning-context">
+      <div id="contextDe2" class="linkRender">{{context_de_2}}</div>
+    </div>
+    <div class="gv-meaning-translation linkRender">{{context_en_2}}</div>
+  </section>
+  {{/meaning_2}}
+
+  {{#meaning_3}}
+  <section class="gv-section gv-meaning">
+    <div class="gv-meaning-text" id="meaning3">{{meaning_3}}</div>
+    <div class="gv-meaning-context">
+      <div id="contextDe3" class="linkRender">{{context_de_3}}</div>
+    </div>
+    <div class="gv-meaning-translation linkRender">{{context_en_3}}</div>
+  </section>
+  {{/meaning_3}}
+
+  {{#meaning_4}}
+  <section class="gv-section gv-meaning">
+    <div class="gv-meaning-text" id="meaning4">{{meaning_4}}</div>
+    <div class="gv-meaning-context">
+      <div id="contextDe4" class="linkRender">{{context_de_4}}</div>
+    </div>
+    <div class="gv-meaning-translation linkRender">{{context_en_4}}</div>
+  </section>
+  {{/meaning_4}}
+
+  <button type="button" class="gv-hint-button" id="hintButton">Show Hint</button>
+</section>
+
+<script type="module">
+  import { initConcealWords } from "./_gv_concealWords.js";
+  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+
+  const cache = document.querySelector("#gv-data-cache");
+  const readValue = (key) =>
+    cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+
+  const dataCache = {
+    word: readValue("word"),
+    baseForm: readValue("base"),
+    variants: readValue("variants")
+  };
+
+  const fieldIds = [
+    "meaning",
+    "contextShuffled",
+    "meaning2",
+    "contextDe2",
+    "meaning3",
+    "contextDe3",
+    "meaning4",
+    "contextDe4"
+  ];
+
+  wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4", true);
+  initConcealWords({
+    dataCache,
+    fieldIds,
+    hintButtonId: "hintButton"
+  });
+</script>
+{{/show_reverse}}

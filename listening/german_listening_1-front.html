@@ -1,0 +1,40 @@
+{{#02_transcript}}
+<link rel="stylesheet" href="_gv_card-base.css">
+<link rel="stylesheet" href="_gv_card-components.css">
+<script defer src="_cloze_anything_0.3.js"></script>
+
+<div class="clozed-content">
+<div id="cloze" data-card="{{Card}}" data-separators class="linkRender">
+  {{edit:02_transcript}}
+</div>
+</div>
+
+<script type="module">
+  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+  import { applySeparators } from "./_gv_separators.js";
+
+  // Wait for cloze script to process first
+  const initAfterCloze = () => {
+    const clozeEl = document.getElementById("cloze");
+    if (!clozeEl) return;
+
+    // Apply separators to split <br> tags into dotted lines
+    applySeparators({
+      selector: "#cloze",
+      itemClass: "gv-separator-item"
+    });
+
+    // Apply pronunciation tooltips for [(...)] patterns
+    wrapPronunciations("#cloze");
+  };
+
+  // Try after DOM is ready and give cloze script time to run
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      setTimeout(initAfterCloze, 100);
+    });
+  } else {
+    setTimeout(initAfterCloze, 100);
+  }
+</script>
+{{/02_transcript}}

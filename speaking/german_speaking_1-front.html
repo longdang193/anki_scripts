@@ -1,0 +1,89 @@
+<link rel="stylesheet" href="_gv_card-base.css">
+<link rel="stylesheet" href="_gv_card-components.css">
+
+<div id="transcript" class="transcript linkRender" data-separators style="font-size: 20px;">{{edit:transcript}}</div>
+
+<script>
+(() => {
+  const root = document.getElementById('transcript');
+  if (!root || root.dataset.speakerBolded) return;
+  root.dataset.speakerBolded = '1';
+
+  const RE = /(Speaker\s*(?:1|2):)/g;
+
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(node) {
+        if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+        // Skip nodes inside bold/strong tags
+        let p = node.parentNode;
+        while (p && p !== root) {
+          if (p.nodeName === 'B' || p.nodeName === 'STRONG') {
+            return NodeFilter.FILTER_REJECT;
+          }
+          p = p.parentNode;
+        }
+        // Just check for the text pattern without consuming regex state
+        return node.nodeValue.match(RE)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      }
+    }
+  );
+
+  const targets = [];
+  while (walker.nextNode()) targets.push(walker.currentNode);
+
+  targets.forEach(textNode => {
+    const text = textNode.nodeValue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let m;
+
+    while ((m = RE.exec(text)) !== null) {
+      if (m.index > last) {
+        frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      }
+      const b = document.createElement('b');
+      b.textContent = m[1];
+      frag.appendChild(b);
+      last = m.index + m[1].length;
+    }
+    if (last < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(last)));
+    }
+    textNode.parentNode.replaceChild(frag, textNode);
+  });
+})();
+</script>
+
+<script type="module">
+  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+  import { applySeparators } from "./_gv_separators.js";
+
+  // Wait for speaker bolding script to process first
+  const initAfterSpeakerBold = () => {
+    const transcriptEl = document.getElementById("transcript");
+    if (!transcriptEl) return;
+
+    // Apply separators to split <br> tags into dotted lines
+    applySeparators({
+      selector: "#transcript",
+      itemClass: "gv-separator-item"
+    });
+
+    // Apply pronunciation tooltips for [(...)] patterns
+    wrapPronunciations("#transcript");
+  };
+
+  // Run after speaker bolding script completes
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      setTimeout(initAfterSpeakerBold, 100);
+    });
+  } else {
+    setTimeout(initAfterSpeakerBold, 100);
+  }
+</script>

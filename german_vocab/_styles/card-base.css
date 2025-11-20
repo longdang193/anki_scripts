@@ -1,0 +1,214 @@
+@import url("_editor_button_styles.css");
+
+:root {
+  --gv-font-heading: "Lucida Console", monospace;
+  --gv-font-body: "Radio Canada", Arial, sans-serif;
+  --gv-color-accent: #ff4500;
+  --gv-color-muted: #a1aeb1;
+  --gv-color-bold: #0099ff;
+  --gv-color-tooltip-bg: #333;
+  --gv-color-tooltip-text: #fff;
+  --gv-space-xs: 0.25rem;
+  --gv-space-sm: 0.5rem;
+  --gv-space-md: 1rem;
+}
+
+.card {
+  font-family: var(--gv-font-body);
+  font-size: 20px;
+  line-height: 1.2;
+  padding: 0 5em;
+}
+
+@media (max-width: 767px) {
+  .card {
+    padding: 0 0.75em;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  .card {
+    padding: 0 1.5em;
+  }
+}
+
+@media (min-width: 992px) {
+  .card {
+    padding: 0 5em;
+  }
+}
+
+code#typeans {
+  font-family: "Lucida Console";
+  font-weight: bold;
+}
+
+#typeans {
+  font-size: 25px;
+}
+
+.column-container {
+  display: flex;
+  flex-direction: row;
+}
+
+.left-column {
+  flex: 0 0 30%;
+  padding-right: 10px;
+}
+
+.right-column {
+  flex: 0 0 70%;
+  padding-left: 10px;
+}
+
+.replay-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.explicit:not(:hover),
+.mobile .explicit:not(:active),
+.iphone .explicit:not(:active) {
+  filter: blur(20px);
+}
+
+a {
+  color: var(--gv-color-accent) !important;
+  text-decoration: underline;
+}
+
+.noun.hide_context:not(:hover) {
+  filter: blur(10px);
+}
+
+.noun.hide_context:hover {
+  filter: none;
+}
+
+.card img {
+  display: block;
+  max-width: 500px;
+  max-height: 500px;
+  height: auto;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.gv-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gv-space-sm);
+  text-align: center;
+  color: #111;
+  position: relative;
+  padding-top: 2rem;
+}
+
+.gv-word-header {
+  font-family: var(--gv-font-heading);
+  font-size: 28px;
+}
+
+.gv-section {
+  font-size: 18px;
+  line-height: 1.4;
+  margin-bottom: var(--gv-space-xs);
+}
+
+.gv-section-title {
+  color: var(--gv-color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8em;
+  display: block;
+  margin-bottom: var(--gv-space-xs);
+}
+
+.gv-forms-value,
+.gv-phonetics,
+.gv-pronunciation,
+.gv-context-line,
+.gv-gender {
+  color: var(--gv-color-accent);
+  font-size: 20px;
+}
+
+.gv-phonetics,
+.gv-pronunciation {
+  color: #111;
+}
+
+.gv-pronunciation {
+  display: flex;
+  justify-content: center;
+}
+
+.gv-contexts {
+  font-size: 16px;
+}
+
+.gv-context-line {
+  display: inline-block;
+  color: inherit;
+}
+
+.hide_context {
+  display: inline;
+}
+
+.linkRender b {
+  font-weight: bold;
+  color: var(--gv-color-bold);
+}
+
+.gv-hidden {
+  display: none !important;
+}
+
+.nightMode,
+.night_mode {
+  background-color: #121212;
+  color: #f5f5f5;
+}
+
+.nightMode .card,
+.night_mode .card {
+  background-color: #121212;
+  color: #f5f5f5;
+}
+
+.nightMode .gv-card,
+.night_mode .gv-card {
+  color: #f5f5f5;
+}
+
+.nightMode .gv-section-title,
+.night_mode .gv-section-title {
+  color: #b0bec5;
+}
+
+.nightMode .gv-section,
+.night_mode .gv-section {
+  color: #f5f5f5;
+}
+
+.nightMode .gv-section.gv-phonetics,
+.nightMode .gv-section.gv-pronunciation,
+.nightMode .gv-section.gv-section--forms,
+.nightMode .gv-section.gv-section--gender,
+.night_mode .gv-section.gv-phonetics,
+.night_mode .gv-section.gv-pronunciation,
+.night_mode .gv-section.gv-section--forms,
+.night_mode .gv-section.gv-section--gender {
+  color: #f5f5f5;
+}
+
+.nightMode .gv-forms-value,
+.nightMode .gv-phonetics,
+.nightMode .gv-pronunciation,
+.night_mode .gv-forms-value,
+.night_mode .gv-phonetics,
+.night_mode .gv-pronunciation {
+  color: #f5f5f5;
+}
