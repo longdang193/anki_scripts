@@ -1,0 +1,3 @@
+[submodule "wavesurfer_anki"]
+	path = wavesurfer_anki
+	url = https://github.com/longdang193/wavesurfer_anki.git
