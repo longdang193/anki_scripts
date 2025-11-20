@@ -164,16 +164,16 @@
   background: #001d6c;
 }
 
-.gv-article-pill[data-article^="die (pl"] {
-  background: #455a64;
-}
-
 .gv-article-pill[data-article^="die"] {
   background: #c6285d;
 }
 
 .gv-article-pill[data-article^="das"] {
   background: #673ab7;
+}
+
+.gv-article-pill[data-article*="pl"] {
+  background: #455a64;
 }
 
 .gv-meaning {
@@ -229,7 +229,7 @@
 .night_mode .gv-grammar-item,
 .nightMode .gv-separator-item,
 .night_mode .gv-separator-item {
-  border-bottom-color: rgba(255, 255, 255, 0.35);
+  border-bottom-color: rgba(255, 255, 255, 0.18);
 }
 
 .gv-separator-item {
@@ -241,8 +241,16 @@
 }
 
 .gv-see-also {
-  text-align: center;
   align-self: stretch;
+}
+
+.gv-see-also .gv-section-title {
+  text-align: center;
+}
+
+.gv-see-also .linkRender,
+.gv-see-also [data-separators] {
+  text-align: left;
 }
 
 .gv-tags {
@@ -347,10 +355,6 @@
   color: #d0d0d0;
 }
 
-.nightMode .gv-grammar-item,
-.night_mode .gv-grammar-item {
-  border-bottom-color: rgba(255, 255, 255, 0.18);
-}
 
 .nightMode .gv-tags .gv-tag-pill,
 .night_mode .gv-tags .gv-tag-pill {

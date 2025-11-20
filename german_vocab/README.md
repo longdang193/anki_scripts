@@ -14,6 +14,7 @@ german_vocab/
     contextHighlighter.js         # Bolds WORD/base/different forms in contexts
     pronunciationTooltips.js      # Converts [(…)] markers into hover dots
     audioAutoplay.js              # Auto-plays the main pronunciation audio
+    separators.js                 # Applies dotted separators to <br>-delimited content
   scripts/
     deploy-media.sh               # Copies/renames assets for Anki collection.media
 ```
@@ -37,6 +38,8 @@ The script copies:
 | `_scripts/contextHighlighter.js`     | `_gv_contextHighlighter.js`       |
 | `_scripts/pronunciationTooltips.js`  | `_gv_pronunciationTooltips.js`    |
 | `_scripts/audioAutoplay.js`          | `_gv_audioAutoplay.js`            |
+| `_scripts/separators.js`             | `_gv_separators.js`                |
+| `_scripts/concealWords.js`           | `_gv_concealWords.js`              |
 
 ## Using the Card Template
 
@@ -59,6 +62,22 @@ The script copies:
 - `contextHighlighter` reads the cached spans (`data-key="word"/"base"/"variants"`) and bolds matches in `.hide_context`.
 - `pronunciationTooltips` turns `[(...)]` markers inside contexts into the gray dot tooltip.
 - `audioAutoplay` clicks the first `.soundLink` or `.replaybutton` inside `#audiomoney` via `onShownHook`.
+- `separators` applies dotted separators to content delimited by `<br>` tags.
+- `decorateArticles` highlights article markers (e.g., `[die]`, `[der]`) in the basic form field.
+
+**Important: DOM Structure Preservation**
+
+When creating or modifying JavaScript modules that manipulate DOM content, **always preserve the original DOM structure**. This is critical because:
+
+1. Other scripts (like Anki's edit script) may depend on the original DOM structure
+2. Using `innerHTML.replace()` can break existing event listeners and script interactions
+3. Multiple scripts may need to process the same elements
+
+**Best practices:**
+- Use `createTreeWalker` to traverse text nodes
+- Use `createDocumentFragment` and `replaceChild` instead of `innerHTML`
+- Only modify specific nodes rather than replacing entire element contents
+- See `contextHighlighter.js`, `separators.js`, and `decorateArticles` in the template for examples
 
 Feel free to add new modules; just copy them to `collection.media` (with `_prefix`) and import them from the template.
 

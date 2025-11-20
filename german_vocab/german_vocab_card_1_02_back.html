@@ -258,17 +258,62 @@
   const decorateArticles = () => {
     const ARTICLE_RX = /\[(der|das|die\s*\(pl(?:\.|ural)?\)|die)\]/gi;
     document.querySelectorAll(".gv-basic-form-word").forEach((el) => {
-      const text = el.textContent;
-      if (!text) return;
-      ARTICLE_RX.lastIndex = 0;
-      if (!ARTICLE_RX.test(text)) return;
-      ARTICLE_RX.lastIndex = 0;
-      const replaced = text.replace(ARTICLE_RX, (match) => {
-        const normalized = match.replace(/[\[\]]/g, "").trim().toLowerCase();
-        const label = match.replace(/[\[\]]/g, "").trim();
-        return `<span class="gv-article-pill" data-article="${normalized}">${label}</span>`;
+      if (el.dataset.processedArticles) return;
+      
+      const walker = document.createTreeWalker(
+        el,
+        NodeFilter.SHOW_TEXT,
+        null,
+        false
+      );
+      
+      const textNodes = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        textNodes.push(node);
+      }
+      
+      textNodes.forEach((textNode) => {
+        const text = textNode.nodeValue;
+        if (!text) return;
+        
+        ARTICLE_RX.lastIndex = 0;
+        if (!ARTICLE_RX.test(text)) return;
+        
+        ARTICLE_RX.lastIndex = 0;
+        const fragment = document.createDocumentFragment();
+        let lastIndex = 0;
+        let match;
+        
+        while ((match = ARTICLE_RX.exec(text)) !== null) {
+          // Add text before the match
+          if (match.index > lastIndex) {
+            fragment.appendChild(
+              document.createTextNode(text.slice(lastIndex, match.index))
+            );
+          }
+          
+          // Create article pill
+          const articleText = match[1];
+          const normalized = articleText.trim().toLowerCase();
+          const pill = document.createElement("span");
+          pill.className = "gv-article-pill";
+          pill.setAttribute("data-article", normalized);
+          pill.textContent = articleText.trim();
+          fragment.appendChild(pill);
+          
+          lastIndex = match.index + match[0].length;
+        }
+        
+        // Add remaining text
+        if (lastIndex < text.length) {
+          fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+        }
+        
+        textNode.parentNode.replaceChild(fragment, textNode);
       });
-      el.innerHTML = replaced;
+      
+      el.dataset.processedArticles = "true";
     });
   };
 
