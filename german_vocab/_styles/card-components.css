@@ -70,6 +70,13 @@
   margin: 0;
 }
 
+.gv-head-meta > .gv-basic-form:only-child {
+  flex: 0 1 50%;
+  max-width: 50%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .gv-gender-band {
   display: block;
   margin: var(--gv-space-xs) auto 0;
