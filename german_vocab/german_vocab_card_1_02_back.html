@@ -251,12 +251,25 @@
   wrapPronunciations();
   wrapPronunciations(".gv-forms-value");
   initPronunciationAutoplay({ selector: "#audiomoney" });
-  applySeparators({
-    selector: "[data-separators]",
-    itemClass: "gv-separator-item"
-  });
+  
+  // Apply separators after enableNoteLinks has processed
+  // Use a small delay to ensure all innerHTML modifications are complete
+  const applySeparatorsDelayed = () => {
+    setTimeout(() => {
+      applySeparators({
+        selector: "[data-separators]",
+        itemClass: "gv-separator-item"
+      });
+    }, 10);
+  };
+  
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applySeparatorsDelayed, { once: true });
+  } else {
+    applySeparatorsDelayed();
+  }
 
-  const decorateArticles = () => {
+  (function decorateArticles() {
     const ARTICLE_RX = /\[(der|das|die\s*\(pl(?:\.|ural)?\)|die)\]/gi;
     document.querySelectorAll(".gv-basic-form-word").forEach((el) => {
       if (el.dataset.processedArticles) return;
@@ -287,26 +300,21 @@
         let match;
         
         while ((match = ARTICLE_RX.exec(text)) !== null) {
-          // Add text before the match
           if (match.index > lastIndex) {
             fragment.appendChild(
               document.createTextNode(text.slice(lastIndex, match.index))
             );
           }
           
-          // Create article pill
-          const articleText = match[1];
-          const normalized = articleText.trim().toLowerCase();
           const pill = document.createElement("span");
           pill.className = "gv-article-pill";
-          pill.setAttribute("data-article", normalized);
-          pill.textContent = articleText.trim();
+          pill.setAttribute("data-article", match[1].trim().toLowerCase());
+          pill.textContent = match[1].trim();
           fragment.appendChild(pill);
           
           lastIndex = match.index + match[0].length;
         }
         
-        // Add remaining text
         if (lastIndex < text.length) {
           fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
         }
@@ -316,9 +324,7 @@
       
       el.dataset.processedArticles = "true";
     });
-  };
-
-  decorateArticles();
+  })();
 </script>
 
 <script>
@@ -328,8 +334,7 @@
 
   (function setupDictionaries() {
     const cache = document.querySelector("#gv-data-cache");
-    const wordRaw =
-      cache?.querySelector('[data-key="word"]')?.textContent || "";
+    const wordRaw = cache?.querySelector('[data-key="word"]')?.textContent || "";
     const word = wordRaw.replace(/\s*\(.*?\)\s*/g, "").trim();
     const frame = document.getElementById("gv-dictionary-frame");
     const iframe = document.getElementById("gv-dictionary-iframe");
@@ -342,8 +347,7 @@
 
     document.querySelectorAll("[data-dictionary]").forEach((button) => {
       button.addEventListener("click", () => {
-        const type = button.dataset.dictionary;
-        const builder = urls[type];
+        const builder = urls[button.dataset.dictionary];
         if (!builder) return;
         frame.classList.remove("gv-hidden");
         iframe.src = builder(word);
@@ -354,6 +358,7 @@
 
   (function enableNoteLinks() {
     if (window.AnkiNoteLinkerIsActive) return;
+    
     const renderLinks = () => {
       document.querySelectorAll(".linkRender").forEach((el) => {
         el.innerHTML = el.innerHTML.replace(
@@ -361,10 +366,9 @@
           (match, title, nid) => {
             title = title.replace(/\\\[/g, "[");
             let href = `https://ankiuser.net/edit/${nid}`;
-            if (
-              document.documentElement.classList.contains("iphone") ||
-              document.documentElement.classList.contains("ipad")
-            ) {
+            const docEl = document.documentElement;
+            
+            if (docEl.classList.contains("iphone") || docEl.classList.contains("ipad")) {
               href = `anki://x-callback-url/search?query=nid%3a${nid}`;
             } else if (window.AnkiDroidJS) {
               try {
