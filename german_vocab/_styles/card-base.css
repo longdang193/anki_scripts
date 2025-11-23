@@ -195,19 +195,13 @@ a {
 
 .nightMode .gv-section.gv-phonetics,
 .nightMode .gv-section.gv-pronunciation,
-.nightMode .gv-section.gv-section--forms,
-.nightMode .gv-section.gv-section--gender,
 .night_mode .gv-section.gv-phonetics,
-.night_mode .gv-section.gv-pronunciation,
-.night_mode .gv-section.gv-section--forms,
-.night_mode .gv-section.gv-section--gender {
+.night_mode .gv-section.gv-pronunciation {
   color: #f5f5f5;
 }
 
-.nightMode .gv-forms-value,
 .nightMode .gv-phonetics,
 .nightMode .gv-pronunciation,
-.night_mode .gv-forms-value,
 .night_mode .gv-phonetics,
 .night_mode .gv-pronunciation {
   color: #f5f5f5;

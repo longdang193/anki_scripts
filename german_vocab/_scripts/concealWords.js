@@ -1,99 +1,65 @@
 const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const getTextNodes = (rootElement) => {
+const getTextNodes = (root) => {
   const nodes = [];
-  const walker = document.createTreeWalker(
-    rootElement,
-    NodeFilter.SHOW_TEXT,
-    null,
-    false
-  );
-  let node = walker.nextNode();
-  while (node) {
-    nodes.push(node);
-    node = walker.nextNode();
-  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+  let node;
+  while ((node = walker.nextNode())) nodes.push(node);
   return nodes;
 };
 
 const findRevealedIndices = (word, basicForm) => {
+  const length = word.length;
+  const numberToReveal = length >= 15 ? 5 : length >= 13 ? 4 : length >= 9 ? 3 : length > 3 ? 2 : 0;
+  if (numberToReveal === 0) return [];
+
   const lowerWord = word.toLowerCase();
   const lowerBasic = basicForm.toLowerCase();
-  let numberToReveal;
+  const candidates = Array.from({ length }, (_, i) => i)
+    .filter(i => lowerBasic.includes(lowerWord[i]));
 
-  if (word.length >= 15) {
-    numberToReveal = 5;
-  } else if (word.length >= 13) {
-    numberToReveal = 4;
-  } else if (word.length >= 9) {
-    numberToReveal = 3;
-  } else if (word.length > 3) {
-    numberToReveal = 2;
-  } else {
-    return [];
-  }
-
-  const candidateIndices = [];
-  for (let i = 0; i < word.length; i++) {
-    if (lowerBasic.includes(lowerWord[i])) {
-      candidateIndices.push(i);
-    }
-  }
-
-  if (candidateIndices.length === 0) {
-    return [];
-  }
-
-  if (candidateIndices.length <= numberToReveal) {
-    return candidateIndices.slice();
-  }
+  if (candidates.length === 0) return [];
+  if (candidates.length <= numberToReveal) return candidates;
 
   const revealed = new Set();
   while (revealed.size < numberToReveal) {
-    const idx =
-      candidateIndices[Math.floor(Math.random() * candidateIndices.length)];
-    revealed.add(idx);
+    revealed.add(candidates[Math.floor(Math.random() * candidates.length)]);
   }
   return Array.from(revealed);
 };
 
 const concealWord = (word, revealedIndices) => {
-  const arr = word.split("");
-  for (let i = 0; i < arr.length; i++) {
-    const ch = arr[i];
-
+  const fragment = document.createDocumentFragment();
+  const punct = new Set(["/", " ", ".", "-", ",", "!", "?", ":", ";"]);
+  
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    
     if (revealedIndices.includes(i)) {
-      arr[i] = `<span class="revealed-char">${ch}</span>`;
-      continue;
+      const span = document.createElement("span");
+      span.className = "revealed-char";
+      span.textContent = ch;
+      fragment.append(span);
+    } else if (punct.has(ch)) {
+      fragment.append(ch);
+    } else {
+      const span = document.createElement("span");
+      span.className = "concealed-char";
+      span.dataset.char = ch;
+      fragment.append(span);
     }
-
-    if (
-      ch === "/" ||
-      ch === " " ||
-      ch === "." ||
-      ch === "-" ||
-      ch === "," ||
-      ch === "!" ||
-      ch === "?" ||
-      ch === ":" ||
-      ch === ";"
-    ) {
-      continue;
-    }
-
-    arr[i] = `<span class="concealed-char" data-char="${ch}"></span>`;
   }
-  return arr.join("");
+  
+  return fragment;
 };
 
 const addRevealListeners = () => {
   document.querySelectorAll(".concealed-char").forEach((span) => {
-    function handler() {
+    span.addEventListener("click", function handler() {
       span.textContent = span.dataset.char;
       span.classList.add("revealed-char");
       span.removeEventListener("click", handler);
-    }
-    span.addEventListener("click", handler);
+    });
   });
 };
 
@@ -101,33 +67,22 @@ const concealWords = (fieldId, dataCache) => {
   const container = document.getElementById(fieldId);
   if (!container) return;
 
-  let basicForm = dataCache.baseForm || dataCache.word || "";
-  basicForm = basicForm.toLowerCase();
+  const basicForm = (dataCache.baseForm || dataCache.word || "").toLowerCase();
+  const formsArray = (dataCache.variants || "")
+    .split(/[;\n,]/)
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean);
 
-  const formsText = dataCache.variants || "";
-  let formsArray = [];
-  if (formsText !== "") {
-    formsArray = formsText
-      .split(/[;\n,]/)
-      .map((s) => s.trim().toLowerCase())
-      .filter((s) => s.length > 0);
-  }
-
-  const tokens = [];
-  if (basicForm.length > 0) {
-    tokens.push(escapeRegExp(basicForm));
-  }
-  formsArray.forEach((f) => {
-    if (f.length > 0 && !tokens.includes(escapeRegExp(f))) {
-      tokens.push(escapeRegExp(f));
-    }
-  });
-  if (tokens.length === 0) return;
+  const tokens = new Set();
+  if (basicForm) tokens.add(escapeRegExp(basicForm));
+  formsArray.forEach(f => f && tokens.add(escapeRegExp(f)));
+  
+  if (tokens.size === 0) return;
 
   let wordRegex;
   try {
     wordRegex = new RegExp(
-      `(?:^|\\s|[„"'])(${tokens.join("|")})(?=\\s|[""'\\.,!\\?\\-]|$)`,
+      `(?:^|\\s|[„"'])(${Array.from(tokens).join("|")})(?=\\s|[""'\\.,!\\?\\-]|$)`,
       "gi"
     );
   } catch (e) {
@@ -139,28 +94,52 @@ const concealWords = (fieldId, dataCache) => {
   const concealMap = new Map();
 
   textNodes.forEach((node) => {
-    let txt = node.nodeValue;
-    txt = txt.replace(wordRegex, (fullMatch, matchedWord) => {
+    const text = node.nodeValue;
+    if (!text || !wordRegex.test(text)) {
+      wordRegex.lastIndex = 0;
+      return;
+    }
+
+    wordRegex.lastIndex = 0;
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+    let match;
+
+    while ((match = wordRegex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        fragment.append(text.slice(lastIndex, match.index));
+      }
+
+      const [fullMatch, matchedWord] = match;
+      if (fullMatch.length > matchedWord.length) {
+        fragment.append(fullMatch[0]);
+      }
+
       const lower = matchedWord.toLowerCase();
       if (!concealMap.has(lower)) {
-        const indicesToReveal = findRevealedIndices(matchedWord, basicForm);
-        concealMap.set(lower, concealWord(matchedWord, indicesToReveal));
+        concealMap.set(lower, concealWord(matchedWord, findRevealedIndices(matchedWord, basicForm)));
       }
-      return fullMatch.replace(matchedWord, concealMap.get(lower));
-    });
-    const wrapper = document.createElement("span");
-    wrapper.innerHTML = txt;
-    node.replaceWith(wrapper);
+
+      Array.from(concealMap.get(lower).childNodes).forEach(child => {
+        fragment.append(child.cloneNode(true));
+      });
+
+      lastIndex = match.index + fullMatch.length;
+    }
+
+    if (lastIndex < text.length) {
+      fragment.append(text.slice(lastIndex));
+    }
+
+    node.parentNode.replaceChild(fragment, node);
   });
 };
 
 const revealNextHint = (buttonId = "hintButton") => {
-  const nextOne = document.querySelector(
-    ".concealed-char:not(.revealed-char)"
-  );
-  if (nextOne) {
-    nextOne.textContent = nextOne.dataset.char;
-    nextOne.classList.add("revealed-char");
+  const next = document.querySelector(".concealed-char:not(.revealed-char)");
+  if (next) {
+    next.textContent = next.dataset.char;
+    next.classList.add("revealed-char");
   } else {
     const btn = document.getElementById(buttonId);
     if (btn) btn.disabled = true;
@@ -174,10 +153,7 @@ export function initConcealWords({
 } = {}) {
   if (!dataCache || !fieldIds.length) return;
 
-  fieldIds.forEach((id) => {
-    concealWords(id, dataCache);
-  });
-
+  fieldIds.forEach(id => concealWords(id, dataCache));
   addRevealListeners();
 
   const hintBtn = document.getElementById(hintButtonId);

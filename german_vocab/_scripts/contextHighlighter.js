@@ -1,49 +1,27 @@
-const escapeRegExp = (value = "") =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const unique = (arr = []) => [...new Set(arr.filter(Boolean))];
-
-const normalizeList = (value = "") =>
-  value
-    .split(/[\n;,/]+/)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
+const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const buildWordsList = ({ word = "", baseForm = "", variants = "" }) => {
-  const list = [];
-  const pushValue = (val) => {
-    if (!val) return;
-    list.push(val.trim());
-  };
-
-  pushValue(word);
-  if (baseForm && baseForm.toLowerCase() !== word.toLowerCase()) {
-    pushValue(baseForm);
-  }
-
-  normalizeList(variants).forEach((entry) => {
-    if (
-      entry &&
-      entry.toLowerCase() !== word.toLowerCase() &&
-      entry.toLowerCase() !== baseForm.toLowerCase()
-    ) {
-      pushValue(entry);
-    }
-  });
-
-  return unique(list).sort((a, b) => b.length - a.length);
+  const words = new Set();
+  const add = (w) => w && words.add(w.trim());
+  
+  add(word);
+  if (baseForm) add(baseForm);
+  
+  (variants || "")
+    .split(/[\n;,/]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .forEach(add);
+  
+  return Array.from(words)
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
 };
 
 const createWholeWordRegex = (words) => {
   if (!words.length) return null;
   const pattern = words.map(escapeRegExp).join("|");
-  return new RegExp(`\\b(${pattern})\\b`, "gi");
-};
-
-const shouldSkipNode = (node) => {
-  if (!node || !node.parentNode) return true;
-  const tag = node.parentNode.tagName;
-  return tag === "SCRIPT" || tag === "STYLE";
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(${pattern})(?![\\p{L}\\p{N}_])`, "giu");
 };
 
 const applyBoldToNode = (node, regex) => {
@@ -60,14 +38,13 @@ const applyBoldToNode = (node, regex) => {
   let match;
 
   while ((match = regex.exec(text)) !== null) {
-    const { index } = match;
-    if (index > lastIndex) {
-      fragment.append(text.slice(lastIndex, index));
+    if (match.index > lastIndex) {
+      fragment.append(text.slice(lastIndex, match.index));
     }
     const bold = document.createElement("b");
     bold.textContent = match[0];
     fragment.append(bold);
-    lastIndex = index + match[0].length;
+    lastIndex = match.index + match[0].length;
   }
 
   if (lastIndex < text.length) {
@@ -92,10 +69,12 @@ export function boldMatchingContext(data = {}) {
       false
     );
 
-    let currentNode;
-    while ((currentNode = walker.nextNode())) {
-      if (shouldSkipNode(currentNode)) continue;
-      applyBoldToNode(currentNode, regex);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentNode;
+      if (parent && parent.tagName !== "SCRIPT" && parent.tagName !== "STYLE") {
+        applyBoldToNode(node, regex);
+      }
     }
 
     element.dataset.processedBold = "true";

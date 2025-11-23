@@ -7,13 +7,6 @@
   color: var(--gv-color-accent);
 }
 
-.nightMode .gv-section--forms,
-.nightMode .gv-section--forms .gv-forms-value,
-.night_mode .gv-section--forms,
-.night_mode .gv-section--forms .gv-forms-value {
-  color: var(--gv-color-accent);
-}
-
 .gv-phonetics {
   font-size: 20px;
 }
