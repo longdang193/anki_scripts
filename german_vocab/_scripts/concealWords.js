@@ -34,7 +34,7 @@ const concealWord = (word, revealedIndices) => {
   
   for (let i = 0; i < word.length; i++) {
     const ch = word[i];
-    
+
     if (revealedIndices.includes(i)) {
       const span = document.createElement("span");
       span.className = "revealed-char";
@@ -43,9 +43,9 @@ const concealWord = (word, revealedIndices) => {
     } else if (punct.has(ch)) {
       fragment.append(ch);
     } else {
-      const span = document.createElement("span");
-      span.className = "concealed-char";
-      span.dataset.char = ch;
+    const span = document.createElement("span");
+    span.className = "concealed-char";
+    span.dataset.char = ch;
       fragment.append(span);
     }
   }
@@ -69,7 +69,7 @@ const concealWords = (fieldId, dataCache) => {
 
   const basicForm = (dataCache.baseForm || dataCache.word || "").toLowerCase();
   const formsArray = (dataCache.variants || "")
-    .split(/[;\n,]/)
+      .split(/[;\n,]/)
     .map(s => s.trim().toLowerCase())
     .filter(Boolean);
 

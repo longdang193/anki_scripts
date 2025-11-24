@@ -14,11 +14,11 @@ const schedulePlay = (fn) => {
 
 export function initPronunciationAutoplay({ selector = "#audiomoney" } = {}) {
   const play = () => clickPronunciation(selector);
-  
+
   if (globalThis.onShownHook?.push) {
     globalThis.onShownHook.push(play);
   }
-  
+
   schedulePlay(play);
 }
 
