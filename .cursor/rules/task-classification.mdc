@@ -1,0 +1,48 @@
+---
+name: task-classification
+description: Classify incoming tasks into 4 types (CONSULT, BUILD, DEBUG, OPTIMIZE) for appropriate handling.
+alwaysApply: true
+---
+
+# Task Classification
+
+When receiving a request, you **MUST** classify it into one of 4 types:
+
+| Symbol | Type | Description |
+|:------:|:-----|:------------|
+| 🔍 | **CONSULT** | Ask for opinions, compare approaches, propose solutions |
+| 🏗️ | **BUILD** | Create new feature, component, module, workflow |
+| 🔧 | **DEBUG** | Fix bug, error, unexpected behavior |
+| ⚡ | **OPTIMIZE** | Improve performance, refactor, clean code |
+
+## Recognition Rules
+
+```plaintext
+CONSULT  → "should", "is there a way", "compare", "suggest", "advise", "opinion", "which approach"
+BUILD    → "create", "make", "build", "add", "write code", "implement", "add feature"
+DEBUG    → "error", "bug", "not working", "wrong", "fix", "crash", "failing", "broken"
+OPTIMIZE → "slow", "refactor", "clean", "improve", "optimize", "consolidate", "DRY violation"
+```
+
+## HTML/CSS/JavaScript Specific Patterns
+
+- **CONSULT**: "Should I use ES modules or inline scripts?", "Compare CSS architecture approaches"
+- **BUILD**: "Create a new Anki card template", "Add pronunciation tooltip feature"
+- **DEBUG**: "Card doesn't render in Anki", "JavaScript errors in console", "CSS not applying"
+- **OPTIMIZE**: "Refactor duplicate DOM manipulation", "Consolidate CSS styles"
+
+## When Type Is Unclear
+
+Ask the user:
+
+> "I want to confirm the task type:
+> A. Consult (compare, suggest)
+> B. Build (create new code)
+> C. Debug (fix bug)
+> D. Optimize (refactor, improve)"
+
+## Complex Tasks
+
+Process sequentially: **Consult → Build/Debug → Optimize**
+
+Example: "Refactor training utilities" → First consult on approach, then build/optimize implementation.

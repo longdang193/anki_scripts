@@ -1,0 +1,132 @@
+/*
+@meta
+name: card-components
+type: stylesheet
+domain: speaking
+responsibility:
+  - Blur/reveal styles
+  - Pronunciation tooltip styles
+  - Button styles
+  - Text component styles
+  - Night mode variants
+inputs:
+  - CSS custom properties from card-base.css
+outputs:
+  - Component-specific styles
+deploymentTarget: collection.media
+mediaFiles:
+  - _sa2_card-components.css
+tags:
+  - components
+  - blur-reveal
+lifecycle:
+  status: active
+*/
+
+/* Blur/reveal styles */
+.blurred-rest {
+  display: inline-block;
+  filter: blur(8px);
+  user-select: none;
+  transition: filter 0.3s ease;
+}
+
+.exp-word {
+  color: var(--sa2-color-accent);
+  font-weight: 600;
+}
+
+/* Hidden phrase styles (for phrase hiding in examples) */
+.hidden-phrase {
+  display: inline-block;
+  white-space: pre;
+  font-weight: bold;
+}
+
+/* Tooltip styles are imported from _tooltip-shared.css via card-base.css */
+
+/* Button styles */
+.hint-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  margin: var(--sa2-space-md) auto;
+  padding: 0.6rem 1.5rem;
+  border: none;
+  border-radius: 999px;
+  background: rgba(240, 173, 78, 0.8);
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+  font-family: var(--sa2-font-body);
+}
+
+.hint-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(240, 173, 78, 1);
+}
+
+.hint-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Separator styles */
+.sa2-separator {
+  border: none;
+  border-top: 1px solid rgba(0, 0, 0, 0.2);
+  margin: var(--sa2-space-md) 0;
+}
+
+/* Night mode variants */
+.nightMode .blurred-rest,
+.night_mode .blurred-rest {
+  filter: blur(8px);
+}
+
+.nightMode .exp-word,
+.night_mode .exp-word {
+  color: #ffb38a;
+}
+
+.nightMode .hidden-phrase,
+.night_mode .hidden-phrase {
+  font-weight: bold;
+}
+
+/* Night mode tooltip styles are handled in _tooltip-shared.css */
+
+.nightMode .hint-button,
+.night_mode .hint-button {
+  background: rgba(240, 173, 78, 0.9);
+}
+
+.nightMode .hint-button:hover:not(:disabled),
+.night_mode .hint-button:hover:not(:disabled) {
+  background: rgba(240, 173, 78, 1);
+}
+
+.nightMode .sa2-separator,
+.night_mode .sa2-separator {
+  border-top-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .hint-button {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 15px;
+    border-radius: 0;
+    z-index: 1000;
+    margin: 0;
+  }
+
+  .sa2-card {
+    padding-bottom: 70px;
+  }
+}
+

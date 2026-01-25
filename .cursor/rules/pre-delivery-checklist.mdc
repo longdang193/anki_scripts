@@ -1,0 +1,84 @@
+---
+name: pre-delivery-checklist
+description: Mandatory checklist before delivering code - HTML/CSS/JavaScript/Anki focused.
+alwaysApply: true
+---
+
+# Pre-Delivery Checklist
+
+Mandatory checklist before delivering code.
+
+## Code Quality
+
+- [ ] No hardcoded magic numbers/strings (use named constants)
+- [ ] Complete error handling (`try/catch` with proper logging)
+- [ ] Clear variable/function naming (camelCase for JS, kebab-case for HTML/CSS)
+- [ ] No duplicate code (follow reuse-first principles)
+- [ ] JSDoc type annotations on public functions (see `@javascript-type-safety.mdc`)
+- [ ] Follows `@web-code-quality.mdc` conventions
+
+## Structure
+
+- [ ] Correct folder structure (`_scripts/`, `_styles/`, template directories)
+- [ ] Correct naming convention (camelCase for JS, kebab-case for HTML/CSS)
+- [ ] < 200 lines/file (recommended)
+- [ ] Single Responsibility Principle
+- [ ] File metadata block for templates/modules/scripts (see `@web-file-metadata.mdc`)
+
+## HTML
+
+- [ ] Semantic HTML structure
+- [ ] Accessibility attributes (ARIA) where needed
+- [ ] Anki field syntax correct (`{{fields}}`, `{{#conditionals}}`)
+- [ ] Proper heading hierarchy
+- [ ] No inline styles (except for dynamic values)
+
+## CSS
+
+- [ ] Responsive design (mobile-first approach)
+- [ ] Browser compatibility (Anki uses Qt WebEngine/Chromium)
+- [ ] CSS variables used for theming
+- [ ] No conflicts with Anki default styles (`.card`, `.nightMode`)
+- [ ] CSS follows project conventions (BEM, utility-first, etc.)
+
+## JavaScript
+
+- [ ] ES module compatibility (`import`/`export`)
+- [ ] DOM manipulation preserves structure (see `@anki-specific-considerations.mdc`)
+- [ ] Event listeners properly cleaned up
+- [ ] No memory leaks
+- [ ] Anki hooks integrated correctly (`onShownHook`)
+- [ ] Error handling with try/catch where appropriate
+
+## Anki-Specific
+
+- [ ] DOM structure preserved for Anki edit functionality (see `@anki-specific-considerations.mdc`)
+- [ ] Deployment script tested (media files copied correctly)
+- [ ] Media file references valid
+- [ ] Card preview verified in Anki
+- [ ] Anki field syntax validated
+- [ ] CSS scoping avoids conflicts
+
+## Maintainability
+
+- [ ] Comments explain *why*, not *what* (code should be self-documenting)
+- [ ] Complex logic extracted to well-named functions
+- [ ] Extensible (follows existing patterns)
+- [ ] No unintended side effects
+- [ ] Follows workspace rules (reuse-first, SRP, type safety)
+
+## Performance
+
+- [ ] No unnecessary DOM queries in loops
+- [ ] Efficient CSS selectors (avoid deep nesting)
+- [ ] Proper resource management (event listener cleanup)
+- [ ] No memory leaks (check for closures holding references)
+- [ ] Card rendering performance acceptable
+
+## Code Review Readiness
+
+- [ ] Browser console shows no errors/warnings
+- [ ] Anki preview works correctly
+- [ ] Deployment script runs successfully
+- [ ] Implementation plan updated if applicable
+- [ ] Documentation updated if API changes

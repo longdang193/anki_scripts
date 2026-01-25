@@ -1,0 +1,92 @@
+/*
+@meta
+name: card-base
+type: stylesheet
+domain: speaking
+responsibility:
+  - Base card layout and typography
+  - Responsive design breakpoints
+  - Night mode support
+inputs:
+  - CSS custom properties
+outputs:
+  - Styled card layout
+deploymentTarget: collection.media
+mediaFiles:
+  - _sa2_card-base.css
+tags:
+  - base-styles
+  - responsive
+lifecycle:
+  status: active
+*/
+
+@import url("_card-base-shared.css");
+@import url("_tooltip-shared.css");
+
+/* Package-specific CSS variables (reference shared values) */
+:root {
+  --sa2-font-heading: var(--shared-font-heading);
+  --sa2-font-body: var(--shared-font-body);
+  --sa2-color-accent: var(--shared-color-accent);
+  --sa2-color-muted: var(--shared-color-muted);
+  --sa2-color-bold: var(--shared-color-bold);
+  --sa2-color-tooltip-bg: var(--shared-color-tooltip-bg);
+  --sa2-color-tooltip-text: var(--shared-color-tooltip-text);
+  --sa2-space-xs: var(--shared-space-xs);
+  --sa2-space-sm: var(--shared-space-sm);
+  --sa2-space-md: var(--shared-space-md);
+  --sa2-space-lg: var(--shared-space-lg);
+}
+
+/* Package-specific card styles */
+.card {
+  font-family: var(--sa2-font-body);
+  line-height: 1.4;
+}
+
+/* Package-specific component styles */
+.sa2-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sa2-space-md);
+  text-align: center;
+  color: #111;
+  position: relative;
+  padding-top: 2rem;
+}
+
+.sa2-expression-text {
+  font-family: var(--sa2-font-heading);
+  font-size: 28px;
+  font-weight: 600;
+  margin-bottom: var(--sa2-space-md);
+}
+
+.sa2-meaning-text {
+  font-size: 20px;
+  color: var(--sa2-color-accent);
+  margin-top: var(--sa2-space-md);
+}
+
+.sa2-audio-container {
+  display: flex;
+  justify-content: center;
+  margin: var(--sa2-space-md) 0;
+}
+
+/* Package-specific night mode styles */
+.nightMode .sa2-card,
+.night_mode .sa2-card {
+  color: var(--shared-night-text);
+}
+
+.nightMode .sa2-expression-text,
+.night_mode .sa2-expression-text {
+  color: var(--shared-night-text);
+}
+
+.nightMode .sa2-meaning-text,
+.night_mode .sa2-meaning-text {
+  color: #ffb38a;
+}

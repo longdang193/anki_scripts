@@ -1,0 +1,125 @@
+<!--
+@meta
+name: ex_2_front
+type: template
+domain: speaking
+responsibility:
+  - Display English expression on front
+  - Display blurred German with progressive reveal
+  - Hide phrases in examples with progressive reveal
+inputs:
+  - {{en_2}}
+  - {{de_2}}
+  - {{hide_2}}
+  - {{note_2}}
+outputs:
+  - Rendered card HTML with blur/reveal functionality
+ankiFields:
+  - en_2
+  - de_2
+  - hide_2
+  - note_2
+deploymentTarget: collection.media
+mediaFiles:
+  - _sa2_card-base.css
+  - _sa2_card-components.css
+  - _blurReveal.js
+tags:
+  - anki-card
+  - speaking
+lifecycle:
+  status: active
+-->
+
+<link rel="stylesheet" href="_sa2_card-base.css">
+<link rel="stylesheet" href="_sa2_card-components.css">
+
+<section class="sa2-card">
+  <div class="sa2-expression-text">
+    {{edit:en_2}}
+  </div>
+  
+  <div id="de-container" class="sa2-expression-text">
+    {{edit:de_2}}
+  </div>
+  
+  <button id="hint-button" class="hint-button" type="button">
+    Show Hint
+  </button>
+  
+  <hr class="sa2-separator" />
+  
+  {{#note_2}}
+  <div id="example1" class="sa2-expression-text" style="font-size: 20px; text-align: center;">
+    (1) {{edit:note_2}}
+  </div>
+  {{/note_2}}
+  
+  <!-- Hidden field for phrases to hide (semicolon-separated) -->
+  <div id="toHideData" style="display: none;">
+    {{hide_2}}
+  </div>
+</section>
+
+<script type="module">
+  import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
+  
+  function initializeAll() {
+    const deContainer = document.getElementById('de-container');
+    const toHideData = document.getElementById('toHideData');
+    const note1 = document.getElementById('example1');
+    
+    // Store original text for initPhraseHiding fallback
+    if (deContainer) {
+      deContainer.dataset.originalText = deContainer.textContent.trim();
+    }
+    
+    // Small delay to ensure Anki has processed all conditionals
+    setTimeout(() => {
+      const hide1Content = toHideData?.textContent.trim() || '';
+      const hasHide1Content = hide1Content.length > 0;
+      
+      if (hasHide1Content) {
+        // hide_2 has content → use phrase hiding on de_2 and note_2
+        const selectors = ['#de-container'];
+        if (note1) {
+          selectors.push('#example1');
+        }
+        
+        initPhraseHiding({
+          hideFieldSelector: "#toHideData",
+          expressionSelector: "#de-container",
+          exampleSelectors: selectors,
+          button: "#hint-button",
+          step: 1
+        });
+      } else {
+        // hide_2 is empty → use default: word-by-word blur on de_2
+        initWordByWordBlur({
+          container: "#de-container",
+          button: "#hint-button",
+          step: 1
+        });
+        
+        // Apply phrase hiding to note_2 if it exists (using de_2 as fallback)
+        if (note1) {
+          initPhraseHiding({
+            hideFieldSelector: "#toHideData",
+            expressionSelector: "#de-container",
+            exampleSelectors: ['#example1'],
+            button: "#hint-button",
+            step: 1
+          });
+        }
+      }
+    }, 100);
+  }
+  
+  // Wait for DOM to be ready
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeAll);
+  } else {
+    initializeAll();
+  }
+</script>
+

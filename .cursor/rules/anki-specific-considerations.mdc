@@ -1,0 +1,306 @@
+---
+name: anki-specific-considerations
+description: Anki-specific development patterns, field syntax, hooks, DOM preservation, and deployment considerations.
+alwaysApply: true
+---
+
+# Anki-Specific Considerations
+
+This document covers Anki-specific development patterns that are critical for creating functional Anki flashcard templates.
+
+## Anki Field Syntax
+
+Anki uses a template syntax for inserting field values and conditionals:
+
+### Basic Field Syntax
+
+- **Field values**: `{{FieldName}}` - Inserts the value of the field
+- **Conditional blocks**: `{{#FieldName}}...{{/FieldName}}` - Shows content only if field has value
+- **Inverted conditionals**: `{{^FieldName}}...{{/FieldName}}` - Shows content only if field is empty
+- **Editing fields**: `{{edit:FieldName}}` - Makes field editable in Anki's card editor
+
+### Examples
+
+```html
+<!-- Basic field -->
+<div>{{WORD}}</div>
+
+<!-- Conditional block -->
+{{#example_de}}
+<div>{{example_de}}</div>
+{{/example_de}}
+
+<!-- Inverted conditional -->
+{{^example_de}}
+<div>No example available</div>
+{{/example_de}}
+
+<!-- Editable field -->
+<div>{{edit:EXPRESSION}}</div>
+```
+
+### Best Practices
+
+- Use descriptive field names (PascalCase or SCREAMING_SNAKE_CASE)
+- Always close conditional blocks properly
+- Use `{{edit:FieldName}}` for fields that users should be able to edit
+- Test field syntax in Anki preview before deployment
+
+## Anki Hooks
+
+Anki provides hooks for executing JavaScript at specific times:
+
+### onShownHook
+
+Executes when a card is shown (after answer is revealed):
+
+```javascript
+if (globalThis.onShownHook?.push) {
+  globalThis.onShownHook.push(() => {
+    // Code to run when card is shown
+    console.log('Card shown');
+  });
+}
+```
+
+### DOM Ready States
+
+Anki cards load in a WebEngine context. Handle DOM ready states:
+
+```javascript
+// Check if DOM is already loaded
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initFunction);
+} else {
+  initFunction(); // DOM already loaded
+}
+```
+
+### Best Practices
+
+- Always check if `onShownHook` exists before using it
+- Use `globalThis` instead of `window` for better compatibility
+- Handle both DOM ready states (loading and complete)
+- Test hooks in Anki preview to ensure they fire correctly
+
+## DOM Structure Preservation
+
+**Critical**: Anki's edit functionality depends on preserving the original DOM structure. Breaking this will prevent users from editing cards.
+
+### Safe DOM Manipulation
+
+**✅ DO**: Use `createTreeWalker` to traverse and modify text nodes
+
+```javascript
+function wrapPronunciationsIn(container) {
+  const walker = document.createTreeWalker(
+    container,
+    NodeFilter.SHOW_TEXT,
+    null
+  );
+  
+  const textNodes = [];
+  let node;
+  while (node = walker.nextNode()) {
+    textNodes.push(node);
+  }
+  
+  textNodes.forEach(textNode => {
+    // Modify text node safely
+    const parent = textNode.parentNode;
+    if (parent && !parent.dataset.processed) {
+      // Safe manipulation
+      parent.dataset.processed = 'true';
+    }
+  });
+}
+```
+
+**✅ DO**: Use `createDocumentFragment` and `replaceChild`
+
+```javascript
+function replaceContentSafely(container, newContent) {
+  const fragment = document.createDocumentFragment();
+  // Build fragment...
+  container.replaceChild(fragment, container.firstChild);
+}
+```
+
+**❌ DON'T**: Use `innerHTML.replace()` on containers that Anki needs to edit
+
+```javascript
+// ❌ BAD - Breaks Anki edit functionality
+container.innerHTML = container.innerHTML.replace(/pattern/g, 'replacement');
+
+// ✅ GOOD - Preserves DOM structure
+// Use createTreeWalker or createDocumentFragment instead
+```
+
+### Best Practices
+
+- Always preserve DOM structure when manipulating card content
+- Use `data-*` attributes to mark processed elements
+- Test edit functionality in Anki after DOM manipulation
+- See project README files for examples of safe DOM manipulation
+
+## Media File Deployment
+
+Anki serves files only from the top level of `collection.media` (no subfolders).
+
+### File Naming Convention
+
+Use leading underscores (`_prefix`) so Anki doesn't treat files as media for cards:
+
+- Source: `_scripts/contextHighlighter.js`
+- Deployed: `_gv_contextHighlighter.js` (in `collection.media`)
+
+### Deployment Process
+
+1. Edit files in project directories (`_scripts/`, `_styles/`)
+2. Run deployment script to copy to `collection.media`
+3. Files are renamed with prefix (e.g., `_gv_` for German vocab)
+4. Refresh Anki preview or sync devices
+
+### Deployment Scripts
+
+- **macOS/Linux**: `scripts/deploy-macos-linux.sh`
+- **Windows**: `scripts/deploy-windows.ps1`
+
+Edit the `ANKI_MEDIA` path in the script to match your Anki profile.
+
+### Best Practices
+
+- Keep source files organized in project directories
+- Use deployment scripts to copy to `collection.media`
+- Version files if needed (e.g., `_player.v3.js`) to avoid browser caching
+- Test deployment script before committing changes
+
+## Browser Compatibility
+
+Anki uses **Qt WebEngine** (Chromium-based) for rendering cards.
+
+### Supported Features
+
+- Modern JavaScript (ES6+)
+- ES modules (`import`/`export`)
+- CSS Grid, Flexbox
+- CSS custom properties (variables)
+- Modern DOM APIs
+
+### Limitations
+
+- No access to `window` object (use `globalThis`)
+- Some browser extensions may not work
+- Network requests may be restricted
+- File system access is limited to `collection.media`
+
+### Best Practices
+
+- Test in Anki preview, not just browser
+- Use `globalThis` instead of `window`
+- Avoid browser-specific APIs
+- Test on both desktop and mobile (AnkiDroid/iOS)
+
+## CSS Scoping
+
+Anki applies default styles that may conflict with custom CSS.
+
+### Anki Default Classes
+
+- `.card` - Main card container
+- `.nightMode` / `.night_mode` - Dark mode class
+- `.replaybutton` - Audio replay button
+- `.soundLink` - Audio link element
+
+### Avoiding Conflicts
+
+**✅ DO**: Use specific selectors and CSS custom properties
+
+```css
+.gv-card {
+  /* Specific class prefix */
+  display: flex;
+  color: var(--gv-color-text);
+}
+
+.nightMode .gv-card {
+  /* Handle night mode explicitly */
+  color: var(--gv-color-text-night);
+}
+```
+
+**❌ DON'T**: Override Anki defaults without specificity
+
+```css
+/* ❌ BAD - Too generic, may break Anki UI */
+.card {
+  padding: 0;
+}
+
+/* ✅ GOOD - Specific to your card type */
+.gv-card {
+  padding: 0;
+}
+```
+
+### Best Practices
+
+- Use project-specific class prefixes (e.g., `gv-` for German vocab)
+- Handle `.nightMode` explicitly
+- Test in both light and dark modes
+- Use CSS custom properties for theming
+
+## Module Loading
+
+Anki supports ES modules in card templates.
+
+### Import Syntax
+
+```html
+<script type="module">
+  import initPlayer from "./_player.js";
+  initPlayer({ /* config */ });
+</script>
+```
+
+### Important Notes
+
+- Anki field substitution (`{{fields}}`) only works in inline scripts, not in external modules
+- Keep field placeholders in inline `<script>` blocks
+- External modules receive values passed from inline scripts
+
+### Best Practices
+
+- Use ES modules for shared functionality
+- Keep Anki field syntax in inline scripts
+- Pass configuration from inline script to module
+- Test module loading in Anki preview
+
+## Testing in Anki
+
+Always test changes in Anki, not just in a browser.
+
+### Testing Checklist
+
+- [ ] Card renders correctly in Anki preview
+- [ ] Anki field syntax works (`{{fields}}` display correctly)
+- [ ] Conditional blocks work (`{{#field}}...{{/field}}`)
+- [ ] JavaScript executes (check browser console via Anki's inspector)
+- [ ] Anki hooks fire (`onShownHook`)
+- [ ] Edit functionality works (can edit fields in Anki editor)
+- [ ] Media files load (CSS, JS, images)
+- [ ] Responsive design works (test on mobile if applicable)
+- [ ] Night mode works (if supported)
+
+### Accessing Browser Console in Anki
+
+1. Right-click on card preview
+2. Select "Inspect" or "Inspect Element"
+3. Use Console tab to debug JavaScript
+
+### Best Practices
+
+- Test every change in Anki preview
+- Use Anki's inspector to debug JavaScript
+- Test on actual devices (AnkiDroid/iOS) if possible
+- Verify deployment script copied files correctly

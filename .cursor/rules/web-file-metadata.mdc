@@ -1,0 +1,157 @@
+---
+name: web-file-metadata
+description: Add structured metadata to files with behavioral weight (HTML templates, JavaScript modules, CSS files, deployment scripts).
+globs:
+  - "**/*.html"
+  - "**/*.js"
+  - "**/*.css"
+  - "**/*.sh"
+  - "**/*.ps1"
+alwaysApply: true
+---
+
+## File Metadata Rules
+
+Files with **behavioral weight** (HTML templates, JavaScript modules, CSS files, deployment scripts) must declare a structured metadata block at the top of the file.
+
+This metadata explains **intent, scope, and constraints** without requiring the reader to scan the entire file.
+
+### Where Metadata Is Required
+
+- **HTML templates**: Anki card templates, complex layouts
+- **JavaScript modules**: Shared utilities, DOM manipulation scripts, Anki hook integrations
+- **CSS files**: Component stylesheets, theme files, shared base styles
+- **Deployment scripts**: Media file deployment, build automation
+- **Shared utilities**: Clarifies intent, ownership, and safe reuse boundaries
+
+### Metadata Format
+
+Use HTML comments for HTML files, JSDoc comments for JavaScript files, or CSS comments for CSS files. Do **not** include runtime logic or executable code.
+
+**HTML Template Example:**
+
+```html
+<!--
+@meta
+name: german_vocab_card_back
+type: template
+domain: vocab
+responsibility:
+  - Display German vocabulary card back
+  - Render contexts with highlighting
+inputs:
+  - {{WORD}}
+  - {{context_de}}
+outputs:
+  - Rendered card HTML
+ankiFields:
+  - WORD
+  - context_de
+  - Pronunciation
+deploymentTarget: collection.media
+mediaFiles:
+  - _gv_card-base.css
+  - _gv_contextHighlighter.js
+tags:
+  - anki-card
+  - vocab
+lifecycle:
+  status: active
+-->
+```
+
+**JavaScript Module Example:**
+
+```javascript
+/**
+ * @meta
+ * name: contextHighlighter
+ * type: utility
+ * domain: vocab
+ * responsibility:
+ *   - Bold matching words in context examples
+ *   - Preserve DOM structure for Anki edit functionality
+ * inputs:
+ *   - DOM elements with data-key attributes
+ * outputs:
+ *   - Modified DOM with bolded matches
+ * ankiFields:
+ *   - base_form
+ *   - Different forms
+ * deploymentTarget: collection.media
+ * mediaFiles:
+ *   - _gv_contextHighlighter.js
+ * tags:
+ *   - dom-manipulation
+ *   - anki-compatible
+ * lifecycle:
+ *   status: active
+ */
+```
+
+**CSS File Example:**
+
+```css
+/*
+@meta
+name: card-base
+type: stylesheet
+domain: vocab
+responsibility:
+  - Base card layout and typography
+  - Responsive design breakpoints
+  - Night mode support
+inputs:
+  - CSS custom properties
+outputs:
+  - Styled card layout
+deploymentTarget: collection.media
+mediaFiles:
+  - _gv_card-base.css
+tags:
+  - base-styles
+  - responsive
+lifecycle:
+  status: active
+*/
+```
+
+### Metadata for Deployment Scripts
+
+Deployment scripts should document their target and file mappings.
+
+```bash
+#!/usr/bin/env bash
+# @meta
+# name: deploy-media
+# type: script
+# domain: deployment
+# responsibility:
+#   - Copy CSS/JS files to Anki collection.media
+#   - Rename files with _prefix for Anki compatibility
+# inputs:
+#   - Source files in _styles/ and _scripts/
+# outputs:
+#   - Files in collection.media with _gv_ prefix
+# deploymentTarget: collection.media
+# tags:
+#   - deployment
+#   - anki
+```
+
+### Anki-Specific Metadata Fields
+
+For Anki-related files, include:
+
+- **ankiFields**: List of Anki field names used (e.g., `{{WORD}}`, `{{context_de}}`)
+- **deploymentTarget**: Where files are deployed (typically `collection.media`)
+- **mediaFiles**: List of media files this template/module depends on
+
+See `@anki-specific-considerations.mdc` for details on Anki field syntax and deployment patterns.
+
+### Rules
+
+- Metadata **augments**, not replaces, code comments and documentation
+- Keep metadata **minimal and truthful**
+- When adding metadata to existing files, do so incrementally as you touch them
+- Reference `@anki-specific-considerations.mdc` for Anki-specific deployment and field usage

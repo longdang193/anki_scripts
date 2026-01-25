@@ -1,0 +1,107 @@
+/*
+@meta
+name: card-base-shared
+type: stylesheet
+domain: shared
+responsibility:
+  - Shared base card styles (colors, fonts, responsive, night mode)
+  - Common design tokens used across all card types
+inputs:
+  - None (base styles)
+outputs:
+  - Shared CSS custom properties
+  - Base .card responsive styles
+  - Night mode base styles
+deploymentTarget: collection.media
+mediaFiles:
+  - _card-base-shared.css
+tags:
+  - base-styles
+  - shared
+  - responsive
+lifecycle:
+  status: active
+*/
+
+/* Shared CSS Custom Properties */
+:root {
+  /* Fonts */
+  --shared-font-heading: "Lucida Console", monospace;
+  --shared-font-body: "Radio Canada", Arial, sans-serif;
+  
+  /* Colors */
+  --shared-color-accent: #ff4500;
+  --shared-color-muted: #a1aeb1;
+  --shared-color-bold: #0099ff;
+  --shared-color-tooltip-bg: #333;
+  --shared-color-tooltip-text: #fff;
+  
+  /* Spacing */
+  --shared-space-xs: 0.25rem;
+  --shared-space-sm: 0.5rem;
+  --shared-space-md: 1rem;
+  --shared-space-lg: 1.5rem;
+  
+  /* Night mode colors */
+  --shared-night-bg: #121212;
+  --shared-night-text: #f5f5f5;
+  --shared-night-muted: #b0bec5;
+}
+
+/* Base card responsive styles */
+.card {
+  font-size: 20px;
+  padding: 0 5em;
+}
+
+@media (max-width: 767px) {
+  .card {
+    padding: 0 0.75em;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  .card {
+    padding: 0 1.5em;
+  }
+}
+
+@media (min-width: 992px) {
+  .card {
+    padding: 0 5em;
+  }
+}
+
+/* Common image styles */
+.card img {
+  display: block;
+  max-width: 500px;
+  max-height: 500px;
+  height: auto;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Base night mode styles */
+.nightMode,
+.night_mode {
+  background-color: var(--shared-night-bg);
+  color: var(--shared-night-text);
+}
+
+.nightMode .card,
+.night_mode .card {
+  background-color: var(--shared-night-bg);
+  color: var(--shared-night-text);
+}
+
+/* Common utility classes */
+.hide_context {
+  display: inline;
+}
+
+/* Common link styles */
+a {
+  text-decoration: underline;
+}
+

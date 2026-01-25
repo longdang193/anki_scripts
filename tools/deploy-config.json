@@ -1,0 +1,54 @@
+{
+  "sharedScripts": {
+    "src/audioAutoplay.js": "_audioAutoplay.js",
+    "src/pronunciationTooltips.js": "_pronunciationTooltips.js",
+    "src/contextHighlighter.js": "_contextHighlighter.js",
+    "src/separators.js": "_separators.js",
+    "src/concealWords.js": "_concealWords.js",
+    "src/blurReveal.js": "_blurReveal.js",
+    "src/domUtils.js": "_domUtils.js",
+    "src/stringUtils.js": "_stringUtils.js"
+  },
+  "sharedStyles": {
+    "src/styles/card-base-shared.css": "_card-base-shared.css",
+    "src/styles/tooltip-shared.css": "_tooltip-shared.css"
+  },
+  "packages": {
+    "gv": {
+      "styles": {
+        "note_types/german_vocab/styles/card-base.css": "_gv_card-base.css",
+        "note_types/german_vocab/styles/card-components.css": "_gv_card-components.css"
+      }
+    },
+    "sa2": {
+      "styles": {
+        "note_types/speaking_a2/styles/card-base.css": "_sa2_card-base.css",
+        "note_types/speaking_a2/styles/card-components.css": "_sa2_card-components.css"
+      }
+    },
+    "wavesurfer": {
+      "scripts": {
+        "packages/wavesurfer_anki/src/_player.js": "_player.js",
+        "packages/wavesurfer_anki/src/_player.css": "_player.css",
+        "packages/wavesurfer_anki/src/_7.10.1_wavesurfer.esm.min.js": "_7.10.1_wavesurfer.esm.min.js",
+        "packages/wavesurfer_anki/src/_7.10.1-regions.esm.min.js": "_7.10.1-regions.esm.min.js"
+      }
+    }
+  },
+  "ankiMediaPaths": {
+    "windows": [
+      "$env:USERPROFILE\\AppData\\Roaming\\Anki2\\User 1\\collection.media",
+      "$env:LOCALAPPDATA\\Anki2\\User 1\\collection.media"
+    ],
+    "macos": [
+      "$HOME/Library/Application Support/Anki2/User 1/collection.media"
+    ],
+    "linux": [
+      "$HOME/.local/share/Anki2/User 1/collection.media"
+    ],
+    "wsl": [
+      "$HOME/AppData/Roaming/Anki2/User 1/collection.media"
+    ]
+  }
+}
+

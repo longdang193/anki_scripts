@@ -1,0 +1,165 @@
+---
+name: javascript-type-safety
+description: Enforce JavaScript type safety using JSDoc annotations and TypeScript considerations.
+globs:
+  - "**/*.js"
+  - "**/*.html"
+alwaysApply: true
+---
+
+## Type Safety Requirements
+
+When modifying JavaScript code:
+
+- **Prefer precise types**: Avoid `any` or untyped parameters unless absolutely necessary.
+- **Use JSDoc annotations**: Document parameter types, return types, and object shapes using JSDoc.
+- **DOM type safety**: Use proper DOM type annotations for element references and event handlers.
+- If unsure about the exact shape, prefer a minimal type definition or `Object` and tighten it later; do not invent deep structures that may not match runtime reality.
+- **Suppress narrowly**: If you must suppress a type check, use `@ts-ignore` or `@ts-expect-error` with a short comment explaining why.
+
+## JSDoc Type Annotations
+
+Use JSDoc to document types for better IDE support and documentation:
+
+```javascript
+/**
+ * Processes an order and returns success status.
+ * @param {Order} order - The order object to process
+ * @param {Object} options - Processing options
+ * @param {number} options.timeout - Timeout in milliseconds
+ * @param {boolean} options.retry - Whether to retry on failure
+ * @returns {boolean} True if order was processed successfully
+ * @throws {TypeError} If order is invalid
+ */
+function processOrder(order, options = {}) {
+  // Implementation
+}
+```
+
+## Common Type Patterns
+
+### Object Types
+
+```javascript
+/**
+ * @typedef {Object} UserConfig
+ * @property {string} name - User's display name
+ * @property {number} age - User's age
+ * @property {boolean} [active] - Whether user is active (optional)
+ */
+
+/**
+ * @param {UserConfig} config - User configuration
+ */
+function createUser(config) {
+  // Implementation
+}
+```
+
+### DOM Element Types
+
+```javascript
+/**
+ * @param {HTMLElement} container - Container element
+ * @param {string} selector - CSS selector
+ * @returns {HTMLElement | null} Found element or null
+ */
+function findElement(container, selector) {
+  return container.querySelector(selector);
+}
+
+/**
+ * @param {HTMLInputElement} input - Input element
+ * @returns {string} Input value
+ */
+function getInputValue(input) {
+  return input.value;
+}
+```
+
+### Event Handlers
+
+```javascript
+/**
+ * @param {MouseEvent} event - Mouse click event
+ */
+function handleClick(event) {
+  const target = /** @type {HTMLElement} */ (event.target);
+  // Implementation
+}
+
+/**
+ * @param {KeyboardEvent} event - Keyboard event
+ */
+function handleKeyPress(event) {
+  if (event.key === 'Enter') {
+    // Implementation
+  }
+}
+```
+
+### Arrays and Collections
+
+```javascript
+/**
+ * @param {string[]} items - Array of item names
+ * @returns {number} Total count
+ */
+function countItems(items) {
+  return items.length;
+}
+
+/**
+ * @param {NodeListOf<HTMLElement>} elements - Node list of elements
+ */
+function processElements(elements) {
+  Array.from(elements).forEach(element => {
+    // Implementation
+  });
+}
+```
+
+## Type Safety for Anki Development
+
+When working with Anki templates and DOM manipulation:
+
+- **Anki field types**: Document expected Anki field types (string, number, boolean)
+- **DOM preservation**: Ensure type annotations don't conflict with DOM structure preservation requirements
+- **Anki hooks**: Type Anki-specific hooks like `onShownHook` appropriately
+
+```javascript
+/**
+ * Initializes pronunciation autoplay for Anki card.
+ * @param {Object} config - Configuration object
+ * @param {string} [config.selector="#audiomoney"] - CSS selector for audio container
+ */
+export function initPronunciationAutoplay({ selector = "#audiomoney" } = {}) {
+  const play = () => {
+    const root = /** @type {HTMLElement | null} */ (document.querySelector(selector));
+    const target = root?.querySelector(".soundLink, .replaybutton");
+    target?.click();
+  };
+
+  if (globalThis.onShownHook?.push) {
+    globalThis.onShownHook.push(play);
+  }
+}
+```
+
+See `@anki-specific-considerations.mdc` for Anki-specific type considerations.
+
+## Type Checking Tools
+
+While this project may not use TypeScript, consider:
+
+- **JSDoc validation**: Use ESLint plugins to validate JSDoc annotations
+- **TypeScript checking**: If adding `.ts` files later, use `tsc --noEmit` for type checking
+- **IDE support**: Most IDEs provide type checking based on JSDoc annotations
+
+## Best Practices
+
+- **Document public APIs**: Always add JSDoc to exported functions and public methods
+- **Type complex objects**: Use `@typedef` for complex object shapes
+- **Nullable types**: Use `| null` or `| undefined` when values can be null/undefined
+- **Optional parameters**: Use `[param]` syntax in JSDoc for optional parameters
+- **Generic types**: Use `@template` for generic functions when applicable

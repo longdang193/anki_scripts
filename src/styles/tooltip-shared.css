@@ -1,0 +1,87 @@
+/*
+@meta
+name: tooltip-shared
+type: stylesheet
+domain: shared
+responsibility:
+  - Shared pronunciation tooltip styles
+  - Used by all card types that display pronunciation tooltips
+inputs:
+  - CSS custom properties from card-base-shared.css or package-specific overrides
+outputs:
+  - Pronunciation tooltip component styles
+deploymentTarget: collection.media
+mediaFiles:
+  - _tooltip-shared.css
+tags:
+  - components
+  - tooltips
+  - shared
+lifecycle:
+  status: active
+*/
+
+/* Pronunciation tooltip styles */
+.pronunciation-tooltip {
+  position: relative;
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background-color: #777;
+  vertical-align: middle;
+  cursor: pointer;
+  margin-left: var(--shared-space-xs, 0.25rem);
+}
+
+.pronunciation-tooltip .tooltiptext {
+  visibility: hidden;
+  background-color: var(--shared-color-tooltip-bg, #333);
+  color: var(--shared-color-tooltip-text, #fff);
+  text-align: center;
+  border-radius: 4px;
+  padding: 5px 8px;
+  position: absolute;
+  bottom: 125%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.2s;
+  font-size: 0.85em;
+}
+
+.pronunciation-tooltip .tooltiptext::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 5px;
+  border-style: solid;
+  border-color: var(--shared-color-tooltip-bg, #333) transparent transparent transparent;
+}
+
+.pronunciation-tooltip:hover .tooltiptext {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Night mode tooltip styles */
+.nightMode .pronunciation-tooltip,
+.night_mode .pronunciation-tooltip {
+  background-color: #999;
+}
+
+.nightMode .pronunciation-tooltip .tooltiptext,
+.night_mode .pronunciation-tooltip .tooltiptext {
+  background-color: var(--shared-color-tooltip-bg, #333);
+  color: var(--shared-color-tooltip-text, #fff);
+}
+
+.nightMode .pronunciation-tooltip .tooltiptext::after,
+.night_mode .pronunciation-tooltip .tooltiptext::after {
+  border-color: var(--shared-color-tooltip-bg, #333) transparent transparent transparent;
+}
+

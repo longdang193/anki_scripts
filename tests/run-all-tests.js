@@ -1,0 +1,80 @@
+/**
+ * @meta
+ * name: run-all-tests
+ * type: test
+ * domain: testing
+ * responsibility:
+ *   - Run all test suites and report results
+ */
+
+import { spawn } from 'child_process';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const testsDir = path.resolve(__dirname);
+
+const tests = [
+  'test-import-paths.js',
+  'test-deployment-config.js',
+  'test-module-exports.js'
+];
+
+console.log('🧪 Running All Tests\n');
+console.log('='.repeat(60));
+console.log('');
+
+let passed = 0;
+let failed = 0;
+
+async function runTest(testFile) {
+  return new Promise((resolve) => {
+    const testPath = path.join(testsDir, testFile);
+    console.log(`\n📋 Running ${testFile}...\n`);
+    
+    const proc = spawn('node', [testPath], {
+      stdio: 'inherit',
+      shell: true
+    });
+    
+    proc.on('close', (code) => {
+      if (code === 0) {
+        passed++;
+        resolve(true);
+      } else {
+        failed++;
+        resolve(false);
+      }
+    });
+    
+    proc.on('error', (err) => {
+      console.error(`Error running ${testFile}:`, err);
+      failed++;
+      resolve(false);
+    });
+  });
+}
+
+async function runAllTests() {
+  for (const test of tests) {
+    await runTest(test);
+  }
+  
+  console.log('\n' + '='.repeat(60));
+  console.log('\n📊 Final Results:');
+  console.log(`   ✅ Passed: ${passed}`);
+  console.log(`   ❌ Failed: ${failed}`);
+  console.log(`   📝 Total:  ${tests.length}\n`);
+  
+  if (failed > 0) {
+    console.log('❌ Some tests FAILED\n');
+    process.exit(1);
+  } else {
+    console.log('✅ All tests PASSED\n');
+    process.exit(0);
+  }
+}
+
+runAllTests();
+

@@ -1,0 +1,160 @@
+---
+name: web-code-quality
+description: Follow clean code principles for readability, maintainability, and web development conventions.
+globs:
+  - "**/*.html"
+  - "**/*.js"
+  - "**/*.css"
+alwaysApply: true
+---
+
+## Code Quality Rules
+
+- **Avoid hard-coded values**: Use named constants for magic numbers and strings (e.g., `const MAX_RETRIES = 3` instead of `if (retries < 3)`).
+
+- **Use meaningful, descriptive names**: Names should explain purpose without needing comments (e.g., `const elapsedDays = 12` instead of `const d = 12`).
+
+- **Use comments sparingly**: Code should be clear enough to read without comments. Only comment to explain *why* something unusual is happening, not *what* the code does.
+
+- **Document complex interfaces**: For complex functions or modules, use JSDoc comments with **@param**, **@returns**, and **@throws** tags. This creates a clear "contract" so users don't need to read implementation logic. See `@javascript-type-safety.mdc` for type annotations that complement JSDoc.
+
+- **Follow web conventions**: Use appropriate naming conventions for each language (see Naming Conventions below).
+
+- **Encapsulate nested conditionals**: Deeply nested `if/else` blocks are hard to read. Extract the logic into a helper function with a descriptive name (e.g., `if (shouldGrantAccess(user))` instead of nested conditionals).
+
+- **Single Responsibility**: See `@reuse-first.mdc` for SRP guidance on when to split functions/modules.
+
+## Naming Conventions
+
+- **Language:** 100% English for variable names, functions, classes
+- **JavaScript**: 
+  - `camelCase` for variables and functions (`userId`, `calculateTotal`)
+  - `PascalCase` for classes/constructors (`UserController`, `AudioPlayer`)
+  - `SCREAMING_SNAKE_CASE` for constants (`MAX_RETRY`, `DEFAULT_BATCH_SIZE`)
+  - Boolean: prefix with `is`, `has`, `can`, `should` (`isValid`, `hasData`, `canProcess`)
+- **HTML**: 
+  - `kebab-case` for IDs and classes (`user-profile`, `audio-player`)
+  - Semantic element names (`<main>`, `<article>`, `<nav>`)
+- **CSS**: 
+  - `kebab-case` for class names and custom properties (`--gv-color-accent`)
+  - BEM or utility-first patterns (project-dependent)
+
+✅ `customerAddress`, `isValid`, `fetchUserData()`, `user-profile`, `--gv-color-accent`  
+❌ `addr`, `val`, `func1()`, `userProfile`, `colorAccent`
+
+## Function & Logic Flow
+
+- **Early Return:** Avoid deep if/else nesting, return early
+- **Single Responsibility:** 1 function = 1 task
+- **Max 30-50 lines/function** (recommended)
+- **Max 3 parameters**, use object destructuring if more needed
+
+```javascript
+// ✅ Good - Early return, clear flow
+function processOrder(order) {
+  if (!order) return false;
+  if (!order.isValid) return false;
+  return executeTransaction(order);
+}
+
+// ❌ Bad - Arrow code (deep nesting)
+function processOrder(order) {
+  if (order) {
+    if (order.isValid) {
+      return executeTransaction(order);
+    }
+  }
+  return false;
+}
+```
+
+## Type Safety
+
+- **No Magic Numbers:** ❌ `if (status === 1)` ✅ `if (status === OrderStatus.PENDING)`
+- **Type Annotations:** Use JSDoc for type documentation (see `@javascript-type-safety.mdc`)
+- **Immutability:** Prefer creating copies instead of mutating data, especially for DOM manipulation
+
+```javascript
+// ✅ Good - Named constants
+const OrderStatus = {
+  PENDING: 1,
+  PROCESSING: 2,
+  COMPLETED: 3
+};
+
+if (order.status === OrderStatus.PENDING) {
+  processOrder(order);
+}
+
+// ❌ Bad - Magic numbers
+if (order.status === 1) {
+  processOrder(order);
+}
+```
+
+## Error Handling
+
+- **Don't swallow errors:** Always handle errors in `try/catch` blocks
+- **Console logging:** Use structured console logging with context
+- **Fail Fast:** Report errors immediately when serious issues are detected
+- **Specific error handling:** Handle specific error types when possible
+
+```javascript
+// ✅ Good - Specific error handling, structured logging
+try {
+  const result = processData(data);
+} catch (error) {
+  if (error instanceof TypeError) {
+    console.error("Invalid data format", { dataShape: data?.shape, error: error.message });
+    throw error;
+  } else if (error instanceof ReferenceError) {
+    console.error("Required reference not found", { error: error.message });
+    throw error;
+  }
+}
+
+// ❌ Bad - Swallowing errors
+try {
+  const result = processData(data);
+} catch {
+  // Silent failure!
+}
+```
+
+## Comments
+
+- **Why > What:** Comments explain the REASON, not the WHAT
+- **TODO/FIXME:** Mark incomplete work with context
+- **Complex logic:** Explain non-obvious algorithms or business rules
+
+```javascript
+// ✅ Good - Explains why
+// Use smaller batch size for memory-constrained environments
+// Anki mobile has limited resources, so we limit to 16 samples
+const batchSize = deviceMemory < 4 ? 16 : 32;
+
+// ❌ Bad - Explains what (obvious)
+// Set batchSize to 16
+const batchSize = 16;
+```
+
+## HTML Conventions
+
+- **Semantic HTML:** Use appropriate semantic elements (`<main>`, `<article>`, `<section>`, `<nav>`)
+- **Accessibility:** Include ARIA attributes where needed, proper heading hierarchy
+- **Anki-specific:** See `@anki-specific-considerations.mdc` for Anki field syntax and template structure
+
+## CSS Conventions
+
+- **Modular architecture:** Organize styles into logical modules (base, components, utilities)
+- **CSS variables:** Use custom properties for theming and consistent values
+- **Mobile-first:** Design for mobile first, then enhance for larger screens
+- **Specificity:** Keep selector specificity low, avoid deep nesting
+- **Anki-specific:** See `@anki-specific-considerations.mdc` for Anki CSS scoping and `.card`/`.nightMode` considerations
+
+## JavaScript Conventions
+
+- **ES modules:** Use ES module syntax (`import`/`export`)
+- **DOM manipulation:** Preserve DOM structure when possible (see `@anki-specific-considerations.mdc`)
+- **Event handling:** Use event delegation when appropriate, clean up event listeners
+- **Anki-specific:** See `@anki-specific-considerations.mdc` for Anki hooks (`onShownHook`) and DOM ready states
