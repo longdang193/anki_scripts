@@ -4,13 +4,13 @@
  * Responsibilities:
  * - Parse TF `items` field (Category::ItemA,,ItemB)
  * - Render interactive chip + category columns UI
- * - Persist placements to localStorage
+ * - Persist placements only for the current WebView session so the back side (each review starts fresh)
  *
  * Contract:
  * - Expects DOM:
  *   - #cloze[data-card]
  *   - #tf-items-raw (contains {{items}})
- * - Uses localStorage key: tf_match:v1:<CardId>
+ * - Previously used localStorage key: tf_match:v1:<CardId> (now disabled)
  */
 
 (function (global) {
@@ -87,6 +87,8 @@
     return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
   }
 
+  // Persist placements only for the current WebView session so the back side
+  // can grade, but avoid leaking progress across future sessions.
   function storageKeyFromCardId(cardId) {
     return 'tf_match:v1:' + (cardId || 'unknown');
   }
@@ -94,7 +96,7 @@
   function loadPlacement(cardId) {
     var key = storageKeyFromCardId(cardId);
     try {
-      var raw = global.localStorage.getItem(key);
+      var raw = global.sessionStorage && global.sessionStorage.getItem(key);
       if (!raw) return {};
       var placed = JSON.parse(raw);
       return placed && typeof placed === 'object' ? placed : {};
@@ -106,7 +108,7 @@
   function savePlacement(cardId, placed) {
     var key = storageKeyFromCardId(cardId);
     try {
-      global.localStorage.setItem(key, JSON.stringify(placed || {}));
+      if (global.sessionStorage) global.sessionStorage.setItem(key, JSON.stringify(placed || {}));
     } catch (_e) {
       // If storage fails, UI still works for the current session.
     }
@@ -307,7 +309,7 @@
       return el ? (el.getAttribute('data-card') || '') : '';
     }
 
-    function tryMount(reason) {
+    function tryMount() {
       // Only mount when the required DOM is present
       var clozeEl = document.getElementById('cloze');
       var rawItemsEl = document.getElementById('tf-items-raw');
@@ -331,13 +333,13 @@
 
       var t = global.setInterval(function () {
         attempts++;
-        tryMount('interval');
+        tryMount();
         if (attempts >= maxAttempts) global.clearInterval(t);
       }, interval);
     }
 
     function run() {
-      tryMount('run');
+      tryMount();
       scheduleRetries();
     }
 

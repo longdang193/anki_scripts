@@ -3,7 +3,7 @@
  *
  * Responsibilities:
  * - Parse TF `items` field (Category::ItemA,,ItemB)
- * - Load placement state from localStorage
+ * - Load placement state from sessionStorage (front persists only for current session)
  * - Render grading view (correct / wrong / missed) + summary
  *
  * Contract:
@@ -11,7 +11,7 @@
  *   - #cloze[data-card]
  *   - #tf-items-solution-raw (contains {{items}})
  *   - #tf-match-back (render target)
- * - Uses localStorage key: tf_match:v1:<CardId>
+ * - Uses sessionStorage key: tf_match:v1:<CardId>
  */
 
 (function (global) {
@@ -75,9 +75,13 @@
   function loadPlacement(cardId) {
     var key = storageKeyFromCardId(cardId);
     try {
-      var raw = global.localStorage.getItem(key);
+      var raw = global.sessionStorage && global.sessionStorage.getItem(key);
       if (!raw) return {};
       var placed = JSON.parse(raw);
+
+      // One-shot: clear after reading so it won't affect later cards
+      if (global.sessionStorage) global.sessionStorage.removeItem(key);
+
       return placed && typeof placed === 'object' ? placed : {};
     } catch (_e) {
       return {};
