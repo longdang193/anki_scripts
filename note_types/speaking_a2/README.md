@@ -166,6 +166,8 @@ This card type uses the following shared scripts (deployed from root `src/` to `
 - **`audioAutoplay.js`**: Auto-play German audio when card is shown (back template)
 - **`pronunciationTooltips.js`**: Convert `[(...)]` markers to hoverable tooltips (back template)
 
+**Note**: For cloze patterns with blur/reveal (e.g., `((c1::content::hint))`), see `cloze_anything_blur_0.1.js` in the [cloze_anything package](../../packages/cloze_anything/README.md).
+
 For details on shared scripts, see [root README.md](../../README.md#shared-scripts).
 
 ## Styling

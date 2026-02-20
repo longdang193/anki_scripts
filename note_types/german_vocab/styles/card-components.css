@@ -371,7 +371,8 @@
   font-weight: bold;
 }
 
-.gv-hint-button {
+.gv-hint-button,
+.hint-button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -386,18 +387,49 @@
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
-.gv-hint-button:hover:not(:disabled) {
+.gv-hint-button:hover:not(:disabled),
+.hint-button:hover:not(:disabled) {
   transform: translateY(-1px);
   background: rgba(240, 173, 78, 1);
 }
 
-.gv-hint-button:disabled {
+.gv-hint-button:disabled,
+.hint-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
+/* Blur/reveal styles for cloze patterns */
+.blurred-rest {
+  display: inline-block;
+  filter: blur(8px);
+  user-select: none;
+  transition: filter 0.3s ease;
+}
+
+.exp-word {
+  color: var(--gv-color-accent);
+  font-weight: 600;
+}
+
+.cloze-blur-item {
+  display: inline;
+}
+
+.cloze-hint {
+  display: inline-block;
+  margin-right: var(--gv-space-xs);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(240, 173, 78, 0.2);
+  color: var(--gv-color-accent);
+  font-size: 0.9em;
+  font-style: italic;
+}
+
 @media (max-width: 768px) {
-  .gv-hint-button {
+  .gv-hint-button,
+  .hint-button {
     position: fixed;
     bottom: 0;
     left: 0;
@@ -420,6 +452,22 @@
 
 .nightMode .revealed-char,
 .night_mode .revealed-char {
+  color: #ffb38a;
+}
+
+.nightMode .blurred-rest,
+.night_mode .blurred-rest {
+  filter: blur(8px);
+}
+
+.nightMode .exp-word,
+.night_mode .exp-word {
+  color: #ffb38a;
+}
+
+.nightMode .cloze-hint,
+.night_mode .cloze-hint {
+  background: rgba(240, 173, 78, 0.3);
   color: #ffb38a;
 }
 

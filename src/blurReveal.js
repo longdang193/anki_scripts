@@ -24,38 +24,247 @@
 import { createTextNodeWalker } from "./_domUtils.js";
 
 /**
+ * Default exclusion list of words that should never be concealed.
+ * Can be overridden by passing excludeWords parameter.
+ * @type {Set<string>}
+ */
+let defaultExcludeWords = new Set(['ich', 'er', 'sie']);
+
+/**
+ * Cached exclusion words loaded from file (to avoid repeated fetches).
+ * @type {Promise<Set<string>>|null}
+ */
+let cachedExcludeWordsPromise = null;
+
+/**
+ * Loads exclusion words from a text file (one word per line).
+ * Falls back to default list if file cannot be loaded.
+ * Results are cached to avoid repeated file loads.
+ * @param {string} filePath - Path to exclusion words file (default: '_blur-exclude-words.txt' in Anki media folder)
+ * @param {boolean} [useCache=true] - Whether to use cached result if available
+ * @returns {Promise<Set<string>>} Set of excluded words (lowercase)
+ */
+export async function loadExcludeWords(filePath = '_blur-exclude-words.txt', useCache = true) {
+  // Return cached promise if available and caching is enabled
+  if (useCache && cachedExcludeWordsPromise) {
+    return cachedExcludeWordsPromise;
+  }
+  
+  const loadPromise = (async () => {
+    try {
+      const response = await fetch(filePath);
+      if (!response.ok) {
+        console.warn(`blurReveal: Could not load exclude words from ${filePath}, using defaults`);
+        return defaultExcludeWords;
+      }
+      const text = await response.text();
+      const words = text
+        .split('\n')
+        .map(line => line.trim().toLowerCase())
+        .filter(word => word.length > 0);
+      const wordSet = new Set(words);
+      console.log(`blurReveal: Loaded ${wordSet.size} exclusion words from ${filePath}`);
+      return wordSet;
+    } catch (error) {
+      console.warn(`blurReveal: Error loading exclude words from ${filePath}, using defaults:`, error);
+      return defaultExcludeWords;
+    }
+  })();
+  
+  // Cache the promise if caching is enabled
+  if (useCache) {
+    cachedExcludeWordsPromise = loadPromise;
+  }
+  
+  return loadPromise;
+}
+
+/**
+ * Clears the cached exclusion words (useful for testing or reloading).
+ */
+export function clearExcludeWordsCache() {
+  cachedExcludeWordsPromise = null;
+}
+
+/**
+ * Sets the default exclusion words list.
+ * @param {string[]} words - Array of words to exclude (will be lowercased)
+ */
+export function setDefaultExcludeWords(words) {
+  defaultExcludeWords = new Set(words.map(w => w.toLowerCase()));
+}
+
+/**
+ * Parses text into words with their character positions.
+ * @param {string} text - Text to parse
+ * @returns {Array<{word: string, start: number, end: number, isExcluded: boolean}>} Word info array
+ */
+function parseWordsWithPositions(text, excludeWords) {
+  const words = [];
+  const wordRegex = /\p{L}+/gu;
+  let match;
+  
+  while ((match = wordRegex.exec(text)) !== null) {
+    const word = match[0];
+    const lowercaseWord = word.toLowerCase();
+    words.push({
+      word: word,
+      start: match.index,
+      end: match.index + word.length,
+      isExcluded: excludeWords.has(lowercaseWord)
+    });
+  }
+  
+  return words;
+}
+
+/**
  * Renders text with progressive reveal, showing revealedCount letters.
  * Uses Unicode letter detection to count only letters (not spaces/punctuation).
+ * Words in the exclusion list are never concealed.
+ * All punctuation is never concealed.
+ * 
  * @param {string} fullText - The complete text to render
  * @param {number} revealedCount - Number of letters to reveal
+ * @param {Set<string>|string[]} [excludeWords] - Set or array of words to never conceal (case-insensitive)
  * @returns {DocumentFragment} Fragment containing rendered text
  */
-export function renderRevealableText(fullText, revealedCount) {
+export function renderRevealableText(fullText, revealedCount, excludeWords = null) {
   const fragment = document.createDocumentFragment();
   const letterRegex = /\p{L}/u;
-  let letterIndex = 0;
+  const punctuationRegex = /[^\p{L}\s]/u;
+  
+  // Normalize excludeWords to a Set
+  const excludeSet = excludeWords 
+    ? new Set(Array.isArray(excludeWords) ? excludeWords.map(w => w.toLowerCase()) : Array.from(excludeWords).map(w => w.toLowerCase()))
+    : defaultExcludeWords;
+  
+  // Parse words with positions
+  const wordInfo = parseWordsWithPositions(fullText, excludeSet);
+  
+  // Create a map of character positions to word exclusion status
+  const charExclusionMap = new Map();
+  wordInfo.forEach(({ start, end, isExcluded }) => {
+    for (let i = start; i < end; i++) {
+      charExclusionMap.set(i, isExcluded);
+    }
+  });
+  
+  let letterIndex = 0; // Only counts non-excluded letters
+  let charIndex = 0;
   
   for (const char of fullText) {
     if (letterRegex.test(char)) {
       // It's a letter
-      if (letterIndex < revealedCount) {
-        // Revealed letter - append as text node
+      const isInExcludedWord = charExclusionMap.get(charIndex) === true;
+      
+      if (isInExcludedWord) {
+        // Always reveal excluded words (never blurred)
         fragment.appendChild(document.createTextNode(char));
+        // Don't increment letterIndex for excluded words
+      } else if (letterIndex < revealedCount) {
+        // Revealed letter (within revealed count)
+        fragment.appendChild(document.createTextNode(char));
+        letterIndex++;
       } else {
         // Blurred letter - wrap in span with blur class
         const span = document.createElement('span');
         span.classList.add('blurred-rest');
         span.textContent = char;
         fragment.appendChild(span);
+        letterIndex++;
       }
-      letterIndex++;
     } else {
-      // Not a letter (space, punctuation, etc.) - append as-is
+      // Not a letter (space, punctuation, etc.) - append as-is (never concealed)
       fragment.appendChild(document.createTextNode(char));
     }
+    charIndex++;
   }
   
   return fragment;
+}
+
+/**
+ * Global registry to track which buttons already have keyboard shortcuts.
+ * Prevents duplicate keyboard handlers for the same button.
+ * @type {WeakMap<HTMLElement, {cleanup: Function, key: string}>}
+ */
+const buttonKeyboardRegistry = new WeakMap();
+
+/**
+ * Sets up keyboard shortcut to trigger a button click.
+ * Prevents default behavior when the key is pressed (unless in an input field).
+ * Only sets up one keyboard shortcut per button (subsequent calls are ignored).
+ * Uses a data attribute as a secondary check to prevent race conditions.
+ * @param {HTMLElement} buttonEl - Button element to trigger
+ * @param {string} [key='l'] - Keyboard key to use (case-insensitive)
+ * @returns {Function} Cleanup function to remove the event listener
+ */
+function setupKeyboardShortcut(buttonEl, key = 'l') {
+  if (!buttonEl) return () => {};
+  
+  // Check if this button already has a keyboard shortcut (using both registry and data attribute)
+  const existing = buttonKeyboardRegistry.get(buttonEl);
+  if (existing || buttonEl.dataset.keyboardShortcutAttached === 'true') {
+    // Button already has a keyboard shortcut, return existing cleanup or no-op
+    return existing ? existing.cleanup : () => {};
+  }
+  
+  const keyLower = key.toLowerCase();
+  let lastTriggerTime = 0;
+  const DEBOUNCE_MS = 150; // Prevent rapid repeated triggers (increased from 100ms)
+  
+  function keyHandler(e) {
+    // Don't trigger if user is typing in an input field
+    const target = e.target;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+    
+    // Check if the pressed key matches (case-insensitive)
+    if ((e.key || '').toLowerCase() === keyLower) {
+      e.preventDefault();
+      e.stopPropagation(); // Prevent event from bubbling to other handlers
+      e.stopImmediatePropagation(); // Prevent other handlers on the same element
+      
+      // Debounce: prevent rapid repeated triggers
+      const now = Date.now();
+      if (now - lastTriggerTime < DEBOUNCE_MS) {
+        return;
+      }
+      lastTriggerTime = now;
+      
+      // Trigger button click if button is not disabled
+      // Use setTimeout to ensure it happens after current event processing
+      if (!buttonEl.disabled) {
+        setTimeout(() => {
+          if (!buttonEl.disabled) {
+            buttonEl.click();
+          }
+        }, 0);
+      }
+    }
+  }
+  
+  document.addEventListener('keydown', keyHandler, { passive: false });
+  
+  // Mark button as having keyboard shortcut attached
+  buttonEl.dataset.keyboardShortcutAttached = 'true';
+  
+  // Create cleanup function
+  const cleanup = () => {
+    document.removeEventListener('keydown', keyHandler);
+    buttonKeyboardRegistry.delete(buttonEl);
+    if (buttonEl.dataset) {
+      buttonEl.dataset.keyboardShortcutAttached = 'false';
+    }
+  };
+  
+  // Register this button's keyboard shortcut
+  buttonKeyboardRegistry.set(buttonEl, { cleanup, key: keyLower });
+  
+  // Return cleanup function
+  return cleanup;
 }
 
 /**
@@ -67,8 +276,11 @@ export function renderRevealableText(fullText, revealedCount) {
  * @param {HTMLElement|string} config.container - Container element or selector
  * @param {HTMLElement|string} config.button - Button element or selector
  * @param {number} [config.step=1] - Number of letters to reveal per click
+ * @param {Set<string>|string[]} [config.excludeWords] - Words to never conceal (case-insensitive)
+ * @param {string} [config.excludeWordsFile] - Path to file with exclusion words (one per line)
+ * @param {string} [config.keyboardKey='l'] - Keyboard key to trigger button (set to null to disable)
  */
-export function initBlurReveal({ container, button, step = 1 } = {}) {
+export async function initBlurReveal({ container, button, step = 1, excludeWords = null, excludeWordsFile = null, keyboardKey = 'l' } = {}) {
   if (!container || !button) {
     console.warn('initBlurReveal: container and button are required');
     return;
@@ -86,6 +298,17 @@ export function initBlurReveal({ container, button, step = 1 } = {}) {
     return;
   }
   
+  // Load exclusion words: use provided words, or load from file, or try default file
+  let finalExcludeWords = excludeWords;
+  if (!finalExcludeWords) {
+    if (excludeWordsFile) {
+      finalExcludeWords = await loadExcludeWords(excludeWordsFile);
+    } else {
+      // Auto-load from default file if it exists (non-blocking, uses cache)
+      finalExcludeWords = await loadExcludeWords('_blur-exclude-words.txt', true);
+    }
+  }
+  
   // Store original text in data attribute (preserves {{edit:}} structure)
   // This allows Anki to still edit the field even after DOM manipulation
   if (!containerEl.dataset.originalText) {
@@ -96,7 +319,15 @@ export function initBlurReveal({ container, button, step = 1 } = {}) {
   
   const originalText = containerEl.dataset.originalText;
   // Count only letters (matching renderRevealableText logic)
-  const totalLetters = (originalText.match(/\p{L}/gu) || []).length;
+  // Exclude letters in excluded words from the count
+  const excludeSet = finalExcludeWords 
+    ? new Set(Array.isArray(finalExcludeWords) ? finalExcludeWords.map(w => w.toLowerCase()) : Array.from(finalExcludeWords).map(w => w.toLowerCase()))
+    : defaultExcludeWords;
+  const wordInfo = parseWordsWithPositions(originalText, excludeSet);
+  const excludedLetterCount = wordInfo
+    .filter(w => w.isExcluded)
+    .reduce((sum, w) => sum + (w.word.match(/\p{L}/gu) || []).length, 0);
+  const totalLetters = (originalText.match(/\p{L}/gu) || []).length - excludedLetterCount;
   
   // If no letters found, nothing to blur
   if (totalLetters === 0) {
@@ -140,7 +371,7 @@ export function initBlurReveal({ container, button, step = 1 } = {}) {
   
   // Initial render (all blurred)
   function render() {
-    const fragment = renderRevealableText(originalText, revealedCount);
+    const fragment = renderRevealableText(originalText, revealedCount, finalExcludeWords);
     renderContainer.innerHTML = '';
     renderContainer.appendChild(fragment);
     
@@ -159,8 +390,21 @@ export function initBlurReveal({ container, button, step = 1 } = {}) {
     render();
   });
   
+  // Set up keyboard shortcut if enabled
+  let keyboardCleanup = null;
+  if (keyboardKey) {
+    keyboardCleanup = setupKeyboardShortcut(buttonEl, keyboardKey);
+  }
+  
   // Initial render
   render();
+  
+  // Return cleanup function (optional, for advanced use cases)
+  return () => {
+    if (keyboardCleanup) {
+      keyboardCleanup();
+    }
+  };
 }
 
 /**
@@ -172,8 +416,11 @@ export function initBlurReveal({ container, button, step = 1 } = {}) {
  * @param {HTMLElement|string} config.container - Container element or selector
  * @param {HTMLElement|string} config.button - Button element or selector
  * @param {number} [config.step=1] - Number of letters to reveal per click
+ * @param {Set<string>|string[]} [config.excludeWords] - Words to never conceal (case-insensitive)
+ * @param {string} [config.excludeWordsFile] - Path to file with exclusion words (one per line)
+ * @param {string} [config.keyboardKey='l'] - Keyboard key to trigger button (set to null to disable)
  */
-export function initWordByWordBlur({ container, button, step = 1 } = {}) {
+export async function initWordByWordBlur({ container, button, step = 1, excludeWords = null, excludeWordsFile = null, keyboardKey = 'l' } = {}) {
   if (!container || !button) {
     console.warn('initWordByWordBlur: container and button are required');
     return;
@@ -189,6 +436,17 @@ export function initWordByWordBlur({ container, button, step = 1 } = {}) {
   if (!containerEl || !buttonEl) {
     console.warn('initWordByWordBlur: container or button element not found');
     return;
+  }
+  
+  // Load exclusion words: use provided words, or load from file, or try default file
+  let finalExcludeWords = excludeWords;
+  if (!finalExcludeWords) {
+    if (excludeWordsFile) {
+      finalExcludeWords = await loadExcludeWords(excludeWordsFile);
+    } else {
+      // Auto-load from default file if it exists (non-blocking, uses cache)
+      finalExcludeWords = await loadExcludeWords('_blur-exclude-words.txt', true);
+    }
   }
   
   // Check if phrase hiding has already been applied (preserve hidden-phrase spans)
@@ -213,7 +471,7 @@ export function initWordByWordBlur({ container, button, step = 1 } = {}) {
     span.classList.add('exp-word');
     span.setAttribute('data-text', word);
     span.setAttribute('data-revealed', '0');
-    span.appendChild(renderRevealableText(word, 0));
+    span.appendChild(renderRevealableText(word, 0, finalExcludeWords));
     containerEl.appendChild(span);
     if (i < exprWords.length - 1) {
       containerEl.appendChild(document.createTextNode(' '));
@@ -221,20 +479,37 @@ export function initWordByWordBlur({ container, button, step = 1 } = {}) {
   });
   
   // Button click handler - reveals one letter per word
-  buttonEl.addEventListener('click', () => {
-    document.querySelectorAll('.exp-word').forEach(span => {
-      const fullText = span.getAttribute('data-text') || '';
-      let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-      const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
-      
-      if (revealed >= totalLetters) return;
-      
-      revealed = Math.min(revealed + step, totalLetters);
-      span.setAttribute('data-revealed', revealed.toString());
-      span.innerHTML = '';
-      span.appendChild(renderRevealableText(fullText, revealed));
+  // Use a flag to prevent duplicate handlers from both firing
+  if (!buttonEl.dataset.wordBlurHandlerAttached) {
+    buttonEl.dataset.wordBlurHandlerAttached = 'true';
+    buttonEl.addEventListener('click', () => {
+      document.querySelectorAll('.exp-word').forEach(span => {
+        const fullText = span.getAttribute('data-text') || '';
+        let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
+        const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
+        
+        if (revealed >= totalLetters) return;
+        
+        revealed = Math.min(revealed + step, totalLetters);
+        span.setAttribute('data-revealed', revealed.toString());
+        span.innerHTML = '';
+        span.appendChild(renderRevealableText(fullText, revealed, finalExcludeWords));
+      });
     });
-  });
+  }
+  
+  // Set up keyboard shortcut if enabled
+  let keyboardCleanup = null;
+  if (keyboardKey) {
+    keyboardCleanup = setupKeyboardShortcut(buttonEl, keyboardKey);
+  }
+  
+  // Return cleanup function (optional, for advanced use cases)
+  return () => {
+    if (keyboardCleanup) {
+      keyboardCleanup();
+    }
+  };
 }
 
 /**
@@ -257,13 +532,19 @@ function escapeForRegex(str) {
  * @param {string[]} config.exampleSelectors - Array of selectors for example containers
  * @param {HTMLElement|string} config.button - Button element or selector for triggering reveal
  * @param {number} [config.step=1] - Number of letters to reveal per click
+ * @param {Set<string>|string[]} [config.excludeWords] - Words to never conceal (case-insensitive)
+ * @param {string} [config.excludeWordsFile] - Path to file with exclusion words (one per line)
+ * @param {string} [config.keyboardKey='l'] - Keyboard key to trigger button (set to null to disable)
  */
-export function initPhraseHiding({ 
+export async function initPhraseHiding({ 
   hideFieldSelector, 
   expressionSelector, 
   exampleSelectors, 
   button, 
-  step = 1 
+  step = 1,
+  excludeWords = null,
+  excludeWordsFile = null,
+  keyboardKey = 'l'
 } = {}) {
   if (!hideFieldSelector || !exampleSelectors || !Array.isArray(exampleSelectors) || exampleSelectors.length === 0) {
     console.warn('initPhraseHiding: hideFieldSelector and exampleSelectors are required');
@@ -277,6 +558,17 @@ export function initPhraseHiding({
   if (!hideFieldEl) {
     console.warn('initPhraseHiding: hideField element not found');
     return;
+  }
+  
+  // Load exclusion words: use provided words, or load from file, or try default file
+  let finalExcludeWords = excludeWords;
+  if (!finalExcludeWords) {
+    if (excludeWordsFile) {
+      finalExcludeWords = await loadExcludeWords(excludeWordsFile);
+    } else {
+      // Auto-load from default file if it exists (non-blocking, uses cache)
+      finalExcludeWords = await loadExcludeWords('_blur-exclude-words.txt', true);
+    }
   }
   
   // Get phrases to hide from hide_1 field
@@ -337,27 +629,44 @@ export function initPhraseHiding({
     // Initialize each hidden phrase with blur/reveal rendering
     container.querySelectorAll('.hidden-phrase').forEach(span => {
       const fullText = span.getAttribute('data-text') || '';
-      span.appendChild(renderRevealableText(fullText, 0));
+      span.appendChild(renderRevealableText(fullText, 0, finalExcludeWords));
     });
   });
   
   // Add click handler to button if provided
   // Works together with initWordByWordBlur's handler - both fire on same button click
+  let keyboardCleanup = null;
   if (buttonEl) {
-    buttonEl.addEventListener('click', () => {
-      document.querySelectorAll('.hidden-phrase').forEach(span => {
-        const fullText = span.getAttribute('data-text') || '';
-        let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-        const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
-        
-        if (revealed >= totalLetters) return;
-        
-        revealed = Math.min(revealed + step, totalLetters);
-        span.setAttribute('data-revealed', revealed.toString());
-        span.innerHTML = '';
-        span.appendChild(renderRevealableText(fullText, revealed));
+    // Use a flag to prevent duplicate handlers from both firing
+    if (!buttonEl.dataset.phraseHidingHandlerAttached) {
+      buttonEl.dataset.phraseHidingHandlerAttached = 'true';
+      buttonEl.addEventListener('click', () => {
+        document.querySelectorAll('.hidden-phrase').forEach(span => {
+          const fullText = span.getAttribute('data-text') || '';
+          let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
+          const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
+          
+          if (revealed >= totalLetters) return;
+          
+          revealed = Math.min(revealed + step, totalLetters);
+          span.setAttribute('data-revealed', revealed.toString());
+          span.innerHTML = '';
+          span.appendChild(renderRevealableText(fullText, revealed, finalExcludeWords));
+        });
       });
-    });
+    }
+    
+    // Set up keyboard shortcut if enabled
+    if (keyboardKey) {
+      keyboardCleanup = setupKeyboardShortcut(buttonEl, keyboardKey);
+    }
   }
+  
+  // Return cleanup function (optional, for advanced use cases)
+  return () => {
+    if (keyboardCleanup) {
+      keyboardCleanup();
+    }
+  };
 }
 

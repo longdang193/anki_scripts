@@ -36,25 +36,19 @@ lifecycle:
 <link rel="stylesheet" href="_sa2_card-components.css">
 
 <section class="sa2-card">
+  <div id="en-container" class="sa2-expression-text">
+    {{edit:en_2}}
+  </div>
+
   <div class="sa2-expression-text">
     {{edit:de_2}}
   </div>
   
-  <div id="en-container" class="sa2-expression-text">
-    {{edit:en_2}}
-  </div>
-  
   <button id="hint-button" class="hint-button" type="button">
-    Show Hint
+    Show Hint (L)
   </button>
   
   <hr class="sa2-separator" />
-  
-  {{#note_2}}
-  <div id="example1" class="sa2-expression-text" style="font-size: 20px; text-align: center;">
-    (1) {{edit:note_2}}
-  </div>
-  {{/note_2}}
   
   <!-- Hidden field for phrases to hide (semicolon-separated) -->
   <div id="toHideData" style="display: none;">

@@ -1,0 +1,33 @@
+DevTools failed to load source map: Could not load content for http://127.0.0.1:55928/_anki/css/reviewer.css.map: HTTP error: status code 404, net::ERR_HTTP_RESPONSE_CODE_FAILURE
+DevTools failed to load source map: Could not load content for http://127.0.0.1:55928/_anki/css/webview.css.map: HTTP error: status code 404, net::ERR_HTTP_RESPONSE_CODE_FAILURE
+tex-chtml-full.js:1 No version information available for component [tex]/noerrors
+(anonymous) @ tex-chtml-full.js:1
+Promise.then (async)
+c @ tex-chtml-full.js:1
+t.load @ tex-chtml-full.js:1
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+tex-chtml-full.js:1 No version information available for component [tex]/mathtools
+(anonymous) @ tex-chtml-full.js:1
+Promise.then (async)
+c @ tex-chtml-full.js:1
+t.load @ tex-chtml-full.js:1
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+tex-chtml-full.js:1 No version information available for component [tex]/mhchem
+(anonymous) @ tex-chtml-full.js:1
+Promise.then (async)
+c @ tex-chtml-full.js:1
+t.load @ tex-chtml-full.js:1
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+VM722:400 [TF matching] rawQHtml: 
+  <div data-efdrcfield="UQ==" class="EFDRC-outline EFDRC-ctrl ">Enabling <strong><span class="current-cloze">[...]</span></strong> in a bot allows for multilingual voice input/output, which helps the solution support diverse accents and languages.</div>
+
+VM722:401 [TF matching] normalizedQ: enabling [...] in a bot allows for multilingual voice input/output, which helps the solution support diverse accents and languages.
+VM722:402 [TF matching] rawItemsHtml: Mammals::Tiger,,Elephant<br>A::x<br>Birds::Penguin,,Parrot<br>Reptiles::Cobra,,Crocodile
+VM722:403 [TF matching] parsedGroups: (4) [{…}, {…}, {…}, {…}]
+VM722:404 [TF matching] at-field-items JSON: [{"category":"Mammals","items":["Tiger","Elephant"]},{"category":"A","items":["x"]},{"category":"Birds","items":["Penguin","Parrot"]},{"category":"Reptiles","items":["Cobra","Crocodile"]}]

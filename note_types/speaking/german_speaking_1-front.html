@@ -1,7 +1,28 @@
+{{#speaker1}}
+<script defer src="_cloze_anything_blur_0.1.js"></script>
+
+<div style='; font-size: 20px; font-weight: bold;'>{{edit:topic}}</div>
+SPEAKER 1
+<hr>
+
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
+{{#speaker1}}
+<div class="clozed-content">
+  <div id="cloze" data-card="{{Card}}" data-separators class="transcript linkRender" style="font-size: 20px;">
+    <div id="transcript">{{edit:transcript}}</div>
+  </div>
+  
+  <button id="hint-button" class="hint-button" type="button">
+    Show Hint (L)
+  </button>
+</div>
+{{/speaker1}}
+
+{{^speaker1}}
 <div id="transcript" class="transcript linkRender" data-separators style="font-size: 20px;">{{edit:transcript}}</div>
+{{/speaker1}}
 
 <script>
 (() => {
@@ -63,27 +84,97 @@
   import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
   import { applySeparators } from "./_gv_separators.js";
 
-  // Wait for speaker bolding script to process first
-  const initAfterSpeakerBold = () => {
+  // Wait for speaker bolding script and cloze script to process first
+  const initAfterProcessing = () => {
+    // Check if cloze mode is active
+    const clozeEl = document.getElementById("cloze");
     const transcriptEl = document.getElementById("transcript");
-    if (!transcriptEl) return;
+    
+    // Determine which selector to use based on which element exists
+    const targetSelector = clozeEl ? "#cloze" : "#transcript";
+    const targetEl = clozeEl || transcriptEl;
+    
+    if (!targetEl) return;
 
     // Apply separators to split <br> tags into dotted lines
     applySeparators({
-      selector: "#transcript",
+      selector: targetSelector,
       itemClass: "gv-separator-item"
     });
 
     // Apply pronunciation tooltips for [(...)] patterns
-    wrapPronunciations("#transcript");
+    wrapPronunciations(targetSelector);
   };
 
-  // Run after speaker bolding script completes
+  // Run after scripts complete
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
-      setTimeout(initAfterSpeakerBold, 100);
+      setTimeout(initAfterProcessing, 200);
     });
   } else {
-    setTimeout(initAfterSpeakerBold, 100);
+    setTimeout(initAfterProcessing, 200);
   }
 </script>
+
+<br>
+
+{{#wave}}
+<!-- Load player styles (you can also @import this in the Styling tab) -->
+<link rel="stylesheet" href="_player.css">
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<!-- Inline initialization (Anki substitutes here) -->
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  // Create plain JS values after substitution
+  const cfg = {
+    wave: "{{wave}}".trim(),
+    start01: "{{time_start}}".trim(),
+    end01: "{{time_end}}".trim(),
+    start02: "".trim(),
+    pauseMarks: "{{pause_marks}}".trim()
+  };
+
+  initPlayer(cfg);
+</script>
+
+{{/wave}}
+{{/speaker1}}

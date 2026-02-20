@@ -15,6 +15,7 @@ anki_scrips/
 │   ├── blurReveal.js           # Progressive letter reveal for blurred text
 │   ├── domUtils.js             # Shared DOM utilities (escapeRegExp, getTextNodes, etc.)
 │   ├── stringUtils.js          # Shared string utilities
+│   ├── blur-exclude-words.txt  # Exclusion words for blur/reveal (never blurred)
 │   └── styles/                 # Shared CSS styles
 │       ├── card-base-shared.css    # Common base styles (colors, fonts, responsive, night mode)
 │       └── tooltip-shared.css      # Common pronunciation tooltip styles
@@ -25,14 +26,22 @@ anki_scrips/
 │   ├── setup_note_types.py     # Automated note type creation/update
 │   └── generate_template_variants.py  # Generate template variants with different field indices
 ├── packages/                    # Reusable libraries/packages
-│   └── wavesurfer_anki/        # Audio player library (standalone package)
-│       └── src/                # Player source files
+│   ├── wavesurfer_anki/        # Audio player library (standalone package)
+│   │   └── src/                # Player source files
+│   ├── cloze_anything/         # Cloze deletion library
+│   │   ├── _cloze_anything_0.4.js      # Original cloze script (dots/blanks)
+│   │   └── _cloze_anything_blur_0.1.js # Blur/reveal version for cloze patterns
+│   └── matching/               # Matching interaction package
+│       ├── front.html          # Matching package template (embedded bundle)
+│       ├── front.decoded.js    # Decoded bundle (debug/refactor artifact)
+│       └── integrations/       # Integration wrappers for note types
+│           └── standard_q_items.js
 └── note_types/                 # All card type packages
     ├── german_vocab/           # German vocabulary cards
     ├── listening/              # Listening practice cards
-    ├── speaking/                # Speaking practice cards
+    ├── speaking/               # Speaking practice cards
     ├── speaking_a2/            # Speaking A2 level cards
-    └── TF/                      # TF card type
+    └── TF/                     # TF card type
 ```
 
 ## Naming Conventions (Canonical)
@@ -93,6 +102,7 @@ All shared scripts and styles are located in the root `src/` directory (source c
 - **`blurReveal.js`**: Progressive letter reveal for blurred text (used in speaking cards). Supports:
   - Word-by-word blur/reveal (default when `hide_1` is empty)
   - Phrase hiding (when `hide_1` has content) - blurs only specified phrases in `de_1` and `note_1`
+- **`cloze_anything_blur_0.1.js`**: Cloze patterns with blur/reveal functionality. Processes `((c1::content::hint))` patterns and applies blur/reveal instead of dots. See [packages/cloze_anything/README.md](packages/cloze_anything/README.md) for details.
 - **`domUtils.js`**: Shared DOM utilities (escapeRegExp, getTextNodes, markProcessed, whenDOMReady, etc.)
 - **`stringUtils.js`**: Shared string utilities (re-exports escapeRegExp from domUtils)
 
@@ -172,10 +182,11 @@ powershell -ExecutionPolicy Bypass -File .\tools\deploy-media.ps1 all
 The script will:
 
 1. Copy shared scripts from `src/` to `collection.media` root with `_` prefix in filename (e.g., `src/audioAutoplay.js` → `collection.media/_audioAutoplay.js`)
-2. Copy shared styles from `src/styles/` to `collection.media` root (e.g., `src/styles/card-base-shared.css` → `collection.media/_card-base-shared.css`)
-3. Copy package-specific styles with package prefix (`_gv_`, `_sa2_`)
-4. Copy package-specific files (e.g., wavesurfer_anki files)
-5. All files are placed directly in `collection.media` root (no subfolders)
+2. Copy shared data files from `src/` to `collection.media` root (e.g., `src/blur-exclude-words.txt` → `collection.media/_blur-exclude-words.txt`)
+3. Copy shared styles from `src/styles/` to `collection.media` root (e.g., `src/styles/card-base-shared.css` → `collection.media/_card-base-shared.css`)
+4. Copy package-specific styles with package prefix (`_gv_`, `_sa2_`)
+5. Copy package-specific files (e.g., wavesurfer_anki files, cloze_anything files)
+6. All files are placed directly in `collection.media` root (no subfolders)
 
 **Important**: After deployment, restart Anki's preview or sync devices to pick up changes.
 
@@ -268,7 +279,7 @@ The script will:
 - Read base templates (e.g., `ex_1_front.html`, `ex_1_back.html`)
 - Replace all field indices (`de_1` → `de_2`, `en_1` → `en_2`, etc.)
 - Update metadata comments
-- Generate new template files (e.g., `ex_2_front.html`, `ex_2_back.html`)
+- Generate new template files (e.g., `ex_2_front.html`, `ex_2_back.html`, `ex_3_front.html`, `ex_3_back.html`)
 
 **Example workflow:**
 
@@ -327,8 +338,82 @@ The script will:
 
 See `src/contextHighlighter.js` and `src/blurReveal.js` for examples of safe DOM manipulation.
 
+## Cloze Patterns with Blur/Reveal
+
+The `cloze_anything_blur_0.1.js` script extends the original cloze functionality to support blur/reveal instead of dots for patterns with hints.
+
+### Usage
+
+Use the format `((c1::content::hint))` in your card templates:
+
+```html
+<div id="cloze" data-card="{{Card}}">
+  Mit meinen Freunden ((c1::mache ich viele verschiedene Dinge::a lot of activities with friends)).
+</div>
+
+<button id="hint-button" class="hint-button" type="button">
+  Show Hint (L)
+</button>
+
+<script defer src="_cloze_anything_blur_0.1.js"></script>
+```
+
+### Features
+
+- **Blur instead of dots**: When a hint is present (`((c1::content::hint))`), content is blurred instead of replaced with dots
+- **Progressive reveal**: Click the hint button or press 'L' to reveal letters progressively
+- **Backward compatible**: Patterns without hints (`((c1::content))`) still use dots/blanks
+- **Keyboard shortcut**: Press 'L' key to trigger reveal (with debounce to prevent conflicts with audio player)
+- **Exclusion words**: Words in `_blur-exclude-words.txt` are never blurred (e.g., common words like `ich`, `er`, `sie`)
+
+### Configuration
+
+Add data attributes to the `#cloze` element:
+
+- `data-cloze-blur-hint-display`: `'inline'` (default), `'tooltip'`, or `'none'`
+- `data-cloze-reveal-button`: Selector for reveal button (default: `'#hint-button'`)
+- `data-cloze-reveal-step`: Number of letters to reveal per click (default: `1`)
+
+### Deployment
+
+The script is deployed as part of shared scripts:
+
+```powershell
+.\tools\deploy-media.ps1 all
+```
+
+This deploys:
+
+- `packages/cloze_anything/_cloze_anything_blur_0.1.js` → `collection.media/_cloze_anything_blur_0.1.js`
+- `src/blur-exclude-words.txt` → `collection.media/_blur-exclude-words.txt` (exclusion words file)
+
+### Exclusion Words
+
+The script automatically loads exclusion words from `_blur-exclude-words.txt` in your `collection.media` folder. Words listed in this file (one per line) will never be blurred, even when the rest of the text is blurred.
+
+**Default exclusion words** (if file is not found): `ich`, `er`, `sie`
+
+**Example file content:**
+
+```text
+ich
+er
+sie
+Tag
+sehr
+und
+um
+muss
+wir
+du
+auch
+```
+
+The file is loaded asynchronously and cached. If the file cannot be loaded, the script falls back to the default exclusion list.
+
 ## Package Documentation
 
 - **[note_types/german_vocab/README.md](note_types/german_vocab/README.md)**: German vocabulary card documentation
 - **[note_types/speaking_a2/README.md](note_types/speaking_a2/README.md)**: Speaking practice card documentation
 - **[packages/wavesurfer_anki/README.md](packages/wavesurfer_anki/README.md)**: Audio player library documentation
+- **[packages/cloze_anything/README.md](packages/cloze_anything/README.md)**: Cloze patterns with blur/reveal functionality

@@ -65,6 +65,7 @@ This card type uses shared scripts from the root `src/` directory:
 - **`audioAutoplay.js`**: Auto-plays the first `.soundLink` or `.replaybutton` inside `#audiomoney` via `onShownHook`
 - **`separators.js`**: Applies dotted separators to content delimited by `<br>` tags
 - **`concealWords.js`**: Progressive word reveal functionality for reversed cards
+- **`cloze_anything_blur_0.1.js`**: Cloze patterns with blur/reveal functionality (used in speaking cards)
 
 For details on shared scripts and DOM structure preservation, see [root README.md](../../README.md#shared-scripts).
 
