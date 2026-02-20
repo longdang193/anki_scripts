@@ -13,19 +13,21 @@
  * - Previously used localStorage key: tf_match:v1:<CardId> (now disabled)
  */
 
+/* packages/matching/_matching_front.js
+ * TF Matching (front)
+ * Optimized: fewer DOM queries, less scanning, same behavior.
+ */
+
 (function (global) {
   'use strict';
 
-  function htmlToText(html) {
-    var withNewlines = String(html || '').replace(/<br\s*\/?>/gi, '\n');
-    var noTags = withNewlines.replace(/<[^>]*>/g, ' ');
-    return noTags
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'");
+  var shared = global.Matching && global.Matching.shared;
+  var htmlToText = shared && shared.htmlToText;
+  var parseItemsField = shared && shared.parseItemsField;
+
+  if (typeof htmlToText !== 'function' || typeof parseItemsField !== 'function') {
+    // Shared helpers must be loaded before this script.
+    return;
   }
 
   function normalizeText(s) {
@@ -36,48 +38,15 @@
       .toLowerCase();
   }
 
-  function parseItemsField(rawItemsHtml) {
-    var text = String(rawItemsHtml || '')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/\r\n?/g, '\n');
-
-    text = htmlToText(text);
-
-    var lines = text.split('\n');
-    var groups = [];
-
-    for (var i = 0; i < lines.length; i++) {
-      var line = String(lines[i] || '').trim();
-      if (!line) continue;
-
-      var parts = line.split('::');
-      var category = String(parts[0] || '').trim();
-      if (!category) continue;
-
-      var itemsPart = String(parts.slice(1).join('::') || '').trim();
-      var items = [];
-
-      if (itemsPart) {
-        var rawItems = itemsPart.split(',,');
-        for (var j = 0; j < rawItems.length; j++) {
-          var it = String(rawItems[j] || '').trim();
-          if (it) items.push(it);
-        }
-      }
-
-      groups.push({ category: category, items: items });
-    }
-
-    return groups;
-  }
 
   function flattenAllItems(groups) {
     var res = [];
     for (var gi = 0; gi < groups.length; gi++) {
       var g = groups[gi];
-      for (var ii = 0; ii < (g.items || []).length; ii++) {
-        var id = g.category + '::' + g.items[ii];
-        res.push({ id: id, label: g.items[ii], category: g.category });
+      var arr = g.items || [];
+      for (var ii = 0; ii < arr.length; ii++) {
+        var id = g.category + '::' + arr[ii];
+        res.push({ id: id, label: arr[ii], category: g.category });
       }
     }
     return res;
@@ -87,8 +56,6 @@
     return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
   }
 
-  // Persist placements only for the current WebView session so the back side
-  // can grade, but avoid leaking progress across future sessions.
   function storageKeyFromCardId(cardId) {
     return 'tf_match:v1:' + (cardId || 'unknown');
   }
@@ -109,9 +76,7 @@
     var key = storageKeyFromCardId(cardId);
     try {
       if (global.sessionStorage) global.sessionStorage.setItem(key, JSON.stringify(placed || {}));
-    } catch (_e) {
-      // If storage fails, UI still works for the current session.
-    }
+    } catch (_e) {}
   }
 
   function ensureCssEscape() {
@@ -142,7 +107,6 @@
 
   function mount(opts) {
     opts = opts || {};
-
     ensureCssEscape();
 
     var clozeEl = opts.clozeEl || document.getElementById('cloze');
@@ -179,39 +143,47 @@
       savePlacement(cardId, placed);
     }
 
-    function updatePoolDisabled() {
-      var chips = pool.querySelectorAll('.tf-chip');
-      for (var ci = 0; ci < chips.length; ci++) {
-        var id = chips[ci].getAttribute('data-id');
-        chips[ci].setAttribute('data-disabled', placed[id] ? '1' : '0');
+    // Cache lookups: id -> chip, category -> drop
+    var chipById = Object.create(null);
+    var dropByCategory = Object.create(null);
+
+    function setDisabledForChip(id) {
+      var chip = chipById[id];
+      if (!chip) return;
+      chip.setAttribute('data-disabled', placed[id] ? '1' : '0');
+    }
+
+    function updateAllPoolDisabled() {
+      for (var id in chipById) {
+        if (!Object.prototype.hasOwnProperty.call(chipById, id)) continue;
+        setDisabledForChip(id);
       }
     }
 
     function unplaceItem(id) {
       placed[id] = null;
-      var chipEl = root.querySelector('.tf-chip[data-id="' + CSS.escape(id) + '"]');
+      var chipEl = chipById[id];
       if (!chipEl) return;
-      if (chipEl.parentNode) chipEl.parentNode.removeChild(chipEl);
-      pool.appendChild(chipEl);
-      updatePoolDisabled();
+
+      pool.appendChild(chipEl); // auto-removes from old parent
+      setDisabledForChip(id);
       persist();
     }
 
     function placeItem(id, targetCategory) {
       placed[id] = targetCategory;
 
-      var chipEl = pool.querySelector('.tf-chip[data-id="' + CSS.escape(id) + '"]');
-      if (!chipEl) chipEl = root.querySelector('.tf-col-drop .tf-chip[data-id="' + CSS.escape(id) + '"]');
+      var chipEl = chipById[id];
       if (!chipEl) return;
 
-      if (chipEl.parentNode) chipEl.parentNode.removeChild(chipEl);
-
-      var drop = root.querySelector('.tf-col[data-category="' + CSS.escape(targetCategory) + '"] .tf-col-drop');
+      var drop = dropByCategory[targetCategory];
       if (!drop) return;
 
       drop.appendChild(chipEl);
 
-      if (!chipEl.querySelector('.tf-x')) {
+      // Ensure “×” exists once
+      if (!chipEl._tfHasX) {
+        chipEl._tfHasX = true;
         var x = el('span', { class: 'tf-x', text: '×' });
         chipEl.appendChild(x);
         x.addEventListener('click', function (e) {
@@ -220,12 +192,14 @@
         });
       }
 
-      updatePoolDisabled();
+      setDisabledForChip(id);
       persist();
     }
 
     function makeChip(label, id) {
-      var chipNode = el('div', { class: 'tf-chip', 'data-id': id, draggable: 'true' }, [el('span', { text: label })]);
+      var chipNode = el('div', { class: 'tf-chip', 'data-id': id, draggable: 'true' }, [
+        el('span', { text: label }),
+      ]);
 
       chipNode.addEventListener('click', function () {
         if (chipNode.getAttribute('data-disabled') === '1') return;
@@ -236,12 +210,15 @@
         ev.dataTransfer.setData('text/plain', id);
       });
 
+      chipById[id] = chipNode;
       return chipNode;
     }
 
     function makeCol(category) {
       var title = el('div', { class: 'tf-col-title', text: category });
       var drop = el('div', { class: 'tf-col-drop' });
+      dropByCategory[category] = drop;
+
       var col = el('div', { class: 'tf-col', 'data-category': category }, [title, drop]);
 
       col.addEventListener('dragover', function (ev) {
@@ -263,7 +240,7 @@
     }
 
     for (var i2 = 0; i2 < all.length; i2++) pool.appendChild(makeChip(all[i2].label, all[i2].id));
-    for (var gi = 0; gi < groups.length; gi++) cols.appendChild(makeCol(groups[gi].category));
+    for (var gi2 = 0; gi2 < groups.length; gi2++) cols.appendChild(makeCol(groups[gi2].category));
 
     var actions = el('div', { class: 'tf-actions' });
     var btnReset = el('button', { type: 'button' }, [el('span', { text: 'Reset matching' })]);
@@ -272,11 +249,12 @@
         if (!Object.prototype.hasOwnProperty.call(placed, k)) continue;
         placed[k] = null;
       }
-
-      var chipsInCols = root.querySelectorAll('.tf-col-drop .tf-chip');
-      for (var cc = 0; cc < chipsInCols.length; cc++) pool.appendChild(chipsInCols[cc]);
-
-      updatePoolDisabled();
+      // Move everything back to pool (preserve existing elements)
+      for (var id in chipById) {
+        if (!Object.prototype.hasOwnProperty.call(chipById, id)) continue;
+        pool.appendChild(chipById[id]);
+      }
+      updateAllPoolDisabled();
       persist();
     });
     actions.appendChild(btnReset);
@@ -288,12 +266,13 @@
 
     if (clozeEl.parentNode) clozeEl.parentNode.insertBefore(root, clozeEl.nextSibling);
 
+    // Re-apply saved placement
     for (var pid in placed) {
       if (!Object.prototype.hasOwnProperty.call(placed, pid)) continue;
       if (placed[pid]) placeItem(pid, placed[pid]);
     }
 
-    updatePoolDisabled();
+    updateAllPoolDisabled();
   }
 
   global.Matching = global.Matching || {};
@@ -303,39 +282,39 @@
   // Auto-mount on each card (Anki may reuse the same WebView/JS context)
   (function setupAutoMountPerCard() {
     var lastCardId = null;
+    var retryTimer = null;
 
     function getCurrentCardId() {
       var el = document.getElementById('cloze');
-      return el ? (el.getAttribute('data-card') || '') : '';
+      return el ? el.getAttribute('data-card') || '' : '';
     }
 
     function tryMount() {
-      // Only mount when the required DOM is present
       var clozeEl = document.getElementById('cloze');
       var rawItemsEl = document.getElementById('tf-items-raw');
       if (!clozeEl || !rawItemsEl) return;
 
       var cardId = getCurrentCardId();
       if (!cardId) return;
-
-      // Re-mount only when card changes
       if (lastCardId === cardId) return;
-      lastCardId = cardId;
 
+      lastCardId = cardId;
       mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl });
     }
 
     function scheduleRetries() {
-      // Anki sometimes swaps the DOM after scripts run; retry a few times.
+      if (retryTimer) global.clearInterval(retryTimer);
+
       var attempts = 0;
       var maxAttempts = 20; // ~2s
-      var interval = 100;
-
-      var t = global.setInterval(function () {
+      retryTimer = global.setInterval(function () {
         attempts++;
         tryMount();
-        if (attempts >= maxAttempts) global.clearInterval(t);
-      }, interval);
+        if (attempts >= maxAttempts) {
+          global.clearInterval(retryTimer);
+          retryTimer = null;
+        }
+      }, 100);
     }
 
     function run() {
@@ -343,7 +322,6 @@
       scheduleRetries();
     }
 
-    // Run now + whenever the document becomes visible again
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', run);
     } else {
@@ -355,4 +333,3 @@
     });
   })();
 })(window);
-
