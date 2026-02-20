@@ -31,11 +31,9 @@ anki_scrips/
 │   ├── cloze_anything/         # Cloze deletion library
 │   │   ├── _cloze_anything_0.4.js      # Original cloze script (dots/blanks)
 │   │   └── _cloze_anything_blur_0.1.js # Blur/reveal version for cloze patterns
-│   └── matching/               # Matching interaction package
-│       ├── front.html          # Matching package template (embedded bundle)
-│       ├── front.decoded.js    # Decoded bundle (debug/refactor artifact)
-│       └── integrations/       # Integration wrappers for note types
-│           └── standard_q_items.js
+│   └── matching/               # Matching interaction package (TF)
+│       ├── _matching_front.js  # Front interactive matching logic
+│       └── _matching_back.js   # Back grading view
 └── note_types/                 # All card type packages
     ├── german_vocab/           # German vocabulary cards
     ├── listening/              # Listening practice cards
@@ -74,6 +72,7 @@ This is the **single source of truth** for file naming conventions. All packages
 - **Examples**:
   - Source: `src/styles/card-base-shared.css` → Deployed: `collection.media/_card-base-shared.css`
   - Source: `src/styles/tooltip-shared.css` → Deployed: `collection.media/_tooltip-shared.css`
+  - Source: `src/styles/matching-tf-shared.css` → Deployed: `collection.media/_matching-tf-shared.css`
 - **Usage**: Package-specific styles import shared styles via `@import url("_card-base-shared.css")`
 
 ### Package-Specific Scripts

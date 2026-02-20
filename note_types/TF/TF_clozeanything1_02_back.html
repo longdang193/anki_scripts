@@ -9,32 +9,6 @@
   {{#items}}
   <style>
     .hidden { display: none; }
-
-    /* Matching correctness UI (back) */
-    #tf-match-back { margin: 12px 0; }
-    #tf-match-back * { box-sizing: border-box; }
-
-    #tf-match-back .tf-sum { font-size: 14px; margin-bottom: 10px; }
-    #tf-match-back .tf-sum .ok { color: #1b7f2a; font-weight: 700; }
-    #tf-match-back .tf-sum .bad { color: #b00020; font-weight: 700; }
-
-    #tf-match-back .tf-legend { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 10px; }
-    #tf-match-back .tf-legend .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; font-size: 13px; border: 1px solid #e5e7eb; }
-
-    #tf-match-back .tf-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    #tf-match-back .tf-col { border: 1px solid #d7dbe6; border-radius: 10px; background: #fff; min-height: 96px; padding: 10px; }
-    #tf-match-back .tf-col-title { font-weight: 700; margin: 0 0 8px; }
-    #tf-match-back .tf-col-drop { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; }
-
-    #tf-match-back .tf-chip { display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 10px; font-size: 14px; border: 1px solid #e5e7eb; user-select: none; }
-    #tf-match-back .tf-chip.ok { background: #dcfce7; border-color: #bbf7d0; }
-    #tf-match-back .tf-chip.wrong { background: #fee2e2; border-color: #fecaca; }
-    #tf-match-back .tf-chip.missed { background: #fef9c3; border-color: #fde68a; }
-
-    /* legend pills reuse same colors */
-    #tf-match-back .pill.ok { background: #dcfce7; border-color: #bbf7d0; }
-    #tf-match-back .pill.wrong { background: #fee2e2; border-color: #fecaca; }
-    #tf-match-back .pill.missed { background: #fef9c3; border-color: #fde68a; }
   </style>
 
   <div id="tf-items-solution-raw" class="hidden">{{items}}</div>

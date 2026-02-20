@@ -1,0 +1,413 @@
+/*
+@meta
+name: matching-tf-shared
+type: stylesheet
+domain: tf
+responsibility:
+  - Shared TF matching UI styles (front + back)
+  - Uses shared design tokens from card-base-shared.css when available
+inputs:
+  - CSS variables from _card-base-shared.css
+outputs:
+  - Consistent .tf-match and #tf-match-back styling
+deploymentTarget: collection.media
+mediaFiles:
+  - _matching-tf-shared.css
+lifecycle:
+  status: active
+*/
+
+/* Shared layout for TF matching */
+
+/*
+Night mode / dark mode
+
+Canonical hooks in this repo:
+- `.nightMode` (Anki desktop)
+- `.night_mode` (some Anki platforms/versions)
+
+We intentionally *do not* rely on `prefers-color-scheme` because Anki
+is inconsistent about it. Light colors remain the default.
+*/
+
+:root {
+  /* Light defaults */
+  --tf-surface: #ffffff;
+  --tf-surface-2: #f6f8ff;
+  --tf-border: #d7dbe6;
+  --tf-border-2: #e5e7eb;
+  --tf-text: inherit;
+
+  --tf-chip-bg: #e9efff;
+  --tf-chip-border: #cddaff;
+
+  --tf-focus: #7aa2ff;
+
+  /* Back correctness (light) */
+  --tf-ok-bg: #dcfce7;
+  --tf-ok-border: #bbf7d0;
+  --tf-ok-text: #1b7f2a;
+
+  --tf-wrong-bg: #fee2e2;
+  --tf-wrong-border: #fecaca;
+  --tf-wrong-text: #b00020;
+
+  --tf-missed-bg: #fef9c3;
+  --tf-missed-border: #fde68a;
+  --tf-missed-text: #7a5a00;
+}
+
+/*
+Robust night mode selectors across Anki platforms/versions.
+
+IMPORTANT: Anki doesn't reliably support `prefers-color-scheme`, so we key off
+runtime classes typically applied on `body`/`html`.
+
+We set TF variables on the elements that actually wrap the card content.
+In practice, setting on `.card` is the most reliable because the matching UI
+is inside `.card`.
+*/
+
+/*
+Apply dark tokens when Anki night mode is enabled.
+
+We keep this consistent with `card-base-shared.css` and other shared styles.
+Supported Anki hooks observed in the wild:
+- `.nightMode`
+- `.night_mode`
+- `.night-mode` (newer Anki WebView)
+- `[data-bs-theme="dark"]` (Bootstrap theme attr on `<html>` in newer Anki)
+*/
+.nightMode .card,
+.night_mode .card,
+.night-mode .card,
+html[data-bs-theme="dark"] .card,
+body.nightMode .card,
+html.nightMode .card,
+body.night_mode .card,
+html.night_mode .card,
+body.night-mode .card,
+html.night-mode .card {
+
+  --tf-surface: #111827;      /* slate-900 */
+  --tf-surface-2: #0b1220;    /* slightly darker */
+  --tf-border: #2b3447;       /* muted border */
+  --tf-border-2: #30384b;
+  --tf-text: #e5e7eb;         /* gray-200 */
+
+  --tf-chip-bg: #18264a;      /* deep indigo */
+  --tf-chip-border: #2b3f7a;
+
+  --tf-focus: #9bb8ff;
+
+  --tf-ok-bg: #0f2a1a;
+  --tf-ok-border: #1f5a33;
+  --tf-ok-text: #6ee7a8;
+
+  --tf-wrong-bg: #2a1015;
+  --tf-wrong-border: #7a2736;
+  --tf-wrong-text: #ff8aa0;
+
+  --tf-missed-bg: #2a250f;
+  --tf-missed-border: #7a6a1f;
+  --tf-missed-text: #ffd56a;
+}
+
+/*
+Hard override layer for TF matching components in dark mode.
+
+Why: in some setups, other theme CSS (or inline styles) can keep the light
+backgrounds. These rules make the TF UI follow our variables deterministically.
+We scope them to TF containers and keep the blast radius small.
+*/
+
+body.nightMode .tf-match .tf-chip,
+html.nightMode .tf-match .tf-chip,
+body.night_mode .tf-match .tf-chip,
+html.night_mode .tf-match .tf-chip,
+body.night-mode .tf-match .tf-chip,
+html.night-mode .tf-match .tf-chip,
+html[data-bs-theme="dark"] .tf-match .tf-chip,
+body[data-bs-theme="dark"] .tf-match .tf-chip {
+  background: var(--tf-chip-bg, #18264a) !important;
+  border-color: var(--tf-chip-border, #2b3f7a) !important;
+  color: var(--tf-text, #e5e7eb) !important;
+}
+
+body.nightMode .tf-match .tf-col,
+html.nightMode .tf-match .tf-col,
+body.night_mode .tf-match .tf-col,
+html.night_mode .tf-match .tf-col,
+body.night-mode .tf-match .tf-col,
+html.night-mode .tf-match .tf-col,
+html[data-bs-theme="dark"] .tf-match .tf-col,
+body[data-bs-theme="dark"] .tf-match .tf-col {
+  background: var(--tf-surface, #111827) !important;
+  border-color: var(--tf-border, #2b3447) !important;
+}
+
+body.nightMode .tf-match button,
+html.nightMode .tf-match button,
+body.night_mode .tf-match button,
+html.night_mode .tf-match button,
+body.is-dark .tf-match button,
+html.is-dark .tf-match button,
+body.dark .tf-match button,
+html.dark .tf-match button,
+[data-theme="dark"] .tf-match button {
+  background: var(--tf-surface-2, #0b1220) !important;
+  border-color: var(--tf-border, #2b3447) !important;
+  color: var(--tf-text, #e5e7eb) !important;
+}
+
+body.nightMode #tf-match-back .tf-chip.ok,
+html.nightMode #tf-match-back .tf-chip.ok,
+body.night_mode #tf-match-back .tf-chip.ok,
+html.night_mode #tf-match-back .tf-chip.ok,
+body.is-dark #tf-match-back .tf-chip.ok,
+html.is-dark #tf-match-back .tf-chip.ok,
+body.dark #tf-match-back .tf-chip.ok,
+html.dark #tf-match-back .tf-chip.ok,
+[data-theme="dark"] #tf-match-back .tf-chip.ok {
+  background: var(--tf-ok-bg, #0f2a1a) !important;
+  border-color: var(--tf-ok-border, #1f5a33) !important;
+  color: var(--tf-ok-text, #6ee7a8) !important;
+}
+
+body.nightMode #tf-match-back .tf-chip.wrong,
+html.nightMode #tf-match-back .tf-chip.wrong,
+body.night_mode #tf-match-back .tf-chip.wrong,
+html.night_mode #tf-match-back .tf-chip.wrong,
+body.is-dark #tf-match-back .tf-chip.wrong,
+html.is-dark #tf-match-back .tf-chip.wrong,
+body.dark #tf-match-back .tf-chip.wrong,
+html.dark #tf-match-back .tf-chip.wrong,
+[data-theme="dark"] #tf-match-back .tf-chip.wrong {
+  background: var(--tf-wrong-bg, #2a1015) !important;
+  border-color: var(--tf-wrong-border, #7a2736) !important;
+  color: var(--tf-wrong-text, #ff8aa0) !important;
+}
+
+body.nightMode #tf-match-back .tf-chip.missed,
+html.nightMode #tf-match-back .tf-chip.missed,
+body.night_mode #tf-match-back .tf-chip.missed,
+html.night_mode #tf-match-back .tf-chip.missed,
+body.is-dark #tf-match-back .tf-chip.missed,
+html.is-dark #tf-match-back .tf-chip.missed,
+body.dark #tf-match-back .tf-chip.missed,
+html.dark #tf-match-back .tf-chip.missed,
+[data-theme="dark"] #tf-match-back .tf-chip.missed {
+  background: var(--tf-missed-bg, #2a250f) !important;
+  border-color: var(--tf-missed-border, #7a6a1f) !important;
+  color: var(--tf-missed-text, #ffd56a) !important;
+}
+
+body.nightMode #tf-match-back .pill,
+html.nightMode #tf-match-back .pill,
+body.night_mode #tf-match-back .pill,
+html.night_mode #tf-match-back .pill,
+body.is-dark #tf-match-back .pill,
+html.is-dark #tf-match-back .pill,
+body.dark #tf-match-back .pill,
+html.dark #tf-match-back .pill,
+[data-theme="dark"] #tf-match-back .pill {
+  border-color: var(--tf-border-2, #30384b) !important;
+}
+
+.tf-match,
+#tf-match-back {
+  margin-top: 12px;
+}
+
+.tf-match *,
+#tf-match-back * {
+  box-sizing: border-box;
+}
+
+/* Front: option pool */
+.tf-match .tf-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--shared-space-sm, 0.5rem);
+  margin: 10px 0 14px;
+}
+
+/* Chip base (front + back) */
+.tf-match .tf-chip,
+#tf-match-back .tf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  border: 1px solid var(--tf-border-2, #e5e7eb);
+  user-select: none;
+}
+
+/* Front-only: chip interaction */
+.tf-match .tf-chip {
+  background: var(--tf-chip-bg, #e9efff);
+  border-color: var(--tf-chip-border, #cddaff);
+  cursor: pointer;
+  color: var(--tf-text, inherit);
+}
+
+.tf-match .tf-chip[data-disabled="1"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tf-match .tf-chip .tf-x {
+  font-weight: bold;
+  opacity: 0.75;
+}
+
+/* Columns grid (front + back) */
+.tf-match .tf-cols,
+#tf-match-back .tf-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+/* Column card */
+.tf-match .tf-col,
+#tf-match-back .tf-col {
+  border: 1px solid var(--tf-border, #d7dbe6);
+  border-radius: 10px;
+  background: var(--tf-surface, #fff);
+  min-height: 96px;
+  padding: 10px;
+}
+
+.tf-match .tf-col-title,
+#tf-match-back .tf-col-title {
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.tf-match .tf-col-drop,
+#tf-match-back .tf-col-drop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+}
+
+/* Front-only: drag-over affordance */
+.tf-match .tf-col.tf-over {
+  outline: 2px dashed var(--tf-focus, #7aa2ff);
+  outline-offset: 2px;
+}
+
+/* Front actions */
+.tf-match .tf-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.tf-match button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--tf-border, #cfd6e6);
+  background: var(--tf-surface-2, #f6f8ff);
+  color: var(--tf-text, inherit);
+  cursor: pointer;
+}
+
+.tf-match button:hover {
+  filter: brightness(0.98);
+}
+
+@media (prefers-color-scheme: dark) {
+  .tf-match button:hover {
+    filter: brightness(1.08);
+  }
+}
+
+[data-theme="dark"] .tf-match button:hover {
+  filter: brightness(1.08);
+}
+
+.tf-match button:active {
+  transform: translateY(1px);
+}
+
+.tf-match .tf-small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* Back summary + legend layout */
+#tf-match-back .tf-sum {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+#tf-match-back .tf-sum .ok {
+  color: var(--tf-ok-text, #1b7f2a);
+  font-weight: 700;
+}
+
+#tf-match-back .tf-sum .bad {
+  color: var(--tf-wrong-text, #b00020);
+  font-weight: 700;
+}
+
+#tf-match-back .tf-legend {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+#tf-match-back .tf-legend .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  border: 1px solid var(--tf-border-2, #e5e7eb);
+}
+
+/* Back-only correctness colors */
+#tf-match-back .tf-chip.ok {
+  background: var(--tf-ok-bg, #dcfce7);
+  border-color: var(--tf-ok-border, #bbf7d0);
+  color: var(--tf-ok-text, inherit);
+}
+
+#tf-match-back .tf-chip.wrong {
+  background: var(--tf-wrong-bg, #fee2e2);
+  border-color: var(--tf-wrong-border, #fecaca);
+  color: var(--tf-wrong-text, inherit);
+}
+
+#tf-match-back .tf-chip.missed {
+  background: var(--tf-missed-bg, #fef9c3);
+  border-color: var(--tf-missed-border, #fde68a);
+  color: var(--tf-missed-text, inherit);
+}
+
+#tf-match-back .pill.ok {
+  background: var(--tf-ok-bg, #dcfce7);
+  border-color: var(--tf-ok-border, #bbf7d0);
+  color: var(--tf-ok-text, inherit);
+}
+
+#tf-match-back .pill.wrong {
+  background: var(--tf-wrong-bg, #fee2e2);
+  border-color: var(--tf-wrong-border, #fecaca);
+  color: var(--tf-wrong-text, inherit);
+}
+
+#tf-match-back .pill.missed {
+  background: var(--tf-missed-bg, #fef9c3);
+  border-color: var(--tf-missed-border, #fde68a);
+  color: var(--tf-missed-text, inherit);
+}

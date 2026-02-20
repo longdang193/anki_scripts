@@ -68,12 +68,31 @@ lifecycle:
   opacity: 1;
 }
 
-/* Night mode tooltip styles */
-.nightMode .pronunciation-tooltip,
-.night_mode .pronunciation-tooltip {
-  background-color: #999;
+/*
+Night mode / dark mode
+
+Canonical hooks in this repo:
+- `.nightMode` (Anki desktop)
+- `.night_mode` (some Anki platforms/versions)
+
+We intentionally *do not* rely on `prefers-color-scheme` because Anki
+is inconsistent about it.
+*/
+:root {
+  --tooltip-dot-bg: #777;
+  --tooltip-dot-bg-night: #999;
 }
 
+.pronunciation-tooltip {
+  background-color: var(--tooltip-dot-bg);
+}
+
+.nightMode .pronunciation-tooltip,
+.night_mode .pronunciation-tooltip {
+  background-color: var(--tooltip-dot-bg-night);
+}
+
+/* Tooltip uses shared tokens for the bubble; these already work in night mode. */
 .nightMode .pronunciation-tooltip .tooltiptext,
 .night_mode .pronunciation-tooltip .tooltiptext {
   background-color: var(--shared-color-tooltip-bg, #333);

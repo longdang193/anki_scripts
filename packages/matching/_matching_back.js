@@ -199,6 +199,59 @@
   }
 
   global.Matching = global.Matching || {};
-  global.Matching.back = { mount: mount };
+  global.Matching.back = global.Matching.back || {};
+  global.Matching.back.mount = mount;
+
+  // Auto-mount on each card (Anki may reuse the same WebView/JS context)
+  (function setupAutoMountPerCard() {
+    var lastCardId = null;
+
+    function getCurrentCardId() {
+      var el = document.getElementById('cloze');
+      return el ? (el.getAttribute('data-card') || '') : '';
+    }
+
+    function tryMount(reason) {
+      var clozeEl = document.getElementById('cloze');
+      var rawItemsEl = document.getElementById('tf-items-solution-raw');
+      var root = document.getElementById('tf-match-back');
+      if (!clozeEl || !rawItemsEl || !root) return;
+
+      var cardId = getCurrentCardId();
+      if (!cardId) return;
+
+      if (lastCardId === cardId) return;
+      lastCardId = cardId;
+
+      mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl, rootEl: root });
+    }
+
+    function scheduleRetries() {
+      var attempts = 0;
+      var maxAttempts = 20; // ~2s
+      var interval = 100;
+
+      var t = global.setInterval(function () {
+        attempts++;
+        tryMount('interval');
+        if (attempts >= maxAttempts) global.clearInterval(t);
+      }, interval);
+    }
+
+    function run() {
+      tryMount('run');
+      scheduleRetries();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run);
+    } else {
+      run();
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) run();
+    });
+  })();
 })(window);
 

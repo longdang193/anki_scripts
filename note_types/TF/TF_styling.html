@@ -1,5 +1,11 @@
 @import url("_editor_button_styles.css");
 
+/* Shared base tokens + responsive card defaults */
+@import url("_card-base-shared.css");
+
+/* Shared TF matching UI styles */
+@import url("_matching-tf-shared.css");
+
 /* Light theme (default) */
 @import url("_atelier-cave-light.min.css");
 
@@ -7,16 +13,16 @@
 @import url("_tokyo-night-dark.min.css");
 
 .card {
-  display: ;               /* Enables flexbox */
-  flex-direction: column;      /* Stack children vertically */
+  display: block;              /* Basic block card; base shared CSS may refine */
+  flex-direction: column;      /* Stack children vertically (only if display:flex) */
   justify-content: center;     /* Vertical centering */
   align-items: flex-start;     /* Horizontal alignment to the left */
-  min-height: 50vh;           /* Make sure it takes full viewport height */
-  font-family: ;               /* Your desired font here */
+  min-height: 50vh;            /* Make sure it takes viewport height */
+  font-family: inherit;        /* Inherit from shared base */
   font-size: 20px;
   text-align: left;            /* Ensure text is left-aligned */
-  color: black;
-  background-color: #FAFAFA;
+  color: inherit;              /* Allow shared night-mode text color */
+  background-color: transparent; /* Let shared background + night mode drive color */
   line-height: 1.4;
   padding: 20px;               /* Optional padding for spacing */
 }
@@ -108,46 +114,57 @@ pre {
    DARK MODE STYLES (activated when Anki switches to dark theme)
    ============================================ */
 
-body.nightMode .card {
+/* Canonical Anki dark-mode hooks: support both `.nightMode` and `.night_mode` */
+body.nightMode .card,
+body.night_mode .card {
   color: #e6e6e6;
   background-color: #1a1a1a;
 }
 
-body.nightMode .tags {
+body.nightMode .tags,
+body.night_mode .tags {
   color: #e6e6e6;
 }
 
-body.nightMode .current-cloze {
+body.nightMode .current-cloze,
+body.night_mode .current-cloze {
   color: #ff6b6b;
 }
 
-body.nightMode .cloze {
+body.nightMode .cloze,
+body.night_mode .cloze {
   text-decoration-color: rgba(255, 204, 0, 0.6);
 }
 
-body.nightMode .card input.ftb {
+body.nightMode .card input.ftb,
+body.night_mode .card input.ftb {
   background-color: #2a2a2a;
   color: #e6e6e6;
   border-color: #555;
 }
 
 body.nightMode table th,
-body.nightMode table td {
+body.nightMode table td,
+body.night_mode table th,
+body.night_mode table td {
   border-color: #555;
   color: #e6e6e6;
 }
 
-body.nightMode pre {
+body.nightMode pre,
+body.night_mode pre {
   background-color: #1e1e1e;
   border-left-color: #555;
 }
 
-body.nightMode code {
+body.nightMode code,
+body.night_mode code {
   background-color: #1e1e1e;
   color: #d4d4d4;
 }
 
-body.nightMode :not(pre) > code {
+body.nightMode :not(pre) > code,
+body.night_mode :not(pre) > code {
   background-color: #2d2d2d;
   color: #d4d4d4;
 }

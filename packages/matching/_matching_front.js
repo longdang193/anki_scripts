@@ -138,35 +138,10 @@
     return node;
   }
 
-  function injectStyles() {
-    if (document.getElementById('tf-matching-style')) return;
-    var style = document.createElement('style');
-    style.id = 'tf-matching-style';
-    style.textContent = '' +
-      '.tf-match{margin-top:12px;}' +
-      '.tf-match *{box-sizing:border-box;}' +
-      '.tf-match .tf-pool{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px;}' +
-      '.tf-match .tf-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:#e9efff;border:1px solid #cddaff;font-size:14px;cursor:pointer;user-select:none;}' +
-      '.tf-match .tf-chip[data-disabled="1"]{opacity:.45;cursor:default;}' +
-      '.tf-match .tf-chip .tf-x{font-weight:bold;opacity:.75;}' +
-      '.tf-match .tf-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;}' +
-      '.tf-match .tf-col{border:1px solid #d7dbe6;border-radius:10px;background:#fff;min-height:96px;padding:10px;}' +
-      '.tf-match .tf-col-title{font-weight:700;margin:0 0 8px;}' +
-      '.tf-match .tf-col-drop{display:flex;flex-wrap:wrap;gap:8px;min-height:44px;}' +
-      '.tf-match .tf-actions{display:flex;gap:8px;align-items:center;margin-top:10px;}' +
-      '.tf-match button{padding:6px 10px;border-radius:8px;border:1px solid #cfd6e6;background:#f6f8ff;cursor:pointer;}' +
-      '.tf-match button:active{transform:translateY(1px);}' +
-      '.tf-match .tf-small{font-size:12px;opacity:.8;}' +
-      '.tf-match .tf-col.tf-over{outline:2px dashed #7aa2ff;outline-offset:2px;}' +
-      '';
-    document.head.appendChild(style);
-  }
-
   function mount(opts) {
     opts = opts || {};
 
     ensureCssEscape();
-    injectStyles();
 
     var clozeEl = opts.clozeEl || document.getElementById('cloze');
     var rawItemsEl = opts.rawItemsEl || document.getElementById('tf-items-raw');
@@ -320,26 +295,62 @@
   }
 
   global.Matching = global.Matching || {};
-  global.Matching.front = { mount: mount };
+  global.Matching.front = global.Matching.front || {};
+  global.Matching.front.mount = mount;
 
-  // Auto-mount (once) when DOM is ready
-  if (!global.Matching.front.__autoMounted) {
-    global.Matching.front.__autoMounted = true;
+  // Auto-mount on each card (Anki may reuse the same WebView/JS context)
+  (function setupAutoMountPerCard() {
+    var lastCardId = null;
 
-    function run() {
-      // prevent double-mount if template calls mount manually
-      if (document.documentElement && document.documentElement.dataset) {
-        if (document.documentElement.dataset.tfMatchingFrontMounted === '1') return;
-        document.documentElement.dataset.tfMatchingFrontMounted = '1';
-      }
-      mount();
+    function getCurrentCardId() {
+      var el = document.getElementById('cloze');
+      return el ? (el.getAttribute('data-card') || '') : '';
     }
 
+    function tryMount(reason) {
+      // Only mount when the required DOM is present
+      var clozeEl = document.getElementById('cloze');
+      var rawItemsEl = document.getElementById('tf-items-raw');
+      if (!clozeEl || !rawItemsEl) return;
+
+      var cardId = getCurrentCardId();
+      if (!cardId) return;
+
+      // Re-mount only when card changes
+      if (lastCardId === cardId) return;
+      lastCardId = cardId;
+
+      mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl });
+    }
+
+    function scheduleRetries() {
+      // Anki sometimes swaps the DOM after scripts run; retry a few times.
+      var attempts = 0;
+      var maxAttempts = 20; // ~2s
+      var interval = 100;
+
+      var t = global.setInterval(function () {
+        attempts++;
+        tryMount('interval');
+        if (attempts >= maxAttempts) global.clearInterval(t);
+      }, interval);
+    }
+
+    function run() {
+      tryMount('run');
+      scheduleRetries();
+    }
+
+    // Run now + whenever the document becomes visible again
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', run);
     } else {
       run();
     }
-  }
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) run();
+    });
+  })();
 })(window);
 
