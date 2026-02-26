@@ -21,23 +21,30 @@ limitations under the License.
  * type: utility
  * domain: cloze
  * responsibility:
- *   - Process cloze patterns with blur/reveal instead of dots
- *   - Display hints for patterns with hint format
- *   - Support progressive letter reveal via button
+ *   - Process cloze patterns with blur/reveal for hint-based clozes
+ *   - Render inline/tooltip hint chips for hinted clozes
+ *   - Support per-pair reveal via direct tap/click on hint or blurred text
+ *   - Preserve global reveal-all behavior via configurable reveal button
  * inputs:
  *   - DOM element with id="cloze" containing cloze patterns
- *   - Patterns: ((c1::content::hint)) or |(c1::content::hint|)
+ *   - Patterns: ((c1::content)) / ((c1::content::hint)) / |(c1::content::hint|)
  * outputs:
- *   - Modified DOM with blurred content and hint display
+ *   - Modified DOM with cloze replacements and reveal interaction handlers
  * ankiFields:
- *   - Uses data-card attribute to determine current cloze
+ *   - Uses data-card attribute to determine current cloze number
+ * config:
+ *   - data-cloze-blur-hint-display: inline | tooltip | none
+ *   - data-cloze-reveal-button: selector for global reveal-all button
+ *   - data-cloze-reveal-step: reveal step per interaction
  * deploymentTarget: collection.media
  * mediaFiles:
  *   - _cloze_anything_blur_0.1.js
- *   - _blurReveal.js (for renderRevealableText)
+ *   - _blur-exclude-words.txt
  * tags:
  *   - cloze
  *   - blur-reveal
+ *   - progressive-reveal
+ *   - mobile-friendly
  *   - anki-compatible
  * lifecycle:
  *   status: active
@@ -66,23 +73,35 @@ limitations under the License.
         step: 1, // Letters to reveal per click
     };
 
+    const attr = (el, name, fallback = null) => {
+        const value = el.getAttribute(name);
+        return (value === null || value === "") ? fallback : value;
+    };
+
+    const boolAttr = (el, name, fallback = false) => (attr(el, name, String(fallback)) === "true");
+
+    const intAttr = (el, name, fallback = 0) => {
+        const parsed = parseInt(attr(el, name, String(fallback)), 10);
+        return Number.isFinite(parsed) ? parsed : fallback;
+    };
+
     // Consolidate all settings into a single config object, reading from data attributes once.
     const config = {
-        card: clozeEl.getAttribute("data-card"),
-        showBefore: clozeEl.getAttribute("data-cloze-show-before") || defaults.showBefore,
-        showAfter: clozeEl.getAttribute("data-cloze-show-after") || defaults.showAfter,
-        replaceChar: clozeEl.getAttribute("data-cloze-replace-char") || defaults.replaceChar,
-        replaceSameLength: (clozeEl.getAttribute("data-cloze-replace-same-length") || defaults.replaceSameLength) === "true",
-        alwaysShowBlanks: (clozeEl.getAttribute("data-cloze-always-show-blanks") || defaults.alwaysShowBlanks) === "true",
-        blanksFormat: clozeEl.getAttribute("data-cloze-blanks-format") || defaults.blanksFormat,
-        hintFormat: clozeEl.getAttribute("data-cloze-hint-format") || defaults.hintFormat,
-        blanksAndHintFormat: clozeEl.getAttribute("data-cloze-blanks-and-hint-format") || defaults.blanksAndHintFormat,
+        card: attr(clozeEl, "data-card"),
+        showBefore: attr(clozeEl, "data-cloze-show-before", defaults.showBefore),
+        showAfter: attr(clozeEl, "data-cloze-show-after", defaults.showAfter),
+        replaceChar: attr(clozeEl, "data-cloze-replace-char", defaults.replaceChar),
+        replaceSameLength: boolAttr(clozeEl, "data-cloze-replace-same-length", defaults.replaceSameLength === "true"),
+        alwaysShowBlanks: boolAttr(clozeEl, "data-cloze-always-show-blanks", defaults.alwaysShowBlanks === "true"),
+        blanksFormat: attr(clozeEl, "data-cloze-blanks-format", defaults.blanksFormat),
+        hintFormat: attr(clozeEl, "data-cloze-hint-format", defaults.hintFormat),
+        blanksAndHintFormat: attr(clozeEl, "data-cloze-blanks-and-hint-format", defaults.blanksAndHintFormat),
         keepRegex: clozeEl.hasAttribute("data-cloze-keep-regex")
-            ? new RegExp(clozeEl.getAttribute("data-cloze-keep-regex"))
+            ? new RegExp(attr(clozeEl, "data-cloze-keep-regex"))
             : defaults.keepRegex,
-        hintDisplay: clozeEl.getAttribute("data-cloze-blur-hint-display") || defaults.hintDisplay,
-        buttonSelector: clozeEl.getAttribute("data-cloze-reveal-button") || defaults.buttonSelector,
-        step: parseInt(clozeEl.getAttribute("data-cloze-reveal-step") || defaults.step, 10),
+        hintDisplay: attr(clozeEl, "data-cloze-blur-hint-display", defaults.hintDisplay),
+        buttonSelector: attr(clozeEl, "data-cloze-reveal-button", defaults.buttonSelector),
+        step: intAttr(clozeEl, "data-cloze-reveal-step", defaults.step),
     };
 
     // --- REGEX CONSTANTS (defined once) ---
@@ -91,10 +110,8 @@ limitations under the License.
     const spaceSplitRegex = /\s+/;
     const combiningDiacriticMarksRegex = /[\u0300-\u036f]/g;
     const spaceAndKeepCombinedRegex = new RegExp(`(${spaceSplitRegex.source}|${config.keepRegex.source})`);
-    // Match both ((c1::content)) and |(c1::content|) formats
-    // Use two separate patterns to ensure start/end markers match correctly
-    const clozeExtractionRegex1 = /\(\(c(\d+)::([\s\S]+?)\)\)/g;
-    const clozeExtractionRegex2 = /\|\(c(\d+)::([\s\S]+?)\|\)/g;
+    // Match both ((c1::content)) and |(c1::content|) formats in one pass
+    const clozeExtractionRegex = /(?:\(\(c(\d+)::([\s\S]+?)\)\)|\|\(c(\d+)::([\s\S]+?)\|\))/g;
 
     // --- BLUR/REVEAL UTILITIES (simplified from blurReveal.js) ---
 
@@ -154,28 +171,24 @@ limitations under the License.
     }
 
     /**
-     * Parses text into words with their character positions.
+     * Builds ranges for excluded words (never concealed).
      * @param {string} text - Text to parse
      * @param {Set<string>} excludeWords - Words to exclude
-     * @returns {Array<{word: string, start: number, end: number, isExcluded: boolean}>} Word info array
+     * @returns {Array<{start: number, end: number}>} Excluded ranges
      */
-    function parseWordsWithPositions(text, excludeWords) {
-        const words = [];
+    function buildExcludedRanges(text, excludeWords) {
+        const ranges = [];
         const wordRegex = /\p{L}+/gu;
         let match;
-        
+
         while ((match = wordRegex.exec(text)) !== null) {
-            const word = match[0];
-            const lowercaseWord = word.toLowerCase();
-            words.push({
-                word: word,
-                start: match.index,
-                end: match.index + word.length,
-                isExcluded: excludeWords.has(lowercaseWord)
-            });
+            const lowercaseWord = match[0].toLowerCase();
+            if (excludeWords.has(lowercaseWord)) {
+                ranges.push({ start: match.index, end: match.index + match[0].length });
+            }
         }
-        
-        return words;
+
+        return ranges;
     }
 
     /**
@@ -183,7 +196,7 @@ limitations under the License.
      * Uses Unicode letter detection to count only letters (not spaces/punctuation).
      * Words in the exclusion list are never concealed.
      * All punctuation is never concealed.
-     * 
+     *
      * @param {string} fullText - The complete text to render
      * @param {number} revealedCount - Number of letters to reveal
      * @param {Set<string>} [excludeWords] - Set of words to never conceal (case-insensitive)
@@ -192,52 +205,46 @@ limitations under the License.
     function renderRevealableText(fullText, revealedCount, excludeWords = null) {
         const fragment = document.createDocumentFragment();
         const letterRegex = /\p{L}/u;
-        
-        // Normalize excludeWords to a Set
         const excludeSet = excludeWords || defaultExcludeWords;
-        
-        // Parse words with positions
-        const wordInfo = parseWordsWithPositions(fullText, excludeSet);
-        
-        // Create a map of character positions to word exclusion status
-        const charExclusionMap = new Map();
-        wordInfo.forEach(({ start, end, isExcluded }) => {
-            for (let i = start; i < end; i++) {
-                charExclusionMap.set(i, isExcluded);
-            }
-        });
-        
+
+        const excludedRanges = buildExcludedRanges(fullText, excludeSet);
+        let rangeIdx = 0;
+        let currentRange = excludedRanges[0] || null;
+
         let letterIndex = 0; // Only counts non-excluded letters
         let charIndex = 0;
-        
+
         for (const char of fullText) {
+            while (currentRange && charIndex >= currentRange.end) {
+                currentRange = excludedRanges[++rangeIdx] || null;
+            }
+
             if (letterRegex.test(char)) {
-                // It's a letter
-                const isInExcludedWord = charExclusionMap.get(charIndex) === true;
-                
-                if (isInExcludedWord) {
-                    // Always reveal excluded words (never blurred)
+                const isExcludedLetter = !!(
+                    currentRange
+                    && charIndex >= currentRange.start
+                    && charIndex < currentRange.end
+                );
+
+                if (isExcludedLetter) {
                     fragment.appendChild(document.createTextNode(char));
-                    // Don't increment letterIndex for excluded words
                 } else if (letterIndex < revealedCount) {
-                    // Revealed letter (within revealed count)
                     fragment.appendChild(document.createTextNode(char));
                     letterIndex++;
                 } else {
-                    // Blurred letter - wrap in span with blur class
                     const span = document.createElement('span');
-                    span.classList.add('blurred-rest');
+                    span.className = 'blurred-rest';
                     span.textContent = char;
                     fragment.appendChild(span);
                     letterIndex++;
                 }
             } else {
-                // Not a letter (space, punctuation, etc.) - append as-is (never concealed)
                 fragment.appendChild(document.createTextNode(char));
             }
+
             charIndex++;
         }
-        
+
         return fragment;
     }
 
@@ -245,6 +252,14 @@ limitations under the License.
 
     /** Wraps content in a span with given classes. */
     const wrapSpan = (content, classes) => `<span class="${classes}">${content}</span>`;
+
+    /** Escapes text for safe use in HTML attributes. */
+    const escAttr = (value) => String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;');
+
+    /** Counts Unicode letters in a string. */
+    const countLetters = (value) => (value.match(/\p{L}/gu) || []).length;
 
     /** Performs string replacement of {token} format. */
     const stringFormat = (format, replacements) => format.replace(/\{([a-z]+)\}/g, (match, key) => replacements[key] || match);
@@ -330,18 +345,18 @@ limitations under the License.
         const words = strippedContent.split(/\s+/).filter(w => w.length > 0);
         
         // Build HTML structure
-        let html = `<span class="cloze-blur-item ${classes}" data-hint="${hint.replace(/"/g, '&quot;')}" data-revealed="0">`;
+        let html = `<span class="cloze-blur-item ${classes}" data-hint="${escAttr(hint)}" data-revealed="0">`;
         
         // Add hint display if configured
         if (config.hintDisplay === 'inline') {
             html += `<span class="cloze-hint">${hint}</span> `;
         } else if (config.hintDisplay === 'tooltip') {
-            html += `<span class="cloze-hint" title="${hint.replace(/"/g, '&quot;')}">💡</span> `;
+            html += `<span class="cloze-hint" title="${escAttr(hint)}">💡</span> `;
         }
         
         // Wrap each word in .exp-word span
         words.forEach((word, i) => {
-            html += `<span class="exp-word" data-text="${word.replace(/"/g, '&quot;')}" data-revealed="0"></span>`;
+            html += `<span class="exp-word" data-text="${escAttr(word)}" data-revealed="0" data-total="${countLetters(word)}"></span>`;
             if (i < words.length - 1) {
                 html += ' ';
             }
@@ -349,6 +364,24 @@ limitations under the License.
         
         html += '</span>';
         return html;
+    };
+
+    /** Reveals letters for all exp-word spans inside a specific blur item container. */
+    const revealWordsInBlurItem = (blurItemEl, excludeWords, step = config.step) => {
+        if (!blurItemEl) return;
+
+        blurItemEl.querySelectorAll('.exp-word').forEach(span => {
+            const fullText = span.getAttribute('data-text') || '';
+            let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
+            const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
+
+            if (revealed >= totalLetters) return;
+
+            revealed = Math.min(revealed + step, totalLetters);
+            span.setAttribute('data-revealed', revealed.toString());
+            span.innerHTML = '';
+            span.appendChild(renderRevealableText(fullText, revealed, excludeWords));
+        });
     };
 
     /** Determines if a non-current cloze should be revealed or blanked. */
@@ -374,62 +407,71 @@ limitations under the License.
      */
     const setupBlurReveal = () => {
         const button = document.querySelector(config.buttonSelector);
-        if (!button) {
-            // Button not found, but that's okay - might be added later or not needed
-            return;
+
+        // Button is optional; local hint-click reveal should still work without it.
+        const isButtonHandlerAlreadyAttached = !!(button && button.dataset.clozeBlurHandlerAttached === 'true');
+        if (button && !isButtonHandlerAlreadyAttached) {
+            button.dataset.clozeBlurHandlerAttached = 'true';
         }
 
-        // Check if handler already attached
-        if (button.dataset.clozeBlurHandlerAttached === 'true') {
-            return;
+        // Load exclusion words once and reuse in handlers
+        const excludeWordsPromise = loadExcludeWords('_blur-exclude-words.txt', true);
+
+        // Local per-pair hint click handler (delegated so it survives DOM rewrites)
+        if (clozeEl.dataset.clozePairHandlerAttached !== 'true') {
+            clozeEl.dataset.clozePairHandlerAttached = 'true';
+
+            const handlePairReveal = async (e) => {
+                const targetNode = e.target;
+                const targetEl = targetNode && targetNode.nodeType === Node.TEXT_NODE
+                    ? targetNode.parentElement
+                    : targetNode;
+
+                const interactiveEl = targetEl && targetEl.closest
+                    ? targetEl.closest('.cloze-hint, .exp-word, .blurred-rest, .cloze-blur-item')
+                    : null;
+                if (!interactiveEl || !clozeEl.contains(interactiveEl)) return;
+
+                e.preventDefault();
+                e.stopPropagation();
+
+                const blurItem = interactiveEl.classList && interactiveEl.classList.contains('cloze-blur-item')
+                    ? interactiveEl
+                    : interactiveEl.closest('.cloze-blur-item');
+                if (!blurItem) return;
+
+                // Use loaded words if available, otherwise use defaults
+                const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
+                revealWordsInBlurItem(blurItem, excludeWords, config.step);
+            };
+
+            clozeEl.addEventListener('click', handlePairReveal, { passive: false });
+            clozeEl.addEventListener('touchend', handlePairReveal, { passive: false });
         }
-        button.dataset.clozeBlurHandlerAttached = 'true';
 
-        // Load exclusion words: try to use global function from blurReveal.js if available,
-        // otherwise load from file using our own function, or fall back to defaults
-        // We'll load asynchronously and use the loaded words when available
-        let excludeWordsPromise = loadExcludeWords('_blur-exclude-words.txt', true);
-        let currentExcludeWords = defaultExcludeWords;
-        
-        // Update currentExcludeWords when promise resolves (non-blocking)
-        excludeWordsPromise.then(words => {
-            currentExcludeWords = words;
-        }).catch(() => {
-            // Already handled in loadExcludeWords, just use defaults
-            currentExcludeWords = defaultExcludeWords;
-        });
+        // Button click handler (global reveal all)
+        if (button && !isButtonHandlerAlreadyAttached) {
+            button.addEventListener('click', async () => {
+                // Use loaded words if available, otherwise use defaults
+                const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
 
-        // Button click handler
-        button.addEventListener('click', async () => {
-            // Use loaded words if available, otherwise use defaults
-            const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
-            
-            document.querySelectorAll('.cloze-blur-item .exp-word').forEach(span => {
-                const fullText = span.getAttribute('data-text') || '';
-                let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-                const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
-                
-                if (revealed >= totalLetters) return;
-                
-                revealed = Math.min(revealed + config.step, totalLetters);
-                span.setAttribute('data-revealed', revealed.toString());
-                span.innerHTML = '';
-                span.appendChild(renderRevealableText(fullText, revealed, excludeWords));
+                document.querySelectorAll('.cloze-blur-item').forEach(blurItem => {
+                    revealWordsInBlurItem(blurItem, excludeWords, config.step);
+                });
+
+                // Update button state
+                const allRevealed = Array.from(document.querySelectorAll('.cloze-blur-item .exp-word')).every(span => {
+                    const revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
+                    const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
+                    return revealed >= totalLetters;
+                });
+
+                if (allRevealed) {
+                    button.disabled = true;
+                    button.textContent = button.dataset.completeText || 'Complete';
+                }
             });
-
-            // Update button state
-            const allRevealed = Array.from(document.querySelectorAll('.cloze-blur-item .exp-word')).every(span => {
-                const fullText = span.getAttribute('data-text') || '';
-                const revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-                const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
-                return revealed >= totalLetters;
-            });
-
-            if (allRevealed) {
-                button.disabled = true;
-                button.textContent = button.dataset.completeText || 'Complete';
-            }
-        });
+        }
 
         // Keyboard shortcut (default 'l' key)
         // Use debounce to prevent rapid repeated triggers
@@ -461,11 +503,11 @@ limitations under the License.
                 }
                 lastTriggerTime = now;
                 
-                // Trigger button click if button is not disabled
+                // Trigger button click if available and not disabled
                 // Use setTimeout to ensure it happens after current event processing
-                if (!button.disabled) {
+                if (button && !button.disabled) {
                     setTimeout(() => {
-                        if (!button.disabled) {
+                        if (button && !button.disabled) {
                             button.click();
                         }
                     }, 0);
@@ -474,7 +516,10 @@ limitations under the License.
         };
 
         // Use capture phase to ensure our handler runs before other handlers (like player)
-        document.addEventListener('keydown', keyHandler, { passive: false, capture: true });
+        if (document.documentElement.dataset.clozeKeyHandlerAttached !== 'true') {
+            document.documentElement.dataset.clozeKeyHandlerAttached = 'true';
+            document.addEventListener('keydown', keyHandler, { passive: false, capture: true });
+        }
     };
 
     // --- MAIN RENDER LOGIC ---
@@ -488,7 +533,9 @@ limitations under the License.
         let processedHTML = clozeEl.innerHTML;
 
         // Helper function to process a cloze match
-        const processClozeMatch = (match, clozeNumStr, rawContent) => {
+        const processClozeMatch = (_match, n1, c1, n2, c2) => {
+            const clozeNumStr = n1 || n2;
+            const rawContent = c1 || c2;
             const clozeNum = parseInt(clozeNumStr, 10);
             const parts = rawContent.split("::", 2);
             const content = parts[0];
@@ -520,27 +567,36 @@ limitations under the License.
             }
         };
 
-        // Process both ((c1::content)) and |(c1::content|) formats
-        processedHTML = processedHTML.replace(clozeExtractionRegex1, processClozeMatch);
-        processedHTML = processedHTML.replace(clozeExtractionRegex2, processClozeMatch);
+        // Process both ((c1::content)) and |(c1::content|) formats in one pass
+        processedHTML = processedHTML.replace(clozeExtractionRegex, processClozeMatch);
 
         clozeEl.innerHTML = processedHTML;
         clozeEl.classList.add("show"); // Make the processed content visible
 
         // Initialize blur/reveal rendering for all .exp-word spans
         // This needs to happen after innerHTML is set
-        setTimeout(async () => {
+        const afterDOMUpdate = (fn) => {
+            const scheduleMicrotask = (typeof queueMicrotask === 'function')
+                ? queueMicrotask
+                : (cb) => Promise.resolve().then(cb);
+            scheduleMicrotask(() => {
+                requestAnimationFrame(fn);
+            });
+        };
+
+        afterDOMUpdate(async () => {
             // Load exclusion words for initial render
             const excludeWords = await loadExcludeWords('_blur-exclude-words.txt', true).catch(() => defaultExcludeWords);
-            
+
             document.querySelectorAll('.cloze-blur-item .exp-word').forEach(span => {
                 const fullText = span.getAttribute('data-text') || '';
+                span.innerHTML = '';
                 span.appendChild(renderRevealableText(fullText, 0, excludeWords));
             });
 
             // Set up button handler after DOM is updated
             setupBlurReveal();
-        }, 0);
+        });
     };
 
     render();

@@ -174,6 +174,21 @@ SPEAKER 1
   };
 
   initPlayer(cfg);
+
+  // On mobile with sticky player, hide global hint button.
+  // Pair-level reveal (tap hint/blur) remains available.
+  const hideHintButtonOnMobile = () => {
+    const btn = document.getElementById("hint-button");
+    if (!btn) return;
+    if (window.matchMedia("(max-width: 768px)").matches) {
+      btn.style.display = "none";
+    } else {
+      btn.style.display = "";
+    }
+  };
+
+  hideHintButtonOnMobile();
+  window.addEventListener("resize", hideHintButtonOnMobile);
 </script>
 
 {{/wave}}
