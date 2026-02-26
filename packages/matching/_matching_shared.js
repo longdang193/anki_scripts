@@ -41,11 +41,13 @@
       var line = String(lines[i] || '').trim();
       if (!line) continue;
 
-      var parts = line.split('::');
+      // Support both "::" (legacy) and ";;" as category separators
+      var parts = line.indexOf(';;') !== -1 ? line.split(';;') : line.split('::');
       var category = String(parts[0] || '').trim();
       if (!category) continue;
 
-      var itemsPart = String(parts.slice(1).join('::') || '').trim();
+      var sep = line.indexOf(';;') !== -1 ? ';;' : '::';
+      var itemsPart = String(parts.slice(1).join(sep) || '').trim();
       var items = [];
 
       if (itemsPart) {
