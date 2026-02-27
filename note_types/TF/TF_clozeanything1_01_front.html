@@ -12,11 +12,13 @@
   <div id="at-field-items"></div>
 </div>
 
+{{#items}}
 <!-- TF Matching: raw `items` field so JS can parse category::items rows -->
 <div id="tf-items-raw" style="display:none;">{{items}}</div>
 
 <script src="_matching_shared.js"></script>
 <script src="_matching_front.js"></script>
+{{/items}}
 
 {{#wave}}
 <hr style="border: none; height: 1px; background-color: #777; margin: 10px 0;">

@@ -4,28 +4,28 @@
 <div class="clozed-content">
   <div id="cloze" data-card="{{Card}}">
     {{edit:Q}}
+  
+
+    {{#items}}
+    <style>
+      .hidden { display: none; }
+    </style>
+
+    <div id="tf-items-solution-raw" class="hidden">{{items}}</div>
+    <div id="tf-match-back"></div>
+
+    <script src="_matching_shared.js"></script>
+    <script src="_matching_back.js"></script>
+    {{/items}}
+
+    <div style="font-size: 15px;">{{Obsidian_Link}}</div>
+
+    <hr>
+
+    {{#A}}
+    <b id="boolContainer">{{edit:A}}</b>
+    {{/A}}
   </div>
-
-  {{#items}}
-  <style>
-    .hidden { display: none; }
-  </style>
-
-  <div id="tf-items-solution-raw" class="hidden">{{items}}</div>
-  <div id="tf-match-back"></div>
-
-  <script src="_matching_shared.js"></script>
-  <script src="_matching_back.js"></script>
-  {{/items}}
-
-  <div style="font-size: 15px;">{{Obsidian_Link}}</div>
-
-  <hr>
-
-  {{#A}}
-  <b id="boolContainer">{{edit:A}}</b>
-  {{/A}}
-</div>
 </div>
 
 <script>

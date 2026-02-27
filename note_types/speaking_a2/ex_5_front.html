@@ -6,35 +6,44 @@ domain: speaking
 responsibility:
   - Display English expression on front
   - Display blurred German with progressive reveal
-  - Hide phrases in examples with progressive reveal
+  - Support direct tap/click reveal on blurred parts (mobile-friendly)
+  - Include optional waveform player section
 inputs:
   - {{en_5}}
   - {{de_5}}
   - {{hide_5}}
   - {{note_5}}
+  - {{de_wave_5}}
 outputs:
-  - Rendered card HTML with blur/reveal functionality
+  - Rendered card HTML with blur/reveal and optional waveform player
 ankiFields:
   - en_5
   - de_5
   - hide_5
   - note_5
+  - de_wave_5
 deploymentTarget: collection.media
 mediaFiles:
   - _sa2_card-base.css
   - _sa2_card-components.css
   - _blurReveal.js
+  - _player.css (if de_wave_5 is used)
+  - _player.js (if de_wave_5 is used)
 tags:
   - anki-card
   - speaking
+  - mobile-friendly
 lifecycle:
   status: active
 -->
 
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
+{{#de_wave_5}}
+<link rel="stylesheet" href="_player.css">
+{{/de_wave_5}}
 
-<section class="sa2-card">  
+<section class="sa2-card">
   <div id="de-container" class="sa2-expression-text">
     {{edit:de_5}}
   </div>
@@ -46,10 +55,10 @@ lifecycle:
   <button id="hint-button" class="hint-button" type="button">
     Show Hint (L)
   </button>
-  
+
   <hr class="sa2-separator" />
 
-    <!-- Hidden field for phrases to hide (semicolon-separated) -->
+  <!-- Hidden field for phrases to hide (semicolon-separated) -->
   <div id="toHideData" style="display: none;">
     {{hide_5}}
   </div>
@@ -57,59 +66,92 @@ lifecycle:
 
 <script type="module">
   import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
-  
-  function initializeAll() {
-    const deContainer = document.getElementById('de-container');
-    const toHideData = document.getElementById('toHideData');
-    const note1 = document.getElementById('example1');
-    
-    // Store original text for initPhraseHiding fallback
+
+  async function initializeAll() {
+    const deContainer = document.getElementById("de-container");
+    const toHideData = document.getElementById("toHideData");
+    const note1 = document.getElementById("example1");
+
     if (deContainer) {
       deContainer.dataset.originalText = deContainer.textContent.trim();
     }
-    
-    // Small delay to ensure Anki has processed all conditionals
-    setTimeout(() => {
-      const hide1Content = toHideData?.textContent.trim() || '';
-      const hasHide1Content = hide1Content.length > 0;
-      
-      if (hasHide1Content) {
-        // hide_5 has content → use phrase hiding on de_5 and note_5
-        const selectors = ['#de-container'];
-        if (note1) {
-          selectors.push('#example1');
-        }
-        
-        initPhraseHiding({
+
+    const hide1Content = toHideData?.textContent.trim() || "";
+    const hasHide1Content = hide1Content.length > 0;
+
+    if (hasHide1Content) {
+      const selectors = ["#de-container"];
+      if (note1) {
+        selectors.push("#example1");
+      }
+
+      await initPhraseHiding({
+        hideFieldSelector: "#toHideData",
+        expressionSelector: "#de-container",
+        exampleSelectors: selectors,
+        button: "#hint-button",
+        step: 1
+      });
+    } else {
+      await initWordByWordBlur({
+        container: "#de-container",
+        button: "#hint-button",
+        step: 1
+      });
+
+      if (note1) {
+        await initPhraseHiding({
           hideFieldSelector: "#toHideData",
           expressionSelector: "#de-container",
-          exampleSelectors: selectors,
+          exampleSelectors: ["#example1"],
           button: "#hint-button",
           step: 1
         });
-      } else {
-        // hide_5 is empty → use default: word-by-word blur on de_5
-        initWordByWordBlur({
-          container: "#de-container",
-          button: "#hint-button",
-          step: 1
-        });
-        
-        // Apply phrase hiding to note_5 if it exists (using de_5 as fallback)
-        if (note1) {
-          initPhraseHiding({
-            hideFieldSelector: "#toHideData",
-            expressionSelector: "#de-container",
-            exampleSelectors: ['#example1'],
-            button: "#hint-button",
-            step: 1
-          });
-        }
       }
-    }, 100);
+    }
+
+    // Local tap/click reveal: tap blurred text to trigger the same behavior
+    // as the Show Hint button (reveal-all by one step per interaction).
+    const hintButton = document.getElementById("hint-button");
+
+    if (deContainer && hintButton && deContainer.dataset.localRevealAttached !== "true") {
+      deContainer.dataset.localRevealAttached = "true";
+
+      const handleLocalReveal = (e) => {
+        const target = e.target && e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target;
+        const revealTarget = target && target.closest
+          ? target.closest(".exp-word, .hidden-phrase, .blurred-rest")
+          : null;
+        if (!revealTarget) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (!hintButton.disabled) {
+          hintButton.click();
+        }
+      };
+
+      deContainer.addEventListener("click", handleLocalReveal, { passive: false });
+      deContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
+    }
+
+    // On mobile with sticky player, hide global hint button.
+    // Direct tap reveal remains available.
+    const hideHintButtonOnMobile = () => {
+      const btn = document.getElementById("hint-button");
+      if (!btn) return;
+      if (window.matchMedia("(max-width: 768px)").matches) {
+        btn.style.display = "none";
+      } else {
+        btn.style.display = "";
+      }
+    };
+
+    hideHintButtonOnMobile();
+    window.addEventListener("resize", hideHintButtonOnMobile);
   }
-  
-  // Wait for DOM to be ready
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializeAll);
   } else {
@@ -117,3 +159,54 @@ lifecycle:
   }
 </script>
 
+{{#de_wave_5}}
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  initPlayer({
+    wave: "{{de_wave_5}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  });
+</script>
+{{/de_wave_5}}

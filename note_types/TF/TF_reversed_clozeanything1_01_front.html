@@ -26,19 +26,42 @@
   });
 </script>
 
-<div id="waveform"></div>
-<div id="timestamp">Current Time: 0.00s</div>
-<div>
-  <button id="skipBackwardButton">-3s (h)</button>
-  <button id="playPauseButton">Play/Pause (j)</button>
-  <button id="stopButton">Stop</button>
-  <button onclick="setSpeed(0.3)">0.3x</button>
-  <button onclick="setSpeed(0.4)">0.4x</button>
-  <button onclick="setSpeed(0.5)">0.5x</button>
-  <button onclick="setSpeed(0.6)">0.6x</button>
-  <button onclick="setSpeed(0.8)">0.8x</button>
-  <button onclick="setSpeed(1)">Normal</button>
-  <button id="resetRegionButton">Reset Region</button>
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Restart (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
 </div>
 {{/wave}}
 {{/reversed}}

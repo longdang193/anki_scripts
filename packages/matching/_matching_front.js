@@ -39,6 +39,17 @@
   }
 
 
+  function shuffleInPlace(arr) {
+    // Fisher–Yates shuffle
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
   function flattenAllItems(groups) {
     var res = [];
     for (var gi = 0; gi < groups.length; gi++) {
@@ -49,6 +60,8 @@
         res.push({ id: id, label: arr[ii], category: g.category });
       }
     }
+    // Randomize initial positions so users can't rely on memory of fixed ordering.
+    shuffleInPlace(res);
     return res;
   }
 
