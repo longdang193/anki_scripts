@@ -497,6 +497,36 @@ export async function initBlurReveal({ container, button, step = 1, excludeWords
 }
 
 /**
+ * Builds a word-by-word blurred fragment from text.
+ * @param {string} text - Text to split into word spans
+ * @param {Set<string>|string[]} excludeWords - Words to never conceal
+ * @returns {DocumentFragment} Fragment with .exp-word spans
+ */
+function buildWordByWordFragment(text, excludeWords) {
+  const fragment = document.createDocumentFragment();
+  const words = text.trim().length ? text.trim().split(/\s+/) : [];
+  const pronunciationTokenRegex = /^\[\([^\]]+?\)\]/;
+
+  words.forEach((word, i) => {
+    if (pronunciationTokenRegex.test(word)) {
+      fragment.appendChild(document.createTextNode(word));
+    } else {
+      const span = document.createElement('span');
+      span.classList.add('exp-word');
+      span.setAttribute('data-text', word);
+      span.setAttribute('data-revealed', '0');
+      span.appendChild(renderRevealableText(word, 0, excludeWords));
+      fragment.appendChild(span);
+    }
+    if (i < words.length - 1) {
+      fragment.appendChild(document.createTextNode(' '));
+    }
+  });
+
+  return fragment;
+}
+
+/**
  * Initializes word-by-word blur/reveal functionality.
  * Splits text into words, wraps each word in a .exp-word span,
  * and reveals letters progressively across all words simultaneously.
@@ -549,33 +579,15 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
   
   // Get original text
   const rawExpr = containerEl.textContent.trim();
-  const exprWords = rawExpr.length ? rawExpr.split(/\s+/) : [];
   
-  if (exprWords.length === 0) {
+  if (!rawExpr.length) {
     console.warn('initWordByWordBlur: no words found in text');
     return;
   }
   
   // Clear container and wrap each word
   containerEl.innerHTML = '';
-  
-  const pronunciationTokenRegex = /^\[\([^\]]+?\)\]/;
-
-  exprWords.forEach((word, i) => {
-    if (pronunciationTokenRegex.test(word)) {
-      containerEl.appendChild(document.createTextNode(word));
-    } else {
-      const span = document.createElement('span');
-      span.classList.add('exp-word');
-      span.setAttribute('data-text', word);
-      span.setAttribute('data-revealed', '0');
-      span.appendChild(renderRevealableText(word, 0, finalExcludeWords));
-      containerEl.appendChild(span);
-    }
-    if (i < exprWords.length - 1) {
-      containerEl.appendChild(document.createTextNode(' '));
-    }
-  });
+  containerEl.appendChild(buildWordByWordFragment(rawExpr, finalExcludeWords));
   
   // Button click handler - reveals one letter per word
   // Use a flag to prevent duplicate handlers from both firing
@@ -670,6 +682,10 @@ export async function initPhraseHiding({
     }
   }
   
+  const excludeSet = finalExcludeWords 
+    ? new Set(Array.isArray(finalExcludeWords) ? finalExcludeWords.map(w => w.toLowerCase()) : Array.from(finalExcludeWords).map(w => w.toLowerCase()))
+    : defaultExcludeWords;
+
   // Get phrases to hide from hide_1 field
   const toHideRaw = hideFieldEl.textContent.trim() || '';
   
@@ -706,11 +722,6 @@ export async function initPhraseHiding({
       container.dataset.originalHtml = container.innerHTML;
     }
     
-    // Store original HTML if not already stored
-    if (!container.dataset.originalHtml) {
-      container.dataset.originalHtml = container.innerHTML;
-    }
-    
     let html = container.innerHTML;
     
     // Wrap each phrase with .hidden-phrase span (longest first to avoid partial matches)
@@ -724,11 +735,12 @@ export async function initPhraseHiding({
     });
     
     container.innerHTML = html;
-    
-    // Initialize each hidden phrase with blur/reveal rendering
+
+    // Ensure phrases have word-level spans for consistent styling/reveal
     container.querySelectorAll('.hidden-phrase').forEach(span => {
       const fullText = span.getAttribute('data-text') || '';
-      span.appendChild(renderRevealableText(fullText, 0, finalExcludeWords));
+      span.innerHTML = '';
+      span.appendChild(buildWordByWordFragment(fullText, finalExcludeWords));
     });
   });
   
@@ -741,16 +753,18 @@ export async function initPhraseHiding({
       buttonEl.dataset.phraseHidingHandlerAttached = 'true';
       buttonEl.addEventListener('click', () => {
         document.querySelectorAll('.hidden-phrase').forEach(span => {
-          const fullText = span.getAttribute('data-text') || '';
-          let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-          const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
-          
-          if (revealed >= totalLetters) return;
-          
-          revealed = Math.min(revealed + step, totalLetters);
-          span.setAttribute('data-revealed', revealed.toString());
-          span.innerHTML = '';
-          span.appendChild(renderRevealableText(fullText, revealed, finalExcludeWords));
+          span.querySelectorAll('.exp-word').forEach(wordSpan => {
+            const fullText = wordSpan.getAttribute('data-text') || '';
+            let revealed = parseInt(wordSpan.getAttribute('data-revealed') || '0', 10);
+            const totalLetters = countRevealableLetters(fullText, excludeSet);
+
+            if (revealed >= totalLetters) return;
+
+            revealed = Math.min(revealed + step, totalLetters);
+            wordSpan.setAttribute('data-revealed', revealed.toString());
+            wordSpan.innerHTML = '';
+            wordSpan.appendChild(renderRevealableText(fullText, revealed, finalExcludeWords));
+          });
         });
       });
     }

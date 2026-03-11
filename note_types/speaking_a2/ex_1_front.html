@@ -48,7 +48,7 @@ lifecycle:
     {{edit:de_1}}
   </div>
 
-  <div class="sa2-expression-text">
+  <div class="sa2-meaning-text">
     {{edit:en_1}}
   </div>
 
@@ -77,40 +77,30 @@ lifecycle:
       deContainer.dataset.originalText = deContainer.textContent.trim();
     }
     
+    const selectors = ["#de-container"];
+    if (note1) {
+      selectors.push("#example1");
+    }
+
     const hide1Content = toHideData?.textContent.trim() || "";
-      const hasHide1Content = hide1Content.length > 0;
-      
-      if (hasHide1Content) {
-      const selectors = ["#de-container"];
-        if (note1) {
-        selectors.push("#example1");
-        }
-        
-      await initPhraseHiding({
-          hideFieldSelector: "#toHideData",
-          expressionSelector: "#de-container",
-          exampleSelectors: selectors,
-          button: "#hint-button",
-          step: 1
-        });
-      } else {
+    const hasHide1Content = hide1Content.length > 0;
+
+    await initPhraseHiding({
+      hideFieldSelector: "#toHideData",
+      expressionSelector: "#de-container",
+      exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#de-container"],
+      button: "#hint-button",
+      step: 1
+    });
+
+    if (!hasHide1Content) {
       await initWordByWordBlur({
-          container: "#de-container",
-          button: "#hint-button",
-          step: 1
-        });
-        wrapPronunciations("#de-container", false);
-        
-        if (note1) {
-        await initPhraseHiding({
-            hideFieldSelector: "#toHideData",
-            expressionSelector: "#de-container",
-          exampleSelectors: ["#example1"],
-            button: "#hint-button",
-            step: 1
-          });
-        }
-      }
+        container: "#de-container",
+        button: "#hint-button",
+        step: 1
+      });
+    }
+    wrapPronunciations("#de-container", false);
 
     // Local tap/click reveal: tap blurred text to trigger the same behavior
     // as the Show Hint button (reveal-all by one step per interaction).
@@ -147,7 +137,7 @@ lifecycle:
         btn.style.position = "fixed";
         btn.style.left = "0";
         btn.style.right = "0";
-        btn.style.bottom = "350px";
+        btn.style.bottom = "280px";
         btn.style.width = "100%";
         btn.style.margin = "0";
         btn.style.borderRadius = "0";
