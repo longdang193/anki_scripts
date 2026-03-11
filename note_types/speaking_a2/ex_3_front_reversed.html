@@ -14,7 +14,7 @@ inputs:
   - {{de_3}}
   - {{hide_3}}
   - {{note_3}}
-  - {{en_wave_3}}
+  - {{en_3_wave}}
 outputs:
   - Rendered card HTML with blur/reveal and optional waveform player
 ankiFields:
@@ -22,14 +22,14 @@ ankiFields:
   - de_3
   - hide_3
   - note_3
-  - en_wave_3
+  - en_3_wave
 deploymentTarget: collection.media
 mediaFiles:
   - _sa2_card-base.css
   - _sa2_card-components.css
   - _blurReveal.js
-  - _player.css (if en_wave_3 is used)
-  - _player.js (if en_wave_3 is used)
+  - _player.css (if en_3_wave is used)
+  - _player.js (if en_3_wave is used)
 tags:
   - anki-card
   - speaking
@@ -40,9 +40,9 @@ lifecycle:
 
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
-{{#en_wave_3}}
+{{#en_3_wave}}
 <link rel="stylesheet" href="_player.css">
-{{/en_wave_3}}
+{{/en_3_wave}}
 
 <section class="sa2-card">
   <div id="en-container" class="sa2-expression-text">
@@ -67,56 +67,56 @@ lifecycle:
 
 <script type="module">
   import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
-
+  
   async function initializeAll() {
-    const enContainer = document.getElementById("en-container");
+    const deContainer = document.getElementById("de-container");
     const toHideData = document.getElementById("toHideData");
     const note1 = document.getElementById("example1");
-
-    if (enContainer) {
-      enContainer.dataset.originalText = enContainer.textContent.trim();
+    
+    if (deContainer) {
+      deContainer.dataset.originalText = deContainer.textContent.trim();
     }
-
+    
     const hide1Content = toHideData?.textContent.trim() || "";
-    const hasHide1Content = hide1Content.length > 0;
-
-    if (hasHide1Content) {
-      const selectors = ["#en-container"];
-      if (note1) {
+      const hasHide1Content = hide1Content.length > 0;
+      
+      if (hasHide1Content) {
+      const selectors = ["#de-container"];
+        if (note1) {
         selectors.push("#example1");
-      }
-
+        }
+        
       await initPhraseHiding({
-        hideFieldSelector: "#toHideData",
-        expressionSelector: "#en-container",
-        exampleSelectors: selectors,
-        button: "#hint-button",
-        step: 1
-      });
-    } else {
-      await initWordByWordBlur({
-        container: "#en-container",
-        button: "#hint-button",
-        step: 1
-      });
-
-      if (note1) {
-        await initPhraseHiding({
           hideFieldSelector: "#toHideData",
-          expressionSelector: "#en-container",
-          exampleSelectors: ["#example1"],
+          expressionSelector: "#de-container",
+          exampleSelectors: selectors,
           button: "#hint-button",
           step: 1
         });
+      } else {
+      await initWordByWordBlur({
+          container: "#de-container",
+          button: "#hint-button",
+          step: 1
+        });
+        
+        if (note1) {
+        await initPhraseHiding({
+            hideFieldSelector: "#toHideData",
+            expressionSelector: "#de-container",
+          exampleSelectors: ["#example1"],
+            button: "#hint-button",
+            step: 1
+          });
+        }
       }
-    }
 
     // Local tap/click reveal: tap blurred text to trigger the same behavior
     // as the Show Hint button (reveal-all by one step per interaction).
     const hintButton = document.getElementById("hint-button");
 
-    if (enContainer && hintButton && enContainer.dataset.localRevealAttached !== "true") {
-      enContainer.dataset.localRevealAttached = "true";
+    if (deContainer && hintButton && deContainer.dataset.localRevealAttached !== "true") {
+      deContainer.dataset.localRevealAttached = "true";
 
       const handleLocalReveal = (e) => {
         const target = e.target && e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target;
@@ -133,24 +133,39 @@ lifecycle:
         }
       };
 
-      enContainer.addEventListener("click", handleLocalReveal, { passive: false });
-      enContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
+      deContainer.addEventListener("click", handleLocalReveal, { passive: false });
+      deContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
     }
 
-    // On mobile with sticky player, hide global hint button.
-    // Direct tap reveal remains available.
-    const hideHintButtonOnMobile = () => {
+    // On mobile with sticky player, keep the hint button visible above the player.
+    const positionHintButtonForMobile = () => {
       const btn = document.getElementById("hint-button");
       if (!btn) return;
       if (window.matchMedia("(max-width: 768px)").matches) {
-        btn.style.display = "none";
+        btn.style.display = "inline-flex";
+        btn.style.position = "fixed";
+        btn.style.left = "0";
+        btn.style.right = "0";
+        btn.style.bottom = "350px";
+        btn.style.width = "100%";
+        btn.style.margin = "0";
+        btn.style.borderRadius = "0";
+        btn.style.zIndex = "100";
       } else {
         btn.style.display = "";
+        btn.style.position = "";
+        btn.style.left = "";
+        btn.style.right = "";
+        btn.style.bottom = "";
+        btn.style.width = "";
+        btn.style.margin = "";
+        btn.style.borderRadius = "";
+        btn.style.zIndex = "";
       }
     };
 
-    hideHintButtonOnMobile();
-    window.addEventListener("resize", hideHintButtonOnMobile);
+    positionHintButtonForMobile();
+    window.addEventListener("resize", positionHintButtonForMobile);
   }
 
   if (document.readyState === "loading") {
@@ -160,7 +175,7 @@ lifecycle:
   }
 </script>
 
-{{#en_wave_3}}
+{{#en_3_wave}}
 <!-- Keeps last content visible above the sticky player on mobile -->
 <div id="playerSafetySpacer" aria-hidden="true"></div>
 
@@ -178,7 +193,7 @@ lifecycle:
 
   <div id="waveform"></div>
 
-  <div id="timestamp">Current Time: 0.00s</div>
+  <div id="timestamp">0.0</div>
 
   <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
   <div id="controls">
@@ -203,12 +218,12 @@ lifecycle:
   import initPlayer from "./_player.js";
 
   initPlayer({
-    wave: "{{en_wave_3}}".trim(),
+    wave: "{{en_3_wave}}".trim(),
     start01: "".trim(),
     end01: "".trim(),
     start02: "".trim(),
     pauseMarks: "".trim()
   });
 </script>
-{{/en_wave_3}}
+{{/en_3_wave}}
 {{/reverse_3}}

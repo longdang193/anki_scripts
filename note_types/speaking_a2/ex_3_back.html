@@ -10,16 +10,16 @@ responsibility:
 inputs:
   - {{de_3}}
   - {{en_3}}
-  - {{de_audio_3}}
-  - {{de_wave_3}}
+  - {{de_3_audio}}
+  - {{de_3_wave}}
   - {{note_3}}
 outputs:
   - Rendered card HTML with audio and tooltips
 ankiFields:
   - de_3
   - en_3
-  - de_audio_3
-  - de_wave_3
+  - de_3_audio
+  - de_3_wave
   - note_3
 deploymentTarget: collection.media
 mediaFiles:
@@ -27,8 +27,8 @@ mediaFiles:
   - _sa2_card-components.css
   - _pronunciationTooltips.js
   - _audioAutoplay.js
-  - _player.js (if de_wave_3 is used)
-  - _player.css (if de_wave_3 is used)
+  - _player.js (if de_3_wave is used)
+  - _player.css (if de_3_wave is used)
 tags:
   - anki-card
   - speaking
@@ -38,9 +38,9 @@ lifecycle:
 
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
-{{#de_wave_3}}
+{{#de_3_wave}}
 <link rel="stylesheet" href="_player.css">
-{{/de_wave_3}}
+{{/de_3_wave}}
 
 <section class="sa2-card">
   <div class="sa2-expression-text">
@@ -52,10 +52,10 @@ lifecycle:
   </div>
   
   <div id="audiomoney" class="sa2-audio-container linkRender">
-    {{de_audio_3}}
+    {{de_3_audio}}
   </div>
   
-  {{#de_wave_3}}
+  {{#de_3_wave}}
   <div class="sa2-audio-container">
     <div id="playerSafetySpacer" aria-hidden="true"></div>
     <div id="playerContainer">
@@ -68,7 +68,7 @@ lifecycle:
         <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
       </div>
       <div id="waveform"></div>
-      <div id="timestamp">Current Time: 0.00s</div>
+      <div id="timestamp">0.0</div>
       <div id="controls">
         <button id="skipBackwardButton" type="button">-3s (g)</button>
         <button id="prevMarkButton" type="button">Prev Mark (h)</button>
@@ -84,7 +84,7 @@ lifecycle:
       </div>
     </div>
   </div>
-  {{/de_wave_3}}
+  {{/de_3_wave}}
   
   <hr class="sa2-separator" />
   
@@ -107,16 +107,16 @@ lifecycle:
   initPronunciationAutoplay({ selector: "#audiomoney" });
 </script>
 
-{{#de_wave_3}}
+{{#de_3_wave}}
 <script type="module">
   import initPlayer from "./_player.js";
   initPlayer({
-    wave: "{{de_wave_3}}",
+    wave: "{{de_3_wave}}",
     start01: "",
     end01: "",
     start02: "",
     pauseMarks: ""
   });
 </script>
-{{/de_wave_3}}
+{{/de_3_wave}}
 

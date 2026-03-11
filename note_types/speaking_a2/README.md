@@ -30,15 +30,15 @@ The `ex_1` note type includes the following fields:
 
 - **`de_1`** (German): German expression displayed on back, blurred on front
 - **`en_1`** (English): English expression displayed on front and back
-- **`de_audio_1`** (German Audio): Audio file for German pronunciation (autoplays on back)
-- **`de_wave_1`** (German Wave): Optional waveform visualization for German audio
+- **`de_1_audio`** (German Audio): Audio file for German pronunciation (autoplays on back)
+- **`de_1_wave`** (German Wave): Optional waveform visualization for German audio
 - **`hide_1`** (Hide Phrases): Phrases to hide in `de_1` and `note_1`, separated by semicolons (e.g., "test;Guten Tag"). If empty, uses default word-by-word blur on `de_1` and uses `de_1` as source for `note_1`
 - **`note_1`** (Example Note): Example sentence or context showing the expression in use
 
 ### Reserved for Future Use
 
-- **`en_audio_1`** (English Audio): Reserved for English pronunciation audio
-- **`en_wave_1`** (English Wave): Reserved for English waveform visualization
+- **`en_1_audio`** (English Audio): Reserved for English pronunciation audio
+- **`en_1_wave`** (English Wave): Reserved for English waveform visualization
 - **`reverse_1`** (Reverse): Reserved for reverse card functionality
 
 ## Features
@@ -58,8 +58,8 @@ The `ex_1` note type includes the following fields:
 
 - Displays German expression (`de_1`) at top
 - Shows English translation (`en_1`) below separator
-- Auto-plays German audio (`de_audio_1`) when card is shown
-- Optional waveform display (`de_wave_1`) if field has content
+- Auto-plays German audio (`de_1_audio`) when card is shown
+- Optional waveform display (`de_1_wave`) if field has content
 - Pronunciation tooltips support for `[(...)]` markers
 
 ## How to Deploy
@@ -130,9 +130,9 @@ The script will:
 2. Fill in the required fields:
    - `de_1`: German expression (e.g., "Guten Tag")
    - `en_1`: English translation (e.g., "Good day")
-   - `de_audio_1`: Audio file for German pronunciation
+   - `de_1_audio`: Audio file for German pronunciation
 3. Optionally add:
-   - `de_wave_1`: Waveform visualization
+   - `de_1_wave`: Waveform visualization
    - `note_1`: Example sentence (e.g., "Guten Tag, wie geht es dir?")
    - `hide_1`: Phrases to hide in `de_1` and `note_1`, separated by semicolons (e.g., "test;Guten Tag"). If empty, uses default word-by-word blur on `de_1`
 4. Save the note
@@ -183,7 +183,7 @@ Styles follow the naming convention: `_sa2_*.css` (see [root README.md](../../RE
 
 ### Audio Not Playing
 
-- Ensure `de_audio_1` field contains a valid audio file reference
+- Ensure `de_1_audio` field contains a valid audio file reference
 - Check that `_audioAutoplay.js` is deployed to `collection.media`
 - Verify Anki's `onShownHook` is working (check browser console in Anki inspector)
 

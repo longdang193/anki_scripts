@@ -29,8 +29,9 @@ def replace_field_indices(content, old_index, new_index):
     Replaces patterns like:
     - {{de_1}} → {{de_2}}
     - {{edit:en_1}} → {{edit:en_2}}
-    - {{#de_wave_1}} → {{#de_wave_2}}
-    - {{/de_wave_1}} → {{/de_wave_2}}
+    - {{#de_1_wave}} → {{#de_2_wave}}
+    - {{/en_1_audio}} → {{/en_2_audio}}
+    - {{de_1_audio}} → {{de_2_audio}}
     - de_1, en_1, etc. in metadata comments
     """
     # Pattern to match field references: de_1, en_1, de_audio_1, etc.
@@ -40,6 +41,20 @@ def replace_field_indices(content, old_index, new_index):
     def replace_func(match):
         field_name = match.group(1)
         return f"{field_name}_{new_index}"
+
+    # Replace field references where the index is in the middle (e.g., de_1_audio)
+    content = re.sub(rf'(\w+)_({old_index})_(\w+)',
+                     rf'\1_{new_index}_\3', content)
+
+    # Replace field references where the index is at the end (e.g., de_audio_1)
+    content = re.sub(rf'(\w+)_audio_({old_index})',
+                     rf'\1_{new_index}_audio', content)
+    content = re.sub(rf'(\w+)_wave_({old_index})',
+                     rf'\1_{new_index}_wave', content)
+
+    # Replace wave field references like de_1_wave → de_2_wave
+    content = re.sub(rf'(\w+)_({old_index})_wave',
+                     rf'\1_{new_index}_wave', content)
 
     # Replace in field references
     content = re.sub(pattern, replace_func, content)
@@ -184,8 +199,10 @@ Examples:
 
     base_front = package_dir / f"ex_{args.base_index}_front.html"
     base_back = package_dir / f"ex_{args.base_index}_back.html"
-    base_front_reversed = package_dir / f"ex_{args.base_index}_front_reversed.html"
-    base_back_reversed = package_dir / f"ex_{args.base_index}_back_reversed.html"
+    base_front_reversed = package_dir / \
+        f"ex_{args.base_index}_front_reversed.html"
+    base_back_reversed = package_dir / \
+        f"ex_{args.base_index}_back_reversed.html"
 
     if not base_front.exists():
         print(f"[X] Error: Base front template not found: {base_front}")
@@ -193,7 +210,7 @@ Examples:
     if not base_back.exists():
         print(f"[X] Error: Base back template not found: {base_back}")
         sys.exit(1)
-    
+
     # Check if reversed templates exist (optional)
     has_reversed = base_front_reversed.exists() and base_back_reversed.exists()
 
@@ -224,7 +241,7 @@ Examples:
                 base_back, args.base_index, target_index, "back", package_dir
             )
             generated_files.extend([front_path, back_path])
-            
+
             # Generate reversed variants if they exist for base
             if has_reversed:
                 front_reversed_path = generate_template_variant(
@@ -233,7 +250,8 @@ Examples:
                 back_reversed_path = generate_template_variant(
                     base_back_reversed, args.base_index, target_index, "back_reversed", package_dir
                 )
-                generated_files.extend([front_reversed_path, back_reversed_path])
+                generated_files.extend(
+                    [front_reversed_path, back_reversed_path])
         except Exception as e:
             print(f"  [X] Error generating ex_{target_index}: {e}")
             continue

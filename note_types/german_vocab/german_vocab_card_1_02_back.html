@@ -3,84 +3,84 @@
 
 <section class="gv-card">
   <header class="gv-word-header linkRender">
-    {{edit:WORD}}
+    {{edit:word}}
   </header>
 
-  {{#Noun forms}}
+  {{#noun_forms}}
   <section class="gv-section gv-section--forms">
     <span class="gv-section-title">Noun Forms</span>
-    <span class="gv-forms-value">{{edit:Noun forms}}</span>
+    <span class="gv-forms-value">{{edit:noun_forms}}</span>
   </section>
-  {{/Noun forms}}
+  {{/noun_forms}}
 
-  {{#Verb forms}}
+  {{#verb_forms}}
   <section class="gv-section gv-section--forms">
     <span class="gv-section-title">Verb Forms</span>
-    <span class="gv-forms-value">{{edit:Verb forms}}</span>
+    <span class="gv-forms-value">{{edit:verb_forms}}</span>
   </section>
-  {{/Verb forms}}
+  {{/verb_forms}}
 
   <section class="gv-section gv-phonetics linkRender">
-    {{edit:Phonetic symbols}}
+    {{edit:word_ipa}}
   </section>
 
   <section class="gv-section gv-pronunciation linkRender">
-    {{Pronunciation}}
+    {{word_audio}}
   </section>
 
   <div class="gv-head-meta">
-    {{#Gender}}
+    {{#noun_gender}}
     <section class="gv-section gv-section--gender">
       <span class="gv-section-title">Gender</span>
-      <span class="gv-gender-band linkRender" data-gender="{{Gender}}">
-        {{edit:Gender}}
+      <span class="gv-gender-band linkRender" data-gender="{{noun_gender}}">
+        {{edit:noun_gender}}
       </span>
     </section>
-    {{/Gender}}
+    {{/noun_gender}}
 
-    {{#base_form}}
+    {{#word_inf}}
     <section class="gv-section gv-basic-form">
       <span class="gv-section-title">Basic Form</span>
       <div class="gv-basic-form-main">
         <span class="gv-basic-form-word linkRender" id="gv-basic-form-value">
-          {{edit:base_form}}
+          {{edit:word_inf}}
         </span>
-        {{#Phonetic symbols (for Basic Form)}}
+        {{#word_inf_ipa}}
         <span class="gv-basic-form-note linkRender">
-          {{edit:Phonetic symbols (for Basic Form)}}
+          {{edit:word_inf_ipa}}
         </span>
-        {{/Phonetic symbols (for Basic Form)}}
-        {{#Pronunciation (for Basic Form)}}
+        {{/word_inf_ipa}}
+        {{#word_inf_audio}}
         <span class="gv-basic-form-note linkRender">
-          {{edit:Pronunciation (for Basic Form)}}
+          {{edit:word_inf_audio}}
         </span>
-        {{/Pronunciation (for Basic Form)}}
+        {{/word_inf_audio}}
       </div>
     </section>
-    {{/base_form}}
+    {{/word_inf}}
   </div>
 
-  {{#MEANING}}
+  {{#meaning}}
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning</span>
     <div class="gv-meaning-text">
-      <span class="linkRender hide_context">{{edit:MEANING}}</span>
+      <span class="linkRender hide_context">{{edit:meaning}}</span>
     </div>
-    {{#context_de}}
+    {{#de_1}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:context_de}}</span>
+        <span class="hide_context linkRender">{{edit:de_1}}</span>
       </div>
-      {{#context_de_audio}}
-      <div class="gv-context-audio linkRender" id="audiomoney">{{context_de_audio}}</div>
-      {{/context_de_audio}}
+      {{#de_1_audio}}
+      <div class="gv-context-audio linkRender" id="audiomoney">{{de_1_audio}}</div>
+      {{/de_1_audio}}
     </div>
-    {{/context_de}}
-    {{#context_en}}
-    <div class="gv-meaning-translation linkRender">{{edit:context_en}}</div>
-    {{/context_en}}
+    {{/de_1}}
+    {{#en_1}}
+    <div class="gv-meaning-translation linkRender">{{edit:en_1}}</div>
+    {{/en_1}}
   </section>
-  {{/MEANING}}
+  {{/meaning}}
 
   {{#meaning_2}}
   <section class="gv-section gv-meaning">
@@ -88,19 +88,19 @@
     <div class="gv-meaning-text">
       <span class="linkRender hide_context">{{edit:meaning_2}}</span>
     </div>
-    {{#context_de_2}}
+    {{#de_2}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:context_de_2}}</span>
+        <span class="hide_context linkRender">{{edit:de_2}}</span>
       </div>
-      {{#context_de_2_audio}}
-      <div class="gv-context-audio linkRender">{{context_de_2_audio}}</div>
-      {{/context_de_2_audio}}
+      {{#de_2_audio}}
+      <div class="gv-context-audio linkRender">{{de_2_audio}}</div>
+      {{/de_2_audio}}
     </div>
-    {{/context_de_2}}
-    {{#context_en_2}}
-    <div class="gv-meaning-translation linkRender">{{edit:context_en_2}}</div>
-    {{/context_en_2}}
+    {{/de_2}}
+    {{#en_2}}
+    <div class="gv-meaning-translation linkRender">{{edit:en_2}}</div>
+    {{/en_2}}
   </section>
   {{/meaning_2}}
 
@@ -110,19 +110,19 @@
     <div class="gv-meaning-text">
       <span class="linkRender hide_context">{{edit:meaning_3}}</span>
     </div>
-    {{#context_de_3}}
+    {{#de_3}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:context_de_3}}</span>
+        <span class="hide_context linkRender">{{edit:de_3}}</span>
       </div>
-      {{#context_de_3_audio}}
-      <div class="gv-context-audio linkRender">{{context_de_3_audio}}</div>
-      {{/context_de_3_audio}}
+      {{#de_3_audio}}
+      <div class="gv-context-audio linkRender">{{de_3_audio}}</div>
+      {{/de_3_audio}}
     </div>
-    {{/context_de_3}}
-    {{#context_en_3}}
-    <div class="gv-meaning-translation linkRender">{{edit:context_en_3}}</div>
-    {{/context_en_3}}
+    {{/de_3}}
+    {{#en_3}}
+    <div class="gv-meaning-translation linkRender">{{edit:en_3}}</div>
+    {{/en_3}}
   </section>
   {{/meaning_3}}
 
@@ -132,62 +132,62 @@
     <div class="gv-meaning-text">
       <span class="linkRender hide_context">{{edit:meaning_4}}</span>
     </div>
-    {{#context_de_4}}
+    {{#de_4}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:context_de_4}}</span>
+        <span class="hide_context linkRender">{{edit:de_4}}</span>
       </div>
-      {{#context_de_4_audio}}
-      <div class="gv-context-audio linkRender">{{context_de_4_audio}}</div>
-      {{/context_de_4_audio}}
+      {{#de_4_audio}}
+      <div class="gv-context-audio linkRender">{{de_4_audio}}</div>
+      {{/de_4_audio}}
     </div>
-    {{/context_de_4}}
-    {{#context_en_4}}
-    <div class="gv-meaning-translation linkRender">{{edit:context_en_4}}</div>
-    {{/context_en_4}}
+    {{/de_4}}
+    {{#en_4}}
+    <div class="gv-meaning-translation linkRender">{{edit:en_4}}</div>
+    {{/en_4}}
   </section>
   {{/meaning_4}}
 
-  {{#THINK}}
+  {{#think}}
   <section class="gv-section gv-think">
     <span class="gv-section-title">Think</span>
-    <div class="linkRender">{{edit:THINK}}</div>
+    <div class="linkRender">{{edit:think}}</div>
   </section>
-  {{/THINK}}
+  {{/think}}
 
   <section class="gv-section">
     <span class="gv-section-title">Grammar Notes</span>
     <div class="gv-grammar-list">
-      {{#Genitiv Singular}}
+      {{#noun_genetiv}}
       <div class="gv-grammar-item">
         <strong>Genitive Singular:</strong>
-        <span class="linkRender">{{Genitiv Singular}}</span>
+        <span class="linkRender">{{noun_genetiv}}</span>
       </div>
-      {{/Genitiv Singular}}
-      {{#Plural}}
+      {{/noun_genetiv}}
+      {{#noun_plural}}
       <div class="gv-grammar-item">
         <strong>Plural:</strong>
-        <span class="linkRender">{{Plural}}</span>
+        <span class="linkRender">{{noun_plural}}</span>
       </div>
-      {{/Plural}}
-      {{#Third-person singular Present tense}}
+      {{/noun_plural}}
+      {{#verb_present}}
       <div class="gv-grammar-item">
         <strong>3rd Person Present:</strong>
-        <span class="linkRender">{{Third-person singular Present tense}}</span>
+        <span class="linkRender">{{verb_present}}</span>
       </div>
-      {{/Third-person singular Present tense}}
-      {{#Simple past tense}}
+      {{/verb_present}}
+      {{#verb_past}}
       <div class="gv-grammar-item">
         <strong>Simple Past:</strong>
-        <span class="linkRender">{{Simple past tense}}</span>
+        <span class="linkRender">{{verb_past}}</span>
       </div>
-      {{/Simple past tense}}
-      {{#Perfect tense}}
+      {{/verb_past}}
+      {{#verb_perfect}}
       <div class="gv-grammar-item">
         <strong>Perfect:</strong>
-        <span class="linkRender">{{Perfect tense}}</span>
+        <span class="linkRender">{{verb_perfect}}</span>
       </div>
-      {{/Perfect tense}}
+      {{/verb_perfect}}
     </div>
   </section>
 
@@ -202,18 +202,18 @@
   <div class="gv-tag-float linkRender">{{edit:Tags}}</div>
   {{/Tags}}
 
-  {{#WordContainer}}
+  
   <section class="gv-section">
     <span class="gv-section-title">Notes</span>
-    <div class="linkRender">{{edit:WordContainer}}</div>
+    <div class="linkRender"></div>
   </section>
-  {{/WordContainer}}
+  
 
-  {{#Image}}
+  {{#image}}
   <section class="gv-section gv-image">
-    <div class="main_image {{Tags}} linkRender">{{edit:Image}}</div>
+    <div class="main_image {{Tags}} linkRender">{{edit:image}}</div>
   </section>
-  {{/Image}}
+  {{/image}}
 
   <section class="gv-section gv-actions">
     <button type="button" class="gv-button" data-dictionary="faztaa">Faztaa</button>
@@ -226,9 +226,9 @@
 </section>
 
 <section id="gv-data-cache" class="gv-hidden">
-  <span data-key="word" class="linkRender">{{edit:WORD}}</span>
-  <span data-key="base" class="linkRender">{{base_form}}</span>
-  <span data-key="variants" class="linkRender">{{Different forms}}</span>
+  <span data-key="word" class="linkRender">{{edit:word}}</span>
+  <span data-key="base" class="linkRender">{{word_inf}}</span>
+  <span data-key="variants" class="linkRender">{{word_variants}}</span>
 </section>
 
 <script type="module">
@@ -390,3 +390,66 @@
     }
   })();
 </script>
+
+<hr>
+
+{{#word_wave}}
+<!-- Load player styles (you can also @import this in the Styling tab) -->
+<link rel="stylesheet" href="_player.css">
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<!-- Inline initialization (Anki substitutes here) -->
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  // Create plain JS values after substitution
+  const cfg = {
+    wave: "{{word_wave}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  };
+
+  initPlayer(cfg);
+</script>
+{{/word_wave}}
+</body>
+</html>

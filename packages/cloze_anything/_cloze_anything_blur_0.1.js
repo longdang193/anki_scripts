@@ -180,14 +180,14 @@ limitations under the License.
         const ranges = [];
         const wordRegex = /\p{L}+/gu;
         let match;
-
+        
         while ((match = wordRegex.exec(text)) !== null) {
             const lowercaseWord = match[0].toLowerCase();
             if (excludeWords.has(lowercaseWord)) {
                 ranges.push({ start: match.index, end: match.index + match[0].length });
             }
         }
-
+        
         return ranges;
     }
 
@@ -196,7 +196,7 @@ limitations under the License.
      * Uses Unicode letter detection to count only letters (not spaces/punctuation).
      * Words in the exclusion list are never concealed.
      * All punctuation is never concealed.
-     *
+     * 
      * @param {string} fullText - The complete text to render
      * @param {number} revealedCount - Number of letters to reveal
      * @param {Set<string>} [excludeWords] - Set of words to never conceal (case-insensitive)
@@ -206,14 +206,14 @@ limitations under the License.
         const fragment = document.createDocumentFragment();
         const letterRegex = /\p{L}/u;
         const excludeSet = excludeWords || defaultExcludeWords;
-
+        
         const excludedRanges = buildExcludedRanges(fullText, excludeSet);
         let rangeIdx = 0;
         let currentRange = excludedRanges[0] || null;
-
+        
         let letterIndex = 0; // Only counts non-excluded letters
         let charIndex = 0;
-
+        
         for (const char of fullText) {
             while (currentRange && charIndex >= currentRange.end) {
                 currentRange = excludedRanges[++rangeIdx] || null;
@@ -225,7 +225,7 @@ limitations under the License.
                     && charIndex >= currentRange.start
                     && charIndex < currentRange.end
                 );
-
+                
                 if (isExcludedLetter) {
                     fragment.appendChild(document.createTextNode(char));
                 } else if (letterIndex < revealedCount) {
@@ -244,7 +244,7 @@ limitations under the License.
 
             charIndex++;
         }
-
+        
         return fragment;
     }
 
@@ -411,7 +411,7 @@ limitations under the License.
         // Button is optional; local hint-click reveal should still work without it.
         const isButtonHandlerAlreadyAttached = !!(button && button.dataset.clozeBlurHandlerAttached === 'true');
         if (button && !isButtonHandlerAlreadyAttached) {
-            button.dataset.clozeBlurHandlerAttached = 'true';
+        button.dataset.clozeBlurHandlerAttached = 'true';
         }
 
         // Load exclusion words once and reuse in handlers
@@ -451,26 +451,26 @@ limitations under the License.
 
         // Button click handler (global reveal all)
         if (button && !isButtonHandlerAlreadyAttached) {
-            button.addEventListener('click', async () => {
-                // Use loaded words if available, otherwise use defaults
-                const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
-
+        button.addEventListener('click', async () => {
+            // Use loaded words if available, otherwise use defaults
+            const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
+            
                 document.querySelectorAll('.cloze-blur-item').forEach(blurItem => {
                     revealWordsInBlurItem(blurItem, excludeWords, config.step);
-                });
-
-                // Update button state
-                const allRevealed = Array.from(document.querySelectorAll('.cloze-blur-item .exp-word')).every(span => {
-                    const revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-                    const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
-                    return revealed >= totalLetters;
-                });
-
-                if (allRevealed) {
-                    button.disabled = true;
-                    button.textContent = button.dataset.completeText || 'Complete';
-                }
             });
+
+            // Update button state
+            const allRevealed = Array.from(document.querySelectorAll('.cloze-blur-item .exp-word')).every(span => {
+                const revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
+                    const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
+                return revealed >= totalLetters;
+            });
+
+            if (allRevealed) {
+                button.disabled = true;
+                button.textContent = button.dataset.completeText || 'Complete';
+            }
+        });
         }
 
         // Keyboard shortcut (default 'l' key)
@@ -518,7 +518,7 @@ limitations under the License.
         // Use capture phase to ensure our handler runs before other handlers (like player)
         if (document.documentElement.dataset.clozeKeyHandlerAttached !== 'true') {
             document.documentElement.dataset.clozeKeyHandlerAttached = 'true';
-            document.addEventListener('keydown', keyHandler, { passive: false, capture: true });
+        document.addEventListener('keydown', keyHandler, { passive: false, capture: true });
         }
     };
 
@@ -587,7 +587,7 @@ limitations under the License.
         afterDOMUpdate(async () => {
             // Load exclusion words for initial render
             const excludeWords = await loadExcludeWords('_blur-exclude-words.txt', true).catch(() => defaultExcludeWords);
-
+            
             document.querySelectorAll('.cloze-blur-item .exp-word').forEach(span => {
                 const fullText = span.getAttribute('data-text') || '';
                 span.innerHTML = '';

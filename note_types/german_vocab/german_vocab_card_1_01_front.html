@@ -3,64 +3,64 @@
 
 <section class="gv-card">
   <header class="gv-word-header linkRender">
-    {{edit:WORD}}
+    {{edit:word}}
   </header>
 
-  {{#Noun forms}}
+  {{#noun_forms}}
   <section class="gv-section gv-section--forms">
     <span class="gv-section-title">Noun Forms</span>
-    <span class="gv-forms-value">(-?, -?)</span>{{type:Noun forms}}
+    <span class="gv-forms-value">(-?, -?)</span>{{type:noun_forms}}
   </section>
-  {{/Noun forms}}
+  {{/noun_forms}}
 
-  {{#Verb forms}}
+  {{#verb_forms}}
   <section class="gv-section gv-section--forms">
     <span class="gv-section-title">Verb Forms</span>
-    <span class="gv-forms-value">???</span>{{type:Verb forms}}
+    <span class="gv-forms-value">???</span>{{type:verb_forms}}
   </section>
-  {{/Verb forms}}
+  {{/verb_forms}}
 
   <section class="gv-section gv-phonetics linkRender">
-    {{edit:Phonetic symbols}}
+    {{edit:word_ipa}}
   </section>
 
   <section class="gv-section gv-pronunciation linkRender" id="audiomoney">
-    {{Pronunciation}}
+    {{word_audio}}
   </section>
 
-  {{#context_de}}
+  {{#de_1}}
   <section class="gv-contexts">
-    <div id="contextShuffled" class="gv-context-link linkRender">{{context_de}}</div>
+    <div id="contextShuffled" class="gv-context-link linkRender">{{de_1}}</div>
     <div class="gv-context-line">
-      (1) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:context_de}}</span>
+      (1) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_1}}</span>
     </div>
   </section>
-  {{/context_de}}
+  {{/de_1}}
 
-  {{#context_de_2}}
+  {{#de_2}}
   <section class="gv-contexts">
-    <div id="contextShuffled2" class="gv-context-link linkRender">{{context_de_2}}</div>
+    <div id="contextShuffled2" class="gv-context-link linkRender">{{de_2}}</div>
     <div class="gv-context-line">
-      (2) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:context_de_2}}</span>
+      (2) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_2}}</span>
     </div>
   </section>
-  {{/context_de_2}}
+  {{/de_2}}
 
-  {{#context_de_3}}
+  {{#de_3}}
   <section class="gv-contexts">
-    <div id="contextShuffled3" class="gv-context-link linkRender">{{context_de_3}}</div>
+    <div id="contextShuffled3" class="gv-context-link linkRender">{{de_3}}</div>
     <div class="gv-context-line">
-      (3) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:context_de_3}}</span>
+      (3) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_3}}</span>
     </div>
   </section>
-  {{/context_de_3}}
+  {{/de_3}}
 
 </section>
 
 <section id="gv-data-cache" class="gv-hidden">
-  <span data-key="word" class="linkRender">{{edit:WORD}}</span>
-  <span data-key="base" class="linkRender">{{base_form}}</span>
-  <span data-key="variants" class="linkRender">{{Different forms}}</span>
+  <span data-key="word" class="linkRender">{{edit:word}}</span>
+  <span data-key="base" class="linkRender">{{word_inf}}</span>
+  <span data-key="variants" class="linkRender">{{word_variants}}</span>
 </section>
 
 <script type="module">
@@ -93,3 +93,65 @@
     }
   });
 </script>
+
+
+<hr>
+
+{{#word_wave}}
+<!-- Load player styles (you can also @import this in the Styling tab) -->
+<link rel="stylesheet" href="_player.css">
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<!-- Inline initialization (Anki substitutes here) -->
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  // Create plain JS values after substitution
+  const cfg = {
+    wave: "{{word_wave}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  };
+
+  initPlayer(cfg);
+</script>
+{{/word_wave}}
