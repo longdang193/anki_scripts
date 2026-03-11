@@ -13,7 +13,7 @@ inputs:
   - {{de_1}}
   - {{hide_1}}
   - {{note_1}}
-  - {{de_wave_1}}
+  - {{de_1_wave}}
 outputs:
   - Rendered card HTML with blur/reveal and optional waveform player
 ankiFields:
@@ -21,14 +21,14 @@ ankiFields:
   - de_1
   - hide_1
   - note_1
-  - de_wave_1
+  - de_1_wave
 deploymentTarget: collection.media
 mediaFiles:
   - _sa2_card-base.css
   - _sa2_card-components.css
   - _blurReveal.js
-  - _player.css (if de_wave_1 is used)
-  - _player.js (if de_wave_1 is used)
+  - _player.css (if de_1_wave is used)
+  - _player.js (if de_1_wave is used)
 tags:
   - anki-card
   - speaking
@@ -66,6 +66,7 @@ lifecycle:
 
 <script type="module">
   import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
   
   async function initializeAll() {
     const deContainer = document.getElementById("de-container");
@@ -98,6 +99,7 @@ lifecycle:
           button: "#hint-button",
           step: 1
         });
+        wrapPronunciations("#de-container", false);
         
         if (note1) {
         await initPhraseHiding({
@@ -165,6 +167,10 @@ lifecycle:
 
     positionHintButtonForMobile();
     window.addEventListener("resize", positionHintButtonForMobile);
+  }
+
+  if (globalThis.onShownHook?.push) {
+    globalThis.onShownHook.push(initializeAll);
   }
 
   if (document.readyState === "loading") {

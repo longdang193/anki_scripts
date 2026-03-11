@@ -67,6 +67,7 @@ lifecycle:
 
 <script type="module">
   import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
   
   async function initializeAll() {
     const deContainer = document.getElementById("de-container");
@@ -99,6 +100,7 @@ lifecycle:
           button: "#hint-button",
           step: 1
         });
+        wrapPronunciations("#de-container", false);
         
         if (note1) {
         await initPhraseHiding({
@@ -166,6 +168,10 @@ lifecycle:
 
     positionHintButtonForMobile();
     window.addEventListener("resize", positionHintButtonForMobile);
+  }
+
+  if (globalThis.onShownHook?.push) {
+    globalThis.onShownHook.push(initializeAll);
   }
 
   if (document.readyState === "loading") {

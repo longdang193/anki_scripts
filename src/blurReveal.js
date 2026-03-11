@@ -119,6 +119,69 @@ function parseWordsWithPositions(text, excludeWords) {
 }
 
 /**
+ * Finds pronunciation tooltip ranges like [(...)] to exclude from blur.
+ * @param {string} text - Text to parse
+ * @returns {Array<{start: number, end: number}>} Range info array
+ */
+function findPronunciationRanges(text) {
+  const ranges = [];
+  let searchIndex = 0;
+
+  while (searchIndex < text.length) {
+    const start = text.indexOf("[(", searchIndex);
+    if (start === -1) break;
+
+    const end = text.indexOf(")]", start + 2);
+    if (end === -1) break;
+
+    ranges.push({ start, end: end + 2 });
+    searchIndex = end + 2;
+  }
+
+  return ranges;
+}
+
+/**
+ * Counts letters within pronunciation tooltip ranges.
+ * @param {string} text - Text to parse
+ * @returns {number} Number of letters inside pronunciation ranges
+ */
+function countPronunciationLetters(text) {
+  const ranges = findPronunciationRanges(text);
+  if (ranges.length === 0) return 0;
+
+  const letterRegex = /\p{L}/u;
+  let count = 0;
+
+  ranges.forEach(({ start, end }) => {
+    for (let i = start; i < end; i++) {
+      if (letterRegex.test(text[i])) {
+        count += 1;
+      }
+    }
+  });
+
+  return count;
+}
+
+/**
+ * Counts revealable letters, excluding pronunciation ranges and excluded words.
+ * @param {string} text - Text to parse
+ * @param {Set<string>} excludeSet - Set of excluded words (lowercase)
+ * @returns {number} Revealable letter count
+ */
+function countRevealableLetters(text, excludeSet) {
+  const letterCount = (text.match(/\p{L}/gu) || []).length;
+  const wordInfo = parseWordsWithPositions(text, excludeSet);
+  const excludedLetterCount = wordInfo
+    .filter(w => w.isExcluded)
+    .reduce((sum, w) => sum + (w.word.match(/\p{L}/gu) || []).length, 0);
+  const pronunciationLetterCount = countPronunciationLetters(text);
+
+  return Math.max(0, letterCount - excludedLetterCount - pronunciationLetterCount);
+}
+
+/**
  * Renders text with progressive reveal, showing revealedCount letters.
  * Uses Unicode letter detection to count only letters (not spaces/punctuation).
  * Words in the exclusion list are never concealed.
@@ -132,7 +195,6 @@ function parseWordsWithPositions(text, excludeWords) {
 export function renderRevealableText(fullText, revealedCount, excludeWords = null) {
   const fragment = document.createDocumentFragment();
   const letterRegex = /\p{L}/u;
-  const punctuationRegex = /[^\p{L}\s]/u;
   
   // Normalize excludeWords to a Set
   const excludeSet = excludeWords 
@@ -141,6 +203,7 @@ export function renderRevealableText(fullText, revealedCount, excludeWords = nul
   
   // Parse words with positions
   const wordInfo = parseWordsWithPositions(fullText, excludeSet);
+  const pronunciationRanges = findPronunciationRanges(fullText);
   
   // Create a map of character positions to word exclusion status
   const charExclusionMap = new Map();
@@ -152,16 +215,27 @@ export function renderRevealableText(fullText, revealedCount, excludeWords = nul
   
   let letterIndex = 0; // Only counts non-excluded letters
   let charIndex = 0;
+  let pronunciationIndex = 0;
+  let currentPronunciationRange = pronunciationRanges[pronunciationIndex] || null;
   
   for (const char of fullText) {
+    const isInPronunciationRange = currentPronunciationRange
+      ? charIndex >= currentPronunciationRange.start && charIndex < currentPronunciationRange.end
+      : false;
+
+    if (currentPronunciationRange && charIndex >= currentPronunciationRange.end) {
+      pronunciationIndex += 1;
+      currentPronunciationRange = pronunciationRanges[pronunciationIndex] || null;
+    }
+
     if (letterRegex.test(char)) {
       // It's a letter
       const isInExcludedWord = charExclusionMap.get(charIndex) === true;
       
-      if (isInExcludedWord) {
-        // Always reveal excluded words (never blurred)
+      if (isInExcludedWord || isInPronunciationRange) {
+        // Always reveal excluded words and pronunciation tooltips
         fragment.appendChild(document.createTextNode(char));
-        // Don't increment letterIndex for excluded words
+        // Don't increment letterIndex for excluded words or pronunciation ranges
       } else if (letterIndex < revealedCount) {
         // Revealed letter (within revealed count)
         fragment.appendChild(document.createTextNode(char));
@@ -180,7 +254,7 @@ export function renderRevealableText(fullText, revealedCount, excludeWords = nul
     }
     charIndex++;
   }
-  
+
   return fragment;
 }
 
@@ -190,6 +264,12 @@ export function renderRevealableText(fullText, revealedCount, excludeWords = nul
  * @type {WeakMap<HTMLElement, {cleanup: Function, key: string}>}
  */
 const buttonKeyboardRegistry = new WeakMap();
+
+/**
+ * Global registry to ensure only one shortcut per key is active at a time.
+ * @type {Map<string, {cleanup: Function}>}
+ */
+const keyShortcutRegistry = new Map();
 
 /**
  * Sets up keyboard shortcut to trigger a button click.
@@ -205,12 +285,21 @@ function setupKeyboardShortcut(buttonEl, key = 'l') {
   
   // Check if this button already has a keyboard shortcut (using both registry and data attribute)
   const existing = buttonKeyboardRegistry.get(buttonEl);
-  if (existing || buttonEl.dataset.keyboardShortcutAttached === 'true') {
-    // Button already has a keyboard shortcut, return existing cleanup or no-op
-    return existing ? existing.cleanup : () => {};
+  if (existing) {
+    existing.cleanup();
+  }
+
+  if (buttonEl.dataset.keyboardShortcutAttached === 'true') {
+    buttonEl.dataset.keyboardShortcutAttached = 'false';
   }
   
   const keyLower = key.toLowerCase();
+
+  const existingKey = keyShortcutRegistry.get(keyLower);
+  if (existingKey) {
+    existingKey.cleanup();
+  }
+
   let lastTriggerTime = 0;
   const DEBOUNCE_MS = 150; // Prevent rapid repeated triggers (increased from 100ms)
   
@@ -258,10 +347,14 @@ function setupKeyboardShortcut(buttonEl, key = 'l') {
     if (buttonEl.dataset) {
       buttonEl.dataset.keyboardShortcutAttached = 'false';
     }
+    if (keyShortcutRegistry.get(keyLower)?.cleanup === cleanup) {
+      keyShortcutRegistry.delete(keyLower);
+    }
   };
   
   // Register this button's keyboard shortcut
   buttonKeyboardRegistry.set(buttonEl, { cleanup, key: keyLower });
+  keyShortcutRegistry.set(keyLower, { cleanup });
   
   // Return cleanup function
   return cleanup;
@@ -319,15 +412,11 @@ export async function initBlurReveal({ container, button, step = 1, excludeWords
   
   const originalText = containerEl.dataset.originalText;
   // Count only letters (matching renderRevealableText logic)
-  // Exclude letters in excluded words from the count
+  // Exclude letters in excluded words and pronunciation ranges from the count
   const excludeSet = finalExcludeWords 
     ? new Set(Array.isArray(finalExcludeWords) ? finalExcludeWords.map(w => w.toLowerCase()) : Array.from(finalExcludeWords).map(w => w.toLowerCase()))
     : defaultExcludeWords;
-  const wordInfo = parseWordsWithPositions(originalText, excludeSet);
-  const excludedLetterCount = wordInfo
-    .filter(w => w.isExcluded)
-    .reduce((sum, w) => sum + (w.word.match(/\p{L}/gu) || []).length, 0);
-  const totalLetters = (originalText.match(/\p{L}/gu) || []).length - excludedLetterCount;
+  const totalLetters = countRevealableLetters(originalText, excludeSet);
   
   // If no letters found, nothing to blur
   if (totalLetters === 0) {
@@ -453,6 +542,10 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
   if (containerEl.querySelectorAll('.hidden-phrase').length > 0) {
     return; // Phrase hiding has already processed this container
   }
+
+  const excludeSet = finalExcludeWords 
+    ? new Set(Array.isArray(finalExcludeWords) ? finalExcludeWords.map(w => w.toLowerCase()) : Array.from(finalExcludeWords).map(w => w.toLowerCase()))
+    : defaultExcludeWords;
   
   // Get original text
   const rawExpr = containerEl.textContent.trim();
@@ -466,13 +559,19 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
   // Clear container and wrap each word
   containerEl.innerHTML = '';
   
+  const pronunciationTokenRegex = /^\[\([^\]]+?\)\]/;
+
   exprWords.forEach((word, i) => {
-    const span = document.createElement('span');
-    span.classList.add('exp-word');
-    span.setAttribute('data-text', word);
-    span.setAttribute('data-revealed', '0');
-    span.appendChild(renderRevealableText(word, 0, finalExcludeWords));
-    containerEl.appendChild(span);
+    if (pronunciationTokenRegex.test(word)) {
+      containerEl.appendChild(document.createTextNode(word));
+    } else {
+      const span = document.createElement('span');
+      span.classList.add('exp-word');
+      span.setAttribute('data-text', word);
+      span.setAttribute('data-revealed', '0');
+      span.appendChild(renderRevealableText(word, 0, finalExcludeWords));
+      containerEl.appendChild(span);
+    }
     if (i < exprWords.length - 1) {
       containerEl.appendChild(document.createTextNode(' '));
     }
@@ -483,10 +582,10 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
   if (!buttonEl.dataset.wordBlurHandlerAttached) {
     buttonEl.dataset.wordBlurHandlerAttached = 'true';
     buttonEl.addEventListener('click', () => {
-      document.querySelectorAll('.exp-word').forEach(span => {
+      containerEl.querySelectorAll('.exp-word').forEach(span => {
         const fullText = span.getAttribute('data-text') || '';
         let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-        const totalLetters = (fullText.match(/\p{L}/gu) || []).length;
+        const totalLetters = countRevealableLetters(fullText, excludeSet);
         
         if (revealed >= totalLetters) return;
         

@@ -8,20 +8,14 @@
     "src/blurReveal.js": "_blurReveal.js",
     "src/domUtils.js": "_domUtils.js",
     "src/stringUtils.js": "_stringUtils.js",
-    "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js",
-    "packages/matching/_matching_shared.js": "_matching_shared.js",
-    "packages/matching/_matching_front.js": "_matching_front.js",
-    "packages/matching/_matching_back.js": "_matching_back.js",
-    "packages/matching/integrations/standard_q_items.js": "_matching_standard_q_items.js",
-    "packages/matching/integrations/tf_bundle.js": "_matching_tf_bundle.js"
+    "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js"
   },
   "sharedData": {
     "src/blur-exclude-words.txt": "_blur-exclude-words.txt"
   },
   "sharedStyles": {
     "src/styles/card-base-shared.css": "_card-base-shared.css",
-    "src/styles/tooltip-shared.css": "_tooltip-shared.css",
-    "src/styles/matching-tf-shared.css": "_matching-tf-shared.css"
+    "src/styles/tooltip-shared.css": "_tooltip-shared.css"
   },
   "packages": {
     "gv": {
