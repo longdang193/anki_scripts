@@ -81,7 +81,64 @@
   initConcealWords({
     dataCache,
     fieldIds,
-    hintButtonId: "hintButton"
+    hintButtonId: "hintButton",
+    keyboardKey: "l"
   });
+</script>
+
+<script>
+(function() {
+  if (window.__globalHintHandlerInstalled) return;
+  window.__globalHintHandlerInstalled = true;
+
+  const keyLower = "l";
+
+  // For Card 1: reveal hidden context elements
+  const revealAllHiddenContext = () => {
+    document.querySelectorAll(".hide_context").forEach((el) => {
+      el.classList.remove("noun");
+      el.style.filter = "none";
+      el.style.webkitFilter = "none";
+    });
+  };
+
+  // For Cards 2 & 5: click hint button
+  const buttonIds = ["hintButton", "hint-button"];
+  const clickHintButton = () => {
+    for (const id of buttonIds) {
+      const btn = document.getElementById(id);
+      if (btn && btn.offsetParent !== null) {
+        btn.click();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const handleKeyEvent = (event) => {
+    const target = event.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      return;
+    }
+
+    if ((event.key || "").toLowerCase() === keyLower) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+
+      // Try button first (Cards 2 & 5), then try context reveal (Card 1)
+      if (!clickHintButton()) {
+        revealAllHiddenContext();
+      }
+    }
+  };
+
+  document.addEventListener("keydown", handleKeyEvent, { passive: false, capture: true });
+  window.addEventListener("keydown", handleKeyEvent, { passive: false, capture: true });
+
+  requestAnimationFrame(() => {
+    document.body?.focus();
+  });
+})();
 </script>
 {{/show_reverse}}
