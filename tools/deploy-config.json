@@ -6,12 +6,13 @@
     "src/separators.js": "_separators.js",
     "src/concealWords.js": "_concealWords.js",
     "src/blurReveal.js": "_blurReveal.js",
+    "src/hintReveal.js": "_gv_hintReveal.js",
     "src/domUtils.js": "_domUtils.js",
     "src/stringUtils.js": "_stringUtils.js",
     "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js"
   },
   "sharedData": {
-    "src/blur-exclude-words.txt": "_blur-exclude-words.txt"
+    "src/blur-exclude-words.txt": "_gv_blur-exclude-words.txt"
   },
   "sharedStyles": {
     "src/styles/card-base-shared.css": "_card-base-shared.css",

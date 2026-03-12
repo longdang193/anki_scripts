@@ -1,0 +1,530 @@
+/**
+ * @meta
+ * name: hintReveal
+ * type: utility
+ * domain: vocab
+ * responsibility:
+ *   - Unified hint reveal with show-all and progressive modes
+ *   - Extends blurReveal.js logic (DRY principle)
+ *   - show-all: Reveal all concealed content instantly
+ *   - progressive: Reveal letters in ALL words on each click
+ *   - Preserve DOM structure for Anki edit functionality
+ * inputs:
+ *   - Container elements with text content
+ *   - Hide target fields (base, variants, hide_1, etc.)
+ *   - Exclude words list
+ * outputs:
+ *   - Modified DOM with reveal functionality
+ * deploymentTarget: collection.media
+ * mediaFiles:
+ *   - _gv_hintReveal.js
+ * tags:
+ *   - dom-manipulation
+ *   - anki-compatible
+ * lifecycle:
+ *   status: active
+ * dependsOn:
+ *   - blurReveal.js (core logic)
+ */
+
+// ============================================================================
+// IMPORTS FROM blurReveal.js (DRY - reuse existing logic)
+// ============================================================================
+
+import {
+  loadExcludeWords,
+  clearExcludeWordsCache,
+  setDefaultExcludeWords,
+  renderRevealableText,
+  countRevealableLetters
+} from "./_blurReveal.js";
+
+import { createTextNodeWalker } from "./_domUtils.js";
+
+// Re-export for external use
+export { loadExcludeWords, clearExcludeWordsCache, setDefaultExcludeWords };
+
+// ============================================================================
+// CONFIGURATION DEFAULTS
+// ============================================================================
+
+const DEFAULT_KEYBOARD_KEY = "l";
+const DEFAULT_STEP = 1;
+const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
+
+// ============================================================================
+// REGEX ESCAPE
+// ============================================================================
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// ============================================================================
+// KEYBOARD SHORTCUT HANDLER
+// ============================================================================
+
+const keyShortcutRegistry = new Map();
+let keyboardHandlerId = 0;
+
+function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
+  if (!callback) return () => {};
+
+  const keyLower = key.toLowerCase();
+
+  // Clean up existing handler for this key if any
+  const existingEntry = keyShortcutRegistry.get(keyLower);
+  if (existingEntry) {
+    existingEntry.cleanup();
+  }
+
+  const handlerId = ++keyboardHandlerId;
+
+  let lastTriggerTime = 0;
+  const DEBOUNCE_MS = 150;
+
+  function keyHandler(e) {
+    const registryEntry = keyShortcutRegistry.get(keyLower);
+    if (!registryEntry || registryEntry.id !== handlerId) return;
+
+    const target = e.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      return;
+    }
+
+    if ((e.key || "").toLowerCase() === keyLower) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      const now = Date.now();
+      if (now - lastTriggerTime < DEBOUNCE_MS) return;
+      lastTriggerTime = now;
+
+      setTimeout(() => callback(), 0);
+    }
+  }
+
+  document.addEventListener("keydown", keyHandler, { passive: false, capture: true });
+
+  const cleanup = () => {
+    document.removeEventListener("keydown", keyHandler, { passive: false, capture: true });
+    const registryEntry = keyShortcutRegistry.get(keyLower);
+    if (registryEntry && registryEntry.id === handlerId) {
+      keyShortcutRegistry.delete(keyLower);
+    }
+  };
+
+  keyShortcutRegistry.set(keyLower, { cleanup, id: handlerId });
+  return cleanup;
+}
+
+// ============================================================================
+// SHOW-ALL MODE: Instant reveal of all concealed content
+// ============================================================================
+
+function initShowAllMode(containers, hideTokens, keyboardKey) {
+  // Always set up keyboard shortcut for instant reveal (even if no tokens)
+  let keyboardCleanup = null;
+  if (keyboardKey) {
+    keyboardCleanup = setupKeyboardShortcut(() => {
+      // Scope reveal to containers only - avoid touching unrelated cards
+      containers.forEach((container) => {
+        // Process container itself if it has .hide_context class
+        if (container.classList.contains("hide_context")) {
+          container.classList.remove("noun");
+          container.style.filter = "none";
+          container.style.webkitFilter = "none";
+        }
+
+        // Remove CSS blur from .hide_context elements (Card 1 style)
+        container.querySelectorAll(".hide_context").forEach((el) => {
+          el.classList.remove("noun");
+          el.style.filter = "none";
+          el.style.webkitFilter = "none";
+        });
+
+        // Reveal any JavaScript-concealed chars
+        container.querySelectorAll(".concealed-char").forEach((span) => {
+          span.textContent = span.dataset.char;
+          span.classList.add("revealed-char");
+        });
+
+        // Reveal .blurred-rest elements
+        container.querySelectorAll(".blurred-rest").forEach((el) => {
+          el.classList.remove("blurred-rest");
+          el.classList.add("revealed-char");
+        });
+
+        // Reveal hint-reveal-render content (progressive mode containers)
+        container.querySelectorAll(".hint-reveal-render").forEach((renderEl) => {
+          renderEl.querySelectorAll(".concealed-char").forEach((span) => {
+            span.textContent = span.dataset.char;
+            span.classList.add("revealed-char");
+            span.classList.remove("concealed-char");
+          });
+        });
+      });
+    }, keyboardKey);
+  }
+
+  // If no hide tokens, rely on CSS blur (Card 1 style) - nothing more to do
+  if (hideTokens.size === 0) return;
+
+  // Build regex to match hide tokens
+  let wordRegex;
+  try {
+    wordRegex = new RegExp(
+      `(?:^|\\s|[„"'])(${Array.from(hideTokens).join("|")})(?=\\s|[""'\\.,!?\\-]|$)`,
+      "gi"
+    );
+  } catch (e) {
+    console.error("hintReveal (show-all): failed to build regex:", e);
+    return;
+  }
+
+  // Process containers - wrap matching words in concealed spans
+  containers.forEach((container) => {
+    const textNodes = [];
+    const walker = createTextNodeWalker(container);
+    let node;
+    while ((node = walker.nextNode())) {
+      textNodes.push(node);
+    }
+
+    textNodes.forEach((textNode) => {
+      const text = textNode.nodeValue;
+      if (!text || !wordRegex.test(text)) {
+        wordRegex.lastIndex = 0;
+        return;
+      }
+
+      wordRegex.lastIndex = 0;
+      const fragment = document.createDocumentFragment();
+      let lastIndex = 0;
+      let match;
+
+      while ((match = wordRegex.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          fragment.append(text.slice(lastIndex, match.index));
+        }
+
+        const [fullMatch, matchedWord] = match;
+        if (fullMatch.length > matchedWord.length) {
+          fragment.append(fullMatch[0]);
+        }
+
+        // Use blurReveal's renderRevealableText for concealment
+        const concealedSpan = document.createElement("span");
+        concealedSpan.classList.add("hint-reveal-concealed");
+        concealedSpan.appendChild(renderRevealableText(matchedWord, 0, null));
+        fragment.append(concealedSpan);
+
+        lastIndex = match.index + fullMatch.length;
+      }
+
+      if (lastIndex < text.length) {
+        fragment.append(text.slice(lastIndex));
+      }
+
+      textNode.parentNode.replaceChild(fragment, textNode);
+    });
+  });
+
+  // Add delegated click handlers to containers (single listener per container)
+  const clickCleanups = [];
+  containers.forEach((container) => {
+    const clickHandler = (e) => {
+      const target = e.target;
+      if (target && target.classList.contains("concealed-char")) {
+        target.textContent = target.dataset.char;
+        target.classList.add("revealed-char");
+      }
+    };
+    container.addEventListener("click", clickHandler);
+    clickCleanups.push(() => container.removeEventListener("click", clickHandler));
+  });
+
+  // Return combined cleanup function
+  return function cleanup() {
+    if (keyboardCleanup) keyboardCleanup();
+    clickCleanups.forEach((fn) => fn());
+  };
+}
+
+// ============================================================================
+// PROGRESSIVE MODE: Reveal letters in ALL words on each click
+// Follows blurReveal.js pattern
+// ============================================================================
+
+/**
+ * Progressive mode: reveals step letters in EVERY word on each click.
+ * Based on blurReveal.js initWordByWordBlur pattern.
+ *
+ * Example: "ich gehe heute"
+ * - Initial:    i__ g___ h____
+ * - Click 1:   ic_ ge__ he___
+ * - Click 2:   ich geh heu
+ */
+function initProgressiveMode(
+  containers,
+  hideTokens,
+  excludeSet,
+  step,
+  initialReveal,
+  keyboardKey,
+  buttonSelector
+) {
+  // Normalize step parameter - ensure it's at least 1
+  const normalizedStep = Math.max(1, Number(step) || DEFAULT_STEP);
+
+  // Normalize initialReveal - defaults to 0, or use "auto" to start at step
+  let startRevealed = 0;
+  if (initialReveal === "auto") {
+    startRevealed = normalizedStep;
+  } else if (typeof initialReveal === "number" && initialReveal >= 0) {
+    startRevealed = Math.min(initialReveal, 999); // Cap at reasonable number
+  }
+
+  // If no hide tokens, blur entire content
+  const shouldBlurAll = hideTokens.size === 0;
+
+  // Build word regex if we have specific targets
+  let wordRegex = null;
+  if (!shouldBlurAll) {
+    try {
+      wordRegex = new RegExp(
+        `(?:^|\\s|[„"'])(${Array.from(hideTokens).join("|")})(?=\\s|[""'\\.,!?\\-]|$)`,
+        "gi"
+      );
+    } catch (e) {
+      console.error("hintReveal (progressive): failed to build regex:", e);
+      return;
+    }
+  }
+
+  // Track all word spans across all containers
+  const allWordSpans = [];
+
+  // Process each container - wrap each word in .exp-word span
+  containers.forEach((container) => {
+    const text = container.textContent.trim();
+    if (!text) return;
+
+    // Store original text
+    if (!container.dataset.originalText) {
+      container.dataset.originalText = text;
+    }
+
+    // Create render container
+    let renderContainer = container.querySelector(".hint-reveal-render");
+    if (!renderContainer) {
+      if (!container.dataset.originalHtml) {
+        container.dataset.originalHtml = container.innerHTML;
+      }
+
+      renderContainer = document.createElement("span");
+      renderContainer.className = "hint-reveal-render";
+      container.innerHTML = "";
+      container.appendChild(renderContainer);
+    }
+
+    // Build word-by-word fragment (following blurReveal.js pattern)
+    const words = text.split(/\s+/);
+
+    words.forEach((word, idx) => {
+      // Skip empty
+      if (!word.trim()) return;
+
+      // Check if word should be concealed
+      let shouldConceal = shouldBlurAll;
+      if (!shouldConceal && wordRegex) {
+        wordRegex.lastIndex = 0;
+        if (wordRegex.test(word)) {
+          shouldConceal = true;
+        }
+        wordRegex.lastIndex = 0;
+      }
+
+      // Check exclusion
+      if (shouldConceal && excludeSet.has(word.toLowerCase())) {
+        shouldConceal = false;
+      }
+
+      const span = document.createElement("span");
+      span.classList.add("exp-word");
+      span.dataset.text = word;
+      span.dataset.revealed = startRevealed.toString();
+      span.dataset.shouldConceal = shouldConceal.toString();
+
+      if (shouldConceal) {
+        span.appendChild(renderRevealableText(word, startRevealed, excludeSet));
+      } else {
+        span.textContent = word;
+      }
+
+      renderContainer.appendChild(span);
+      allWordSpans.push(span);
+
+      // Add space between words (except last)
+      if (idx < words.length - 1) {
+        renderContainer.appendChild(document.createTextNode(" "));
+      }
+    });
+  });
+
+  if (allWordSpans.length === 0) return;
+
+  // Delegated click handler - single listener on each container
+  // More efficient than per-element listeners
+  const clickCleanups = [];
+  containers.forEach((container) => {
+    const renderContainer = container.querySelector(".hint-reveal-render");
+    if (renderContainer) {
+      const clickHandler = (e) => {
+        const target = e.target;
+        if (target.classList.contains("concealed-char")) {
+          target.textContent = target.dataset.char;
+          target.classList.add("revealed-char");
+          target.classList.remove("concealed-char");
+        }
+      };
+      renderContainer.addEventListener("click", clickHandler);
+      clickCleanups.push(() => renderContainer.removeEventListener("click", clickHandler));
+    }
+  });
+
+  // Button handler - reveal step letters in EACH word
+  // Cache button element once to avoid repeated DOM queries
+  const cachedButton = buttonSelector ? document.querySelector(buttonSelector) : null;
+
+  if (cachedButton) {
+    cachedButton.addEventListener("click", () => {
+      revealAllWords(normalizedStep);
+    });
+  }
+
+  // Keyboard handler - advance one step in progressive mode
+  let keyboardCleanup = null;
+  if (keyboardKey) {
+    keyboardCleanup = setupKeyboardShortcut(
+      () => {
+        // Advance by one step (same as button click)
+        revealAllWords(normalizedStep);
+      },
+      keyboardKey
+    );
+  }
+
+  // Reveal function - reveals step letters in ALL concealed words
+  function revealAllWords(additionalStep) {
+    let anyRemaining = false;
+
+    allWordSpans.forEach((span) => {
+      const shouldConceal = span.dataset.shouldConceal === "true";
+      if (!shouldConceal) return;
+
+      const text = span.dataset.text || "";
+      const total = countRevealableLetters(text, excludeSet);
+      let revealed = parseInt(span.dataset.revealed || "0", 10);
+
+      if (revealed < total) {
+        revealed = Math.min(revealed + additionalStep, total);
+        span.dataset.revealed = revealed.toString();
+        span.replaceChildren();
+        span.appendChild(renderRevealableText(text, revealed, excludeSet));
+      }
+
+      if (revealed < total) anyRemaining = true;
+    });
+
+    // Update cached button state
+    if (cachedButton) {
+      cachedButton.disabled = !anyRemaining;
+    }
+  }
+
+  // Return combined cleanup function
+  return function cleanup() {
+    if (keyboardCleanup) keyboardCleanup();
+    clickCleanups.forEach((fn) => fn());
+  };
+}
+
+// ============================================================================
+// MAIN API: initHintReveal
+// ============================================================================
+
+export async function initHintReveal({
+  content,
+  hideTargets = [],
+  excludeWords = null,
+  mode = "show-all",
+  step = DEFAULT_STEP,
+  initialReveal = 0,
+  keyboardKey = DEFAULT_KEYBOARD_KEY,
+  button,
+}) {
+  if (!content) {
+    console.warn("initHintReveal: content is required");
+    return;
+  }
+
+  const containers = Array.isArray(content)
+    ? content.map((s) => document.querySelector(s)).filter(Boolean)
+    : [document.querySelector(content)].filter(Boolean);
+
+  if (containers.length === 0) {
+    console.warn("initHintReveal: no container elements found");
+    return;
+  }
+
+  // Load exclusion words (reuse from blurReveal.js)
+  let finalExcludeWords = excludeWords;
+  if (!finalExcludeWords) {
+    finalExcludeWords = await loadExcludeWords(DEFAULT_EXCLUDE_FILE, true);
+  } else if (finalExcludeWords.source === "file") {
+    finalExcludeWords = await loadExcludeWords(
+      finalExcludeWords.filePath || DEFAULT_EXCLUDE_FILE,
+      true
+    );
+  }
+
+  const excludeSet = finalExcludeWords
+    ? new Set(
+        Array.isArray(finalExcludeWords)
+          ? finalExcludeWords.map((w) => w.toLowerCase())
+          : Array.from(finalExcludeWords).map((w) => w.toLowerCase())
+      )
+    : new Set();
+
+  // Get hide targets from data cache
+  const dataCache = document.querySelector("#gv-data-cache");
+  const readValue = (key) =>
+    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+
+  const hideTokens = new Set();
+  hideTargets.forEach(({ field, optional }) => {
+    const value = readValue(field);
+    if (value) {
+      value.split(/[;\n,]/).forEach((v) => {
+        const trimmed = v.trim();
+        if (trimmed) hideTokens.add(escapeRegExp(trimmed.toLowerCase()));
+      });
+    } else if (!optional) {
+      console.warn(`initHintReveal: required field "${field}" not found`);
+    }
+  });
+
+  // Route to appropriate mode and return combined cleanup
+  let cleanup = null;
+  if (mode === "show-all") {
+    cleanup = initShowAllMode(containers, hideTokens, keyboardKey);
+  } else {
+    // Progressive mode (default)
+    cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
+  }
+
+  // Return cleanup function for external callers
+  return cleanup;
+}

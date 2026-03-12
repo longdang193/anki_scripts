@@ -170,7 +170,7 @@ function countPronunciationLetters(text) {
  * @param {Set<string>} excludeSet - Set of excluded words (lowercase)
  * @returns {number} Revealable letter count
  */
-function countRevealableLetters(text, excludeSet) {
+export function countRevealableLetters(text, excludeSet) {
   const letterCount = (text.match(/\p{L}/gu) || []).length;
   const wordInfo = parseWordsWithPositions(text, excludeSet);
   const excludedLetterCount = wordInfo

@@ -1,0 +1,5 @@
+tex-chtml-full.js:1 No version information available for component [tex]/noerrors
+(anonymous) @ tex-chtml-full.js:1
+tex-chtml-full.js:1 No version information available for component [tex]/mathtools
+(anonymous) @ tex-chtml-full.js:1
+_gv_hintReveal.js:39 Uncaught SyntaxError: The requested module './_blurReveal.js' does not provide an export named 'countRevealableLetters' (at _gv_hintReveal.js:39:3)

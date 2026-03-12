@@ -1,0 +1,50 @@
+tex-chtml-full.js:1 No version information available for component [tex]/noerrors
+(anonymous) @ tex-chtml-full.js:1
+Promise.then (async)
+c @ tex-chtml-full.js:1
+t.load @ tex-chtml-full.js:1
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+tex-chtml-full.js:1 No version information available for component [tex]/mathtools
+(anonymous) @ tex-chtml-full.js:1
+Promise.then (async)
+c @ tex-chtml-full.js:1
+t.load @ tex-chtml-full.js:1
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+(anonymous) @ tex-chtml-full.js:34
+_blurReveal.js:66 blurReveal: Loaded 24 exclusion words from _gv_blur-exclude-words.txt
+_gv_hintReveal.js:74 setupKeyboardShortcut: registering for key: l
+_gv_hintReveal.js:84 setupKeyboardShortcut: handlerId: 1
+_gv_hintReveal.js:90 keyHandler: key pressed: l looking for: l handlerId: 1
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 1, cleanup: ƒ} expected id: 1
+_gv_hintReveal.js:106 keyHandler: key matches, triggering callback
+_gv_hintReveal.js:90 keyHandler: key pressed: l looking for: l handlerId: 1
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 1, cleanup: ƒ} expected id: 1
+_gv_hintReveal.js:106 keyHandler: key matches, triggering callback
+_gv_hintReveal.js:142 hintReveal (show-all): init with {containerCount: 1, hideTokensSize: 0, keyboardKey: 'l'}
+_gv_hintReveal.js:151 hintReveal (show-all): setting up keyboard shortcut for: l
+_gv_hintReveal.js:74 setupKeyboardShortcut: registering for key: l
+_gv_hintReveal.js:79 setupKeyboardShortcut: cleaning up existing handler for: l
+_gv_hintReveal.js:84 setupKeyboardShortcut: handlerId: 2
+_gv_hintReveal.js:90 keyHandler: key pressed: l looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:106 keyHandler: key matches, triggering callback
+_gv_hintReveal.js:90 keyHandler: key pressed: l looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:106 keyHandler: key matches, triggering callback
+_gv_hintReveal.js:90 keyHandler: key pressed: l looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:106 keyHandler: key matches, triggering callback
+_gv_hintReveal.js:90 keyHandler: key pressed: l looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:106 keyHandler: key matches, triggering callback
+_gv_hintReveal.js:90 keyHandler: key pressed: Shift looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:90 keyHandler: key pressed: Meta looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:90 keyHandler: key pressed: Shift looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2
+_gv_hintReveal.js:90 keyHandler: key pressed: Meta looking for: l handlerId: 2
+_gv_hintReveal.js:92 keyHandler: registryEntry: {id: 2, cleanup: ƒ} expected id: 2

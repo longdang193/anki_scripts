@@ -138,10 +138,50 @@ const revealNextHint = (buttonId = "hintButton") => {
   }
 };
 
+const setupKeyboardShortcut = (buttonEl, key = "l") => {
+  if (!buttonEl || !key) return null;
+
+  const keyLower = key.toLowerCase();
+  let lastTriggerTime = 0;
+  const DEBOUNCE_MS = 150;
+
+  const keyHandler = (e) => {
+    const target = e.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      return;
+    }
+
+    if ((e.key || "").toLowerCase() === keyLower) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      const now = Date.now();
+      if (now - lastTriggerTime < DEBOUNCE_MS) return;
+      lastTriggerTime = now;
+
+      if (!buttonEl.disabled) {
+        setTimeout(() => {
+          if (!buttonEl.disabled) {
+            buttonEl.click();
+          }
+        }, 0);
+      }
+    }
+  };
+
+  document.addEventListener("keydown", keyHandler, { passive: false });
+
+  return () => {
+    document.removeEventListener("keydown", keyHandler);
+  };
+};
+
 export function initConcealWords({
   dataCache = {},
   fieldIds = [],
   hintButtonId = "hintButton",
+  keyboardKey = "l",
 } = {}) {
   if (!dataCache || !fieldIds.length) return;
 
@@ -151,6 +191,10 @@ export function initConcealWords({
   const hintBtn = document.getElementById(hintButtonId);
   if (hintBtn) {
     hintBtn.addEventListener("click", () => revealNextHint(hintButtonId));
+  }
+
+  if (hintBtn && keyboardKey) {
+    setupKeyboardShortcut(hintBtn, keyboardKey);
   }
 }
 
