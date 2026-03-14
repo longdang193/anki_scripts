@@ -124,48 +124,73 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
 // ============================================================================
 
 function initShowAllMode(containers, hideTokens, keyboardKey) {
+  // Track revealed state for sequential reveal
+  const revealedContainers = new Set();
+
   // Always set up keyboard shortcut for instant reveal (even if no tokens)
   let keyboardCleanup = null;
   if (keyboardKey) {
     keyboardCleanup = setupKeyboardShortcut(() => {
-      // Scope reveal to containers only - avoid touching unrelated cards
-      containers.forEach((container) => {
-        // Process container itself if it has .hide_context class
-        if (container.classList.contains("hide_context")) {
-          container.classList.remove("noun");
-          container.style.filter = "none";
-          container.style.webkitFilter = "none";
+      // Sequential reveal: reveal one container at a time
+      // Find the first unrevealed container
+      let containerToReveal = null;
+      for (const container of containers) {
+        if (!revealedContainers.has(container)) {
+          containerToReveal = container;
+          break;
         }
+      }
 
-        // Remove CSS blur from .hide_context elements (Card 1 style)
-        container.querySelectorAll(".hide_context").forEach((el) => {
-          el.classList.remove("noun");
-          el.style.filter = "none";
-          el.style.webkitFilter = "none";
-        });
+      // If all revealed, reveal all (or reset and start over)
+      if (!containerToReveal) {
+        // Reset and start from beginning
+        revealedContainers.clear();
+        containerToReveal = containers[0];
+      }
 
-        // Reveal any JavaScript-concealed chars
-        container.querySelectorAll(".concealed-char").forEach((span) => {
-          span.textContent = span.dataset.char;
-          span.classList.add("revealed-char");
-        });
-
-        // Reveal .blurred-rest elements
-        container.querySelectorAll(".blurred-rest").forEach((el) => {
-          el.classList.remove("blurred-rest");
-          el.classList.add("revealed-char");
-        });
-
-        // Reveal hint-reveal-render content (progressive mode containers)
-        container.querySelectorAll(".hint-reveal-render").forEach((renderEl) => {
-          renderEl.querySelectorAll(".concealed-char").forEach((span) => {
-            span.textContent = span.dataset.char;
-            span.classList.add("revealed-char");
-            span.classList.remove("concealed-char");
-          });
-        });
-      });
+      if (containerToReveal) {
+        revealedContainers.add(containerToReveal);
+        revealContainer(containerToReveal);
+      }
     }, keyboardKey);
+  }
+
+  // Helper function to reveal a single container
+  function revealContainer(container) {
+    // Process container itself if it has .hide_context class
+    if (container.classList.contains("hide_context")) {
+      container.classList.remove("noun");
+      container.style.filter = "none";
+      container.style.webkitFilter = "none";
+    }
+
+    // Remove CSS blur from .hide_context elements (Card 1 style)
+    container.querySelectorAll(".hide_context").forEach((el) => {
+      el.classList.remove("noun");
+      el.style.filter = "none";
+      el.style.webkitFilter = "none";
+    });
+
+    // Reveal any JavaScript-concealed chars
+    container.querySelectorAll(".concealed-char").forEach((span) => {
+      span.textContent = span.dataset.char;
+      span.classList.add("revealed-char");
+    });
+
+    // Reveal .blurred-rest elements
+    container.querySelectorAll(".blurred-rest").forEach((el) => {
+      el.classList.remove("blurred-rest");
+      el.classList.add("revealed-char");
+    });
+
+    // Reveal hint-reveal-render content (progressive mode containers)
+    container.querySelectorAll(".hint-reveal-render").forEach((renderEl) => {
+      renderEl.querySelectorAll(".concealed-char").forEach((span) => {
+        span.textContent = span.dataset.char;
+        span.classList.add("revealed-char");
+        span.classList.remove("concealed-char");
+      });
+    });
   }
 
   // If no hide tokens, rely on CSS blur (Card 1 style) - nothing more to do
@@ -186,7 +211,18 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
   // Process containers - wrap matching words in concealed spans
   containers.forEach((container) => {
     const textNodes = [];
-    const walker = createTextNodeWalker(container);
+    const walker = createTextNodeWalker(container, (node) => {
+      // Skip text nodes inside pronunciation tooltip elements
+      const parent = node.parentElement;
+      if (parent && parent.closest(".pronunciation-tooltip")) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      // Skip empty text nodes
+      if (!node.nodeValue || !node.nodeValue.trim()) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    });
     let node;
     while ((node = walker.nextNode())) {
       textNodes.push(node);
@@ -308,6 +344,16 @@ function initProgressiveMode(
 
   // Process each container - wrap each word in .exp-word span
   containers.forEach((container) => {
+    // Preserve pronunciation tooltips before processing
+    const tooltipElements = [];
+    container.querySelectorAll(".pronunciation-tooltip").forEach((el) => {
+      tooltipElements.push({
+        html: el.outerHTML,
+        text: el.textContent
+      });
+      el.remove();
+    });
+
     const text = container.textContent.trim();
     if (!text) return;
 
@@ -371,6 +417,16 @@ function initProgressiveMode(
         renderContainer.appendChild(document.createTextNode(" "));
       }
     });
+
+    // Restore pronunciation tooltips after processing
+    if (tooltipElements.length > 0 && renderContainer.firstChild) {
+      const tooltipContainer = document.createElement("span");
+      tooltipContainer.className = "pronunciation-tooltip-container";
+      tooltipElements.forEach((item) => {
+        tooltipContainer.innerHTML += item.html;
+      });
+      renderContainer.appendChild(tooltipContainer);
+    }
   });
 
   if (allWordSpans.length === 0) return;
@@ -471,8 +527,8 @@ export async function initHintReveal({
   }
 
   const containers = Array.isArray(content)
-    ? content.map((s) => document.querySelector(s)).filter(Boolean)
-    : [document.querySelector(content)].filter(Boolean);
+    ? content.flatMap((s) => Array.from(document.querySelectorAll(s))).filter(Boolean)
+    : Array.from(document.querySelectorAll(content)).filter(Boolean);
 
   if (containers.length === 0) {
     console.warn("initHintReveal: no container elements found");
