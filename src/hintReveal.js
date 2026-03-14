@@ -210,22 +210,27 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
 
   // Process containers - wrap matching words in concealed spans
   containers.forEach((container) => {
-    const textNodes = [];
-    const walker = createTextNodeWalker(container, (node) => {
-      // Skip text nodes inside pronunciation tooltip elements
-      const parent = node.parentElement;
-      if (parent && parent.closest(".pronunciation-tooltip")) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      // Skip empty text nodes
-      if (!node.nodeValue || !node.nodeValue.trim()) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      return NodeFilter.FILTER_ACCEPT;
+    // Save pronunciation tooltip elements before processing
+    // We'll restore them after text manipulation
+    const tooltipElements = [];
+    container.querySelectorAll(".pronunciation-tooltip").forEach((el, idx) => {
+      tooltipElements.push({
+        idx: idx,
+        html: el.outerHTML,
+        text: el.textContent
+      });
+      // Replace with placeholder that we'll restore later
+      el.replaceWith(`__TOOLTIP_PLACEHOLDER_${idx}__`);
     });
+
+    const textNodes = [];
+    const walker = createTextNodeWalker(container);
     let node;
     while ((node = walker.nextNode())) {
-      textNodes.push(node);
+      // Skip empty text nodes
+      if (node.nodeValue && node.nodeValue.trim()) {
+        textNodes.push(node);
+      }
     }
 
     textNodes.forEach((textNode) => {
@@ -265,6 +270,14 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
 
       textNode.parentNode.replaceChild(fragment, textNode);
     });
+
+    // Restore pronunciation tooltip elements
+    if (tooltipElements.length > 0) {
+      tooltipElements.forEach(({ idx, html }) => {
+        const placeholder = `__TOOLTIP_PLACEHOLDER_${idx}__`;
+        container.innerHTML = container.innerHTML.replace(placeholder, html);
+      });
+    }
   });
 
   // Add delegated click handlers to containers (single listener per container)
@@ -344,12 +357,15 @@ function initProgressiveMode(
 
   // Process each container - wrap each word in .exp-word span
   containers.forEach((container) => {
-    // Preserve pronunciation tooltips before processing
-    const tooltipElements = [];
-    container.querySelectorAll(".pronunciation-tooltip").forEach((el) => {
-      tooltipElements.push({
+    // Save pronunciation tooltip elements with their positions before processing
+    const tooltipMap = new Map();
+    container.querySelectorAll(".pronunciation-tooltip").forEach((el, idx) => {
+      // Find the text content before this tooltip to determine position
+      const prevSibling = el.previousSibling;
+      const prevText = prevSibling ? prevSibling.textContent : "";
+      tooltipMap.set(idx, {
         html: el.outerHTML,
-        text: el.textContent
+        afterText: prevText
       });
       el.remove();
     });
@@ -419,11 +435,13 @@ function initProgressiveMode(
     });
 
     // Restore pronunciation tooltips after processing
-    if (tooltipElements.length > 0 && renderContainer.firstChild) {
+    if (tooltipMap.size > 0 && renderContainer.firstChild) {
+      // For progressive mode, we insert tooltips at the end since we can't track original positions
+      // This is a limitation when using progressive mode with pronunciation tooltips
       const tooltipContainer = document.createElement("span");
       tooltipContainer.className = "pronunciation-tooltip-container";
-      tooltipElements.forEach((item) => {
-        tooltipContainer.innerHTML += item.html;
+      tooltipMap.forEach(({ html }) => {
+        tooltipContainer.innerHTML += html;
       });
       renderContainer.appendChild(tooltipContainer);
     }
