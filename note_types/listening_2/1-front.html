@@ -40,7 +40,7 @@
 </div>
 
 <div class="instruction">
-    (Drag the slider to seek. Press L to play/pause. R to replay. Current sentence is auto-underlined.)
+    (Drag the slider to seek. Press K to play/pause. R to replay. Current sentence is auto-underlined.)
 </div>
 
 <div id="playerSafetySpacer" aria-hidden="true"></div>
@@ -154,9 +154,50 @@ function formatTime(seconds) {
         setPlayButtonState(true);
     }
 
+    function seekAndPlay(targetTime) {
+        var safeTime = isNaN(targetTime) ? 0 : Math.max(0, targetTime);
+        var hasResumed = false;
+
+        function resumePlayback() {
+            if (hasResumed || isStaleRender()) return;
+            hasResumed = true;
+            audio.removeEventListener('seeked', handleSeeked);
+            playFromCurrentPosition();
+        }
+
+        function handleSeeked() {
+            resumePlayback();
+        }
+
+        audio.pause();
+        setPlayButtonState(false);
+
+        if (Math.abs(audio.currentTime - safeTime) < 0.01) {
+            resumePlayback();
+            return;
+        }
+
+        audio.addEventListener('seeked', handleSeeked);
+        audio.currentTime = safeTime;
+        setTimeout(resumePlayback, 120);
+    }
+
+    function shouldRestartPlayback() {
+        var lastGroup = sentenceGroups.length > 0 ? sentenceGroups[sentenceGroups.length - 1] : null;
+        var reachedLastSentenceBoundary = !!(lastGroup && audio.currentTime >= Math.max(0, lastGroup.endTime - 0.05));
+        var reachedTrackEnd = !isNaN(audio.duration) &&
+            audio.duration > 0 &&
+            (audio.ended || audio.currentTime >= Math.max(0, audio.duration - 0.05));
+        return reachedLastSentenceBoundary || reachedTrackEnd;
+    }
+
     // Shared play/pause toggle — handles promise and state in one place
     function togglePlayPause() {
         if (audio.paused) {
+            if (shouldRestartPlayback()) {
+                restartFromBeginning();
+                return;
+            }
             playFromCurrentPosition();
         } else {
             audio.pause();
@@ -303,13 +344,11 @@ function formatTime(seconds) {
             renderWordByRevealCount(wordEl, parseInt(wordEl.getAttribute('data-total-letters') || '0', 10));
             if (!toggleSwitch.checked) return;
             if (isNaN(start)) return;
-            audio.currentTime = start;
-            audio.play();
-            setPlayButtonState(true);
             currentSentenceIndex = groupIdx;
             hasAutoStopped = false;
             updateSentenceHighlight();
             updateActiveWordByTime(start);
+            seekAndPlay(start);
         };
     }
 
@@ -384,11 +423,12 @@ function formatTime(seconds) {
     }
 
     function restartFromBeginning() {
-        audio.currentTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
+        var restartTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
         currentSentenceIndex = 0;
         hasAutoStopped = false;
         updateSentenceHighlight();
-        playFromCurrentPosition();
+        updateActiveWordByTime(restartTime);
+        seekAndPlay(restartTime);
     }
 
     function initializePlayerFromCurrentAudioState() {
@@ -441,7 +481,7 @@ function formatTime(seconds) {
             return;
         }
         switch (key) {
-            case 'l':
+            case 'k':
                 pressedShortcuts[key] = true;
                 consumeShortcutEvent(event);
                 playBtn.click();

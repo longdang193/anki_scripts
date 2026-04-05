@@ -17,6 +17,14 @@
         </div>
 
         <div class="switch-wrapper">
+            <span>Click-to-read:</span>
+            <label class="switch">
+                <input type="checkbox" id="audioToggle" checked> <span class="slider"></span>
+            </label>
+            <span id="modeLabel" style="font-weight: bold; color: var(--ls-color-active, #2196F3);">On</span>
+        </div>
+
+        <div class="switch-wrapper">
             <span>Auto-stop per sentence:</span>
             <label class="switch">
                 <input type="checkbox" id="autoStopToggle" checked> <span class="slider"></span>
@@ -72,10 +80,18 @@ function formatTime(seconds) {
 }
 
 (function() {
+    if (window.__listening2Cleanup) {
+        window.__listening2Cleanup();
+    }
+    window.__listening2BackRenderToken = (window.__listening2BackRenderToken || 0) + 1;
+    var renderToken = window.__listening2BackRenderToken;
+
     var audio = document.getElementById('myAudio');
     var playBtn = document.getElementById('playBtn');
     var seekBar = document.getElementById('seekBar');
     var timeDisplay = document.getElementById('timeDisplay');
+    var toggleSwitch = document.getElementById('audioToggle');
+    var modeLabel = document.getElementById('modeLabel');
     var autoStopToggle = document.getElementById('autoStopToggle');
     var autoStopLabel = document.getElementById('autoStopLabel');
     var container = document.getElementById('sentence-container');
@@ -88,6 +104,10 @@ function formatTime(seconds) {
     var activeWordIndex = -1;
     var wordEntries = [];
     var pressedShortcuts = Object.create(null);
+
+    function isStaleRender() {
+        return window.__listening2BackRenderToken !== renderToken;
+    }
 
     function shouldIgnoreShortcut(event) {
         var target = event.target;
@@ -138,13 +158,6 @@ function formatTime(seconds) {
                 if (node.nodeType === 1 && node.tagName === 'SPAN') {
                     node.classList.add('word', 'revealed');
                     node.classList.remove('blurred');
-                    var start = parseFloat(node.getAttribute('data-start'));
-                    var end = parseFloat(node.getAttribute('data-end'));
-                    wordEntries.push({
-                        el: node,
-                        start: isNaN(start) ? -Infinity : start,
-                        end: isNaN(end) ? Infinity : end
-                    });
                 }
                 div.appendChild(node);
             });
@@ -165,22 +178,15 @@ function formatTime(seconds) {
         });
     }
 
-    while (container.firstChild) {
-        container.removeChild(container.firstChild);
-    }
-    buildSentenceGroups();
-
     function setPlayButtonState(isPlaying) {
         playBtn.innerText = isPlaying ? "Pause" : "Play";
     }
 
     function updateSentenceHighlight() {
         sentenceGroups.forEach(function(group, idx) {
-            group.div.classList.remove('current-sentence', 'played-sentence', 'underlined');
+            group.div.classList.remove('current-sentence', 'underlined');
             if (idx === currentSentenceIndex) {
                 group.div.classList.add('current-sentence', 'underlined');
-            } else if (idx < currentSentenceIndex) {
-                group.div.classList.add('played-sentence');
             }
         });
     }
@@ -217,21 +223,84 @@ function formatTime(seconds) {
     }
 
     function playFromCurrentPosition() {
+        if (isStaleRender()) return;
         hasAutoStopped = false;
         var p = audio.play();
         if (p && p.catch) p.catch(function() {});
         setPlayButtonState(true);
     }
 
+    function seekAndPlay(targetTime) {
+        var safeTime = isNaN(targetTime) ? 0 : Math.max(0, targetTime);
+        var hasResumed = false;
+
+        function resumePlayback() {
+            if (hasResumed || isStaleRender()) return;
+            hasResumed = true;
+            audio.removeEventListener('seeked', handleSeeked);
+            playFromCurrentPosition();
+        }
+
+        function handleSeeked() {
+            resumePlayback();
+        }
+
+        audio.pause();
+        setPlayButtonState(false);
+
+        if (Math.abs(audio.currentTime - safeTime) < 0.01) {
+            resumePlayback();
+            return;
+        }
+
+        audio.addEventListener('seeked', handleSeeked);
+        audio.currentTime = safeTime;
+        setTimeout(resumePlayback, 120);
+    }
+
+    function shouldRestartPlayback() {
+        var lastGroup = sentenceGroups.length > 0 ? sentenceGroups[sentenceGroups.length - 1] : null;
+        var reachedLastSentenceBoundary = !!(lastGroup && audio.currentTime >= Math.max(0, lastGroup.endTime - 0.05));
+        var reachedTrackEnd = !isNaN(audio.duration) &&
+            audio.duration > 0 &&
+            (audio.ended || audio.currentTime >= Math.max(0, audio.duration - 0.05));
+        return reachedLastSentenceBoundary || reachedTrackEnd;
+    }
+
     function restartFromBeginning() {
-        audio.currentTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
+        var restartTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
         currentSentenceIndex = 0;
         hasAutoStopped = false;
         updateSentenceHighlight();
-        playFromCurrentPosition();
+        updateActiveWordByTime(restartTime);
+        seekAndPlay(restartTime);
     }
 
+    function initializeWord(wordEl, groupIdx) {
+        var start = parseFloat(wordEl.getAttribute('data-start'));
+        var end = parseFloat(wordEl.getAttribute('data-end'));
+        wordEl.classList.add('word', 'revealed');
+        wordEl.classList.remove('blurred');
+        wordEntries.push({
+            el: wordEl,
+            start: isNaN(start) ? -Infinity : start,
+            end: isNaN(end) ? Infinity : end,
+            groupIdx: groupIdx
+        });
+        wordEl.onclick = function() {
+            if (!toggleSwitch.checked || isNaN(start)) return;
+            currentSentenceIndex = groupIdx;
+            hasAutoStopped = false;
+            updateSentenceHighlight();
+            updateActiveWordByTime(start);
+            seekAndPlay(start);
+        };
+    }
+
+    buildSentenceGroups();
+
     function initializePlayer() {
+        if (isStaleRender()) return;
         if (!isNaN(audio.duration) && audio.duration > 0) {
             seekBar.max = audio.duration;
             timeDisplay.innerText = formatTime(audio.currentTime || 0) + " / " + formatTime(audio.duration);
@@ -245,12 +314,21 @@ function formatTime(seconds) {
     }
 
     playBtn.onclick = function() {
+        if (isStaleRender()) return;
         if (audio.paused) {
+            if (shouldRestartPlayback()) {
+                restartFromBeginning();
+                return;
+            }
             playFromCurrentPosition();
         } else {
             audio.pause();
             setPlayButtonState(false);
         }
+    };
+
+    toggleSwitch.onchange = function() {
+        setToggleLabel(toggleSwitch, modeLabel);
     };
 
     autoStopToggle.onchange = function() {
@@ -267,6 +345,12 @@ function formatTime(seconds) {
 
     audio.onloadedmetadata = initializePlayer;
     audio.oncanplay = initializePlayer;
+
+    sentenceGroups.forEach(function(group, groupIdx) {
+        group.spans.forEach(function(wordEl) {
+            initializeWord(wordEl, groupIdx);
+        });
+    });
 
     audio.ontimeupdate = function() {
         var currentTime = audio.currentTime;
@@ -304,7 +388,8 @@ function formatTime(seconds) {
         }
     };
 
-    document.addEventListener('keydown', function(event) {
+    var shortcutHandler = function(event) {
+        if (isStaleRender()) return;
         if (shouldIgnoreShortcut(event)) return;
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         var key = (event.key || '').toLowerCase();
@@ -313,23 +398,43 @@ function formatTime(seconds) {
             event.preventDefault();
             return;
         }
-        if (key === 'l' || key === 'r') {
+        if (key === 'k' || key === 'r') {
             pressedShortcuts[key] = true;
             event.preventDefault();
         }
-        if (key === 'l') {
+        if (key === 'k') {
             playBtn.click();
         } else if (key === 'r') {
             restartFromBeginning();
         }
-    }, true);
+    };
 
-    document.addEventListener('keyup', function(event) {
+    var shortcutReleaseHandler = function(event) {
+        if (isStaleRender()) return;
         var key = (event.key || '').toLowerCase();
         if (key) {
             delete pressedShortcuts[key];
         }
-    }, true);
+    };
+
+    document.addEventListener('keydown', shortcutHandler, true);
+    document.addEventListener('keyup', shortcutReleaseHandler, true);
+
+    window.__listening2Cleanup = function() {
+        if (window.__listening2BackRenderToken === renderToken) {
+            window.__listening2BackRenderToken++;
+        }
+        document.removeEventListener('keydown', shortcutHandler, true);
+        document.removeEventListener('keyup', shortcutReleaseHandler, true);
+        audio.pause();
+        audio.onloadedmetadata = null;
+        audio.oncanplay = null;
+        audio.ontimeupdate = null;
+        seekBar.oninput = null;
+        playBtn.onclick = null;
+        toggleSwitch.onchange = null;
+        autoStopToggle.onchange = null;
+    };
 
     if (audio.readyState >= 1) {
         initializePlayer();
@@ -341,6 +446,7 @@ function formatTime(seconds) {
         }, { once: true });
     }
 
+    setToggleLabel(toggleSwitch, modeLabel);
     setToggleLabel(autoStopToggle, autoStopLabel);
 })();
 </script>
