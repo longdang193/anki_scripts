@@ -162,6 +162,7 @@ if ($Package -eq "all") {
 $pkgNameMap = @{
     "gv" = "german_vocab"
     "sa2" = "speaking_a2"
+    "ls2" = "listening_2"
     "wavesurfer" = "wavesurfer_anki"
 }
 

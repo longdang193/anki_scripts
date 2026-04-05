@@ -1,0 +1,246 @@
+/*
+@meta
+name: card-base
+type: stylesheet
+domain: listening
+responsibility:
+  - Base card layout and typography for listening_2 note type
+  - Audio player, controls, and toggle switch styles
+  - Night mode support
+inputs:
+  - CSS custom properties from card-base-shared.css
+outputs:
+  - Styled listening card layout
+deploymentTarget: collection.media
+mediaFiles:
+  - _ls2_card-base.css
+tags:
+  - base-styles
+  - listening
+  - responsive
+lifecycle:
+  status: active
+*/
+
+@import url("_card-base-shared.css");
+
+/* ── Listening-2 design tokens (extend shared) ── */
+:root {
+  --ls-font-body: var(--shared-font-body);
+  --ls-color-active: #2196F3;
+  --ls-color-underline: #FFD700;
+  --ls-color-muted: var(--shared-color-muted, #999);
+  --ls-space-xs: var(--shared-space-xs, 0.25rem);
+  --ls-space-sm: var(--shared-space-sm, 0.5rem);
+  --ls-space-md: var(--shared-space-md, 1rem);
+  --ls-space-marker: 24px;
+  --ls-opacity-played: 0.6;
+  --ls-opacity-marker: 0.4;
+}
+
+/* ── Base card ── */
+.card {
+  font-family: var(--ls-font-body);
+  line-height: 1.4;
+}
+
+/* ── Custom audio player ── */
+.custom-player {
+  display: flex;
+  align-items: center;
+  gap: var(--ls-space-sm);
+  margin: var(--ls-space-sm) 0;
+}
+
+.play-btn {
+  border: none;
+  background: none;
+  font-size: 24px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.seek-bar {
+  flex: 1;
+  cursor: pointer;
+}
+
+.time-display {
+  font-size: 14px;
+  color: var(--ls-color-muted);
+  white-space: nowrap;
+}
+
+/* ── Speed buttons ── */
+.controls-container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ls-space-md);
+  margin: var(--ls-space-sm) 0;
+}
+
+.speed-group {
+  display: flex;
+  gap: var(--ls-space-xs);
+}
+
+.speed-btn {
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #f5f5f5;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.speed-btn:hover {
+  background: #e0e0e0;
+}
+
+.speed-btn.active-speed {
+  background: var(--ls-color-active);
+  color: #fff;
+  border-color: var(--ls-color-active);
+}
+
+/* ── Toggle switch (shared for click-to-read & auto-stop) ── */
+.switch-wrapper {
+  display: flex;
+  align-items: center;
+  gap: var(--ls-space-xs);
+  font-size: 14px;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch .slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: #ccc;
+  border-radius: 22px;
+  transition: background 0.3s;
+}
+
+.switch .slider::before {
+  content: "";
+  position: absolute;
+  height: 16px;
+  width: 16px;
+  left: 3px;
+  bottom: 3px;
+  background-color: #fff;
+  border-radius: 50%;
+  transition: transform 0.3s;
+}
+
+.switch input:checked + .slider {
+  background-color: var(--ls-color-active);
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(18px);
+}
+
+/* ── Sentence container ── */
+#sentence-container {
+  margin: var(--ls-space-md) 0;
+  line-height: 1.6;
+}
+
+/* ── Instruction footer ── */
+.instruction {
+  font-size: 12px;
+  color: var(--ls-color-muted);
+  margin-top: var(--ls-space-sm);
+  text-align: center;
+}
+
+/* ── Word styles (karaoke) ── */
+.word {
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.word.active {
+  color: var(--ls-color-active);
+  font-weight: bold;
+}
+
+.word.blurred {
+  filter: blur(5px);
+  user-select: none;
+}
+
+.word.revealed {
+  filter: none;
+}
+
+/* ── Back side ── */
+.full-text {
+  margin: var(--ls-space-md) 0;
+  line-height: 1.6;
+}
+
+.translation {
+  color: var(--ls-color-muted);
+  margin-top: var(--ls-space-sm);
+}
+
+/* ── Night mode ── */
+.nightMode .play-btn,
+.night_mode .play-btn {
+  color: var(--shared-night-text);
+}
+
+.nightMode .speed-btn,
+.night_mode .speed-btn {
+  background: #2a2a2a;
+  border-color: #555;
+  color: var(--shared-night-text);
+}
+
+.nightMode .speed-btn:hover,
+.night_mode .speed-btn:hover {
+  background: #3a3a3a;
+}
+
+.nightMode .speed-btn.active-speed,
+.night_mode .speed-btn.active-speed {
+  background: var(--ls-color-active);
+  border-color: var(--ls-color-active);
+  color: #fff;
+}
+
+.nightMode .switch .slider,
+.night_mode .switch .slider {
+  background-color: #555;
+}
+
+.nightMode .time-display,
+.night_mode .time-display {
+  color: var(--shared-night-muted);
+}
+
+.nightMode .instruction,
+.night_mode .instruction {
+  color: var(--shared-night-muted);
+}
+
+.nightMode .translation,
+.night_mode .translation {
+  color: var(--shared-night-muted);
+}

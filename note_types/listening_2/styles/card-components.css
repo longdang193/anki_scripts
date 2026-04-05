@@ -1,0 +1,61 @@
+/*
+@meta
+name: card-components
+type: stylesheet
+domain: listening
+responsibility:
+  - Sentence-group wrappers and markers
+  - Auto-stop visual cues (current/played sentence)
+  - Sentence underline toggle
+inputs:
+  - CSS custom properties from card-base.css (--ls-*)
+outputs:
+  - Sentence-group component styles
+deploymentTarget: collection.media
+mediaFiles:
+  - _ls2_card-components.css
+tags:
+  - components
+  - sentence-groups
+  - listening
+lifecycle:
+  status: active
+*/
+
+/* ── Sentence group container ── */
+.sentence-group {
+  display: block;
+  position: relative;
+  margin-bottom: var(--ls-space-xs, 0.25rem);
+  min-height: 1.4em;
+}
+
+/* ── Underlined state (auto-applied to current sentence) ── */
+.sentence-group.underlined span.word {
+  text-decoration: underline;
+  text-decoration-color: var(--ls-color-underline, #FFD700);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+}
+
+/* ── Auto-stop: current sentence indicator ── */
+.sentence-group.current-sentence {
+  border-left: 3px solid var(--ls-color-active, #2196F3);
+  padding-left: var(--ls-space-xs, 0.25rem);
+}
+
+/* ── Auto-stop: played sentences dimming ── */
+.sentence-group.played-sentence {
+  opacity: var(--ls-opacity-played, 0.6);
+}
+
+/* ── Night mode ── */
+.nightMode .sentence-group.underlined span.word,
+.night_mode .sentence-group.underlined span.word {
+  text-decoration-color: var(--ls-color-underline, #FFD700);
+}
+
+.nightMode .sentence-group.current-sentence,
+.night_mode .sentence-group.current-sentence {
+  border-left-color: var(--ls-color-active, #2196F3);
+}

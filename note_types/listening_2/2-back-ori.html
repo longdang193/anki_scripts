@@ -1,0 +1,68 @@
+{{FrontSide}}
+
+<hr id=answer>
+
+<div class="full-text">
+    {{Sentence1}}
+</div>
+-------------------------
+
+<div class="translation">
+    {{Meaning}}
+</div>
+
+<script>
+    // Tự động hiện tất cả các từ ở mặt sau (nếu muốn mặt trước giữ nguyên thì xóa đoạn script này)
+    var allWords = document.querySelectorAll('.word');
+    allWords.forEach(function(w) {
+        w.classList.remove('blurred');
+        w.classList.add('revealed');
+    });
+</script>
+
+<script>
+//Submit
+function autorateAgain() {
+		flipBtn.onclick = null;
+		if (platform === 'desk') {
+			pycmd('ease1');
+		} else if (platform === 'android') {
+			buttonAnswerEase1();
+		}
+		console.log("🔴 autorated 'again'");
+}
+function autorateGood() {
+		flipBtn.onclick = null;
+		if (platform === 'desk') {
+			pycmd('ease3');
+		} else if (platform === 'android') {
+			buttonAnswerEase3();
+		}
+		console.log("🟢 autorated 'good'");
+}
+</script>
+
+<script>
+//Audio buttons animation
+audioButtons = document.querySelectorAll('.card-content.back a.replay-button');
+audioButtons.forEach((a) => {
+	a.addEventListener("click", () => {
+		audioButtons.forEach((b) => {
+			b.classList.remove('active');
+		});
+    a.classList.add('active');
+
+		a.classList.remove('pulse');
+		void a.offsetHeight;
+		a.classList.add('pulse');
+	});
+});
+</script>
+<!-- End of code by Eltaurus -->
+
+<!-- -------------------⚙️ user posterior scripts ⚙️------------------ -->
+<script>
+  //place your scripts here
+
+
+</script>

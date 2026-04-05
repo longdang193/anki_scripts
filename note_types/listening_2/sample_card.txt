@@ -1,0 +1,44 @@
+================================================================================
+SAMPLE CARD DATA — listening_2 (sentence fork)
+================================================================================
+Uses real timestamps from transcript.json (segment 0, first 3 sentences).
+Paste each section into the corresponding Anki field.
+
+================================================================================
+FIELD: de_1_audio
+================================================================================
+[sound:your_audio_file.mp3]
+
+================================================================================
+FIELD: de_1_wave
+================================================================================
+[sound:your_audio_file.mp3]
+
+================================================================================
+FIELD: de_1
+================================================================================
+<span data-start="2.98" data-end="3.7">Modelltest</span> <span data-start="4.02" data-end="5.64">vier.</span><br><span data-start="5.68" data-end="6.62">Hörverstehen</span> <span data-start="6.66" data-end="6.91">Teil</span> <span data-start="7.1" data-end="7.52">eins.</span><br><span data-start="8.8" data-end="8.92">Sie</span> <span data-start="8.96" data-end="9.56">hören</span> <span data-start="9.62" data-end="9.88">fünf</span> <span data-start="10.02" data-end="10.38">kurze</span> <span data-start="10.48" data-end="10.92">Texte.</span><br><span data-start="12.1" data-end="12.22">Sie</span> <span data-start="12.26" data-end="12.58">hören</span> <span data-start="12.62" data-end="12.8">diese</span> <span data-start="12.9" data-end="13.24">Texte</span> <span data-start="13.3" data-end="13.54">nur</span> <span data-start="13.62" data-end="14.2">einmal.</span>
+
+================================================================================
+FIELD: en_1
+================================================================================
+Model test four. Listening comprehension part one. You will hear five short texts. You will hear these texts only once.
+
+================================================================================
+FIELD: note_1
+================================================================================
+Source: Goethe B1 Modelltest 4, Hörverstehen Teil 1 (Instructions)
+
+================================================================================
+EXPECTED BEHAVIOR
+================================================================================
+1. Audio auto-plays from the start
+2. Auto-stop ON: audio pauses at each <br> boundary:
+   - Pauses after "vier." (t=5.64)
+   - Press play → pauses after "eins." (t=7.52)
+   - Press play → pauses after "Texte." (t=10.92)
+   - Press play → pauses after "einmal." (t=14.2)
+3. Each sentence group has a 📌 marker on the left
+4. Click 📌 → gold underline appears on all words in that sentence
+5. Blue left border indicates current sentence
+6. Previously played sentences dim to 60% opacity

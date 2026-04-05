@@ -1,0 +1,251 @@
+Quốc, [2/13/2026 10:26 PM]
+<audio id="myAudio" autoplay style="display:none;">
+    <source src="{{Audio}}" type="audio/mpeg">
+</audio>
+
+<div class="custom-player">
+    <button id="playBtn" class="play-btn">❚❚</button> <input type="range" id="seekBar" class="seek-bar" value="0" min="0" step="0.1">
+    
+    <div id="timeDisplay" class="time-display">00:00</div>
+</div>
+
+<div class="controls-container">
+    <div class="speed-group">
+        <button class="speed-btn" onclick="changeSpeed(0.5, this)">0.5×</button>
+        <button class="speed-btn" onclick="changeSpeed(0.6, this)">0.6×</button>
+        <button class="speed-btn" onclick="changeSpeed(0.8, this)">0.8×</button>
+        <button class="speed-btn active-speed" onclick="changeSpeed(1.0, this)">1.0×</button>
+    </div>
+
+    <div class="switch-wrapper">
+        <span>Chế độ đọc:</span>
+        <label class="switch">
+            <input type="checkbox" id="audioToggle"> <span class="slider"></span>
+        </label>
+        <span id="modeLabel" style="font-weight: bold; color: #999;">Tắt</span>
+    </div>
+</div>
+
+<div id="sentence-container">
+    {{Sentence}}
+</div>
+
+<div class="instruction">
+    (Kéo thanh trượt để tua. Gạt công tắc để bật chế độ click-to-read)
+</div>
+
+<script>
+// --- HÀM CHỈNH TỐC ĐỘ ---
+function changeSpeed(rate, btn) {
+    var audio = document.getElementById('myAudio');
+    audio.playbackRate = rate;
+    document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active-speed'));
+    btn.classList.add('active-speed');
+}
+
+// --- HÀM FORMAT GIỜ (Ví dụ 65 giây -> 01:05) ---
+function formatTime(seconds) {
+    var m = Math.floor(seconds / 60);
+    var s = Math.floor(seconds % 60);
+    if (m < 10) m = "0" + m;
+    if (s < 10) s = "0" + s;
+    return m + ":" + s;
+}
+
+(function() {
+    var audio = document.getElementById('myAudio');
+    var playBtn = document.getElementById('playBtn');
+    var seekBar = document.getElementById('seekBar');
+    var timeDisplay = document.getElementById('timeDisplay');
+    
+    var words = document.querySelectorAll('#sentence-container span');
+    var toggleSwitch = document.getElementById('audioToggle');
+    var modeLabel = document.getElementById('modeLabel');
+
+    // 1. SETUP PLAYER (PLAY/PAUSE)
+    playBtn.onclick = function() {
+        if (audio.paused) {
+            audio.play();
+            playBtn.innerText = "❚❚"; // Đổi thành nút Pause
+        } else {
+            audio.pause();
+            playBtn.innerText = "▶️";  // Đổi thành nút Play
+        }
+    };
+
+    // Khi audio load xong metadata (biết được tổng thời gian)
+    audio.onloadedmetadata = function() {
+        seekBar.max = audio.duration;
+        timeDisplay.innerText = "00:00 / " + formatTime(audio.duration);
+    };
+
+    // Khi kéo thanh trượt (User seeking)
+    seekBar.oninput = function() {
+        audio.currentTime = seekBar.value;
+    };
+
+    // 2. SETUP CONTROLS KHÁC
+    audio.playbackRate = 1.0; 
+    toggleSwitch.onchange = function() {
+        if(toggleSwitch.checked) {
+            modeLabel.innerText = "Bật"; modeLabel.style.color = "#2196F3";
+        } else {
+            modeLabel.innerText = "Tắt"; modeLabel.style.color = "#999";
+        }
+    };
+
+    // --- LOGIC XỬ LÝ TỪNG TỪ ---
+    words.forEach(function(w) {
+        w.classList.add('word'); 
+        w.onclick = function() {
+            w.classList.add('revealed'); 
+            if (toggleSwitch.checked) {
+                var start = parseFloat(w.getAttribute('data-start'));
+                if (!isNaN(start)) {
+                    audio.currentTime = start;
+                    audio.play();
+                    playBtn.innerText = "❚❚"; // Cập nhật nút bấm
+                }
+            }
+        }
+    });
+
+    // --- MAIN LOOP (Vòng lặp chạy liên tục) ---
+    audio.ontimeupdate = function() {
+        var currentTime = audio.currentTime;
+        
+        // A. Cập nhật thanh trượt
+        seekBar.value = currentTime;
+        
+        // B. Cập nhật số giờ
+        if(!isNaN(audio.duration)) {
+             timeDisplay.innerText = formatTime(currentTime) + " / " + formatTime(audio.duration);
+        }
+
+Quốc, [2/13/2026 10:26 PM]
+// C. Logic Karaoke
+        words.forEach(function(w) {
+            var start = parseFloat(w.getAttribute('data-start'));
+            var end = parseFloat(w.getAttribute('data-end'));
+            if (currentTime >= start && currentTime < end) {
+                w.classList.add('active');
+            } else {
+                w.classList.remove('active');
+            }
+        });
+        
+        // D. Kiểm tra nếu hết bài thì đổi icon nút Play
+        if (audio.ended) {
+            playBtn.innerText = "▶️";
+        }
+    };
+})();
+
+
+</script>
+
+<script>
+// --- HÀM CHỈNH TỐC ĐỘ (Giữ nguyên) ---
+function changeSpeed(rate, btn) {
+    var audio = document.getElementById('myAudio');
+    audio.playbackRate = rate;
+    document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active-speed'));
+    btn.classList.add('active-speed');
+}
+
+function formatTime(seconds) {
+    var m = Math.floor(seconds / 60);
+    var s = Math.floor(seconds % 60);
+    if (m < 10) m = "0" + m;
+    if (s < 10) s = "0" + s;
+    return m + ":" + s;
+}
+
+(function() {
+    var audio = document.getElementById('myAudio');
+    var playBtn = document.getElementById('playBtn');
+    var seekBar = document.getElementById('seekBar');
+    var timeDisplay = document.getElementById('timeDisplay');
+    var words = document.querySelectorAll('#sentence-container span');
+    var toggleSwitch = document.getElementById('audioToggle');
+    var modeLabel = document.getElementById('modeLabel');
+
+    // 1. SETUP PLAYER
+    playBtn.onclick = function() {
+        if (audio.paused) {
+            audio.play();
+            playBtn.innerText = "❚❚";
+        } else {
+            audio.pause();
+            playBtn.innerText = "▶️";
+        }
+    };
+
+    // 2. LẮNG NGHE PHÍM R TRÊN BÀN PHÍM
+    document.addEventListener('keydown', function(event) {
+        // Tránh kích hoạt khi đang gõ vào ô nhập liệu (nếu có)
+        if (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA') return;
+
+        if (event.key.toLowerCase() === 'r') {
+            audio.currentTime = 0; 
+            audio.play();
+            playBtn.innerText = "❚❚";
+        }
+    });
+
+    audio.onloadedmetadata = function() {
+        seekBar.max = audio.duration;
+        timeDisplay.innerText = "00:00 / " + formatTime(audio.duration);
+    };
+
+    seekBar.oninput = function() {
+        audio.currentTime = seekBar.value;
+    };
+
+    audio.playbackRate = 1.0; 
+    toggleSwitch.onchange = function() {
+        if(toggleSwitch.checked) {
+            modeLabel.innerText = "Bật"; modeLabel.style.color = "#2196F3";
+        } else {
+            modeLabel.innerText = "Tắt"; modeLabel.style.color = "#999";
+        }
+    };
+
+    words.forEach(function(w) {
+        w.classList.add('word'); 
+        w.onclick = function() {
+            w.classList.add('revealed'); 
+            if (toggleSwitch.checked) {
+                var start = parseFloat(w.getAttribute('data-start'));
+                if (!isNaN(start)) {
+                    audio.currentTime = start;
+                    audio.play();
+                    playBtn.innerText = "❚❚";
+                }
+            }
+        }
+    });
+
+    audio.ontimeupdate = function() {
+        var currentTime = audio.currentTime;
+        seekBar.value = currentTime;
+        if(!isNaN(audio.duration)) {
+             timeDisplay.innerText = formatTime(currentTime) + " / " + formatTime(audio.duration);
+        }
+
+        words.forEach(function(w) {
+            var start = parseFloat(w.getAttribute('data-start'));
+            var end = parseFloat(w.getAttribute('data-end'));
+            if (currentTime >= start && currentTime < end) {
+                w.classList.add('active');
+            } else {
+                w.classList.remove('active');
+            }
+        });
+        
+        if (audio.ended) {
+            playBtn.innerText = "▶️";
+        }
+    };
+})();
+</script>
