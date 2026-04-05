@@ -1,33 +1,351 @@
-{{FrontSide}}
+<audio id="myAudio" autoplay style="display:none;">
+    <source src="{{de_1_wave}}" type="audio/mpeg">
+</audio>
 
-<hr id=answer>
+<div id="playerContainer">
+    <div class="custom-player">
+        <button id="playBtn" class="play-btn" type="button">Pause</button> <input type="range" id="seekBar" class="seek-bar" value="0" min="0" step="0.1">
+        <div id="timeDisplay" class="time-display">00:00</div>
+    </div>
 
-<div class="full-text">
-    {{en_1}}
+    <div class="controls-container">
+        <div class="speed-group">
+            <button class="speed-btn" onclick="changeSpeed(0.5, this)">0.5×</button>
+            <button class="speed-btn" onclick="changeSpeed(0.6, this)">0.6×</button>
+            <button class="speed-btn" onclick="changeSpeed(0.8, this)">0.8×</button>
+            <button class="speed-btn active-speed" onclick="changeSpeed(1.0, this)">1.0×</button>
+        </div>
+
+        <div class="switch-wrapper">
+            <span>Auto-stop per sentence:</span>
+            <label class="switch">
+                <input type="checkbox" id="autoStopToggle" checked> <span class="slider"></span>
+            </label>
+            <span id="autoStopLabel" style="font-weight: bold; color: var(--ls-color-active, #2196F3);">On</span>
+        </div>
+    </div>
 </div>
--------------------------
 
-<div class="translation">
-    {{note_1}}
+<div id="sentence-container">
+    {{de_1}}
 </div>
+
+<hr id="answer">
+
+{{#en_1}}
+{{en_1}}
+{{/en_1}}
+
+{{#note_1}}
+<hr>
+{{note_1}}
+{{/note_1}}
+
+<div id="backPlayerSafetySpacer" aria-hidden="true"></div>
+
+<style>
+@media (max-width: 768px) {
+    #backPlayerSafetySpacer {
+        display: block;
+        height: calc(var(--ls-player-height-mobile, 155px) + env(safe-area-inset-bottom));
+        width: 100%;
+    }
+}
+</style>
 
 <script>
-    // Reveal all words on the back side
-    var allWords = document.querySelectorAll('.word');
-    allWords.forEach(function(w) {
-        w.classList.remove('blurred');
-        w.classList.add('revealed');
+function changeSpeed(rate, btn) {
+    var audio = document.getElementById('myAudio');
+    audio.playbackRate = rate;
+    document.querySelectorAll('.speed-btn').forEach(function(b) {
+        b.classList.remove('active-speed');
     });
+    btn.classList.add('active-speed');
+}
 
-    // Remove the played-sentence dimming on back side so everything is readable
-    var groups = document.querySelectorAll('.sentence-group.played-sentence');
-    groups.forEach(function(g) {
-        g.classList.remove('played-sentence');
-    });
+function formatTime(seconds) {
+    var m = Math.floor(seconds / 60);
+    var s = Math.floor(seconds % 60);
+    if (m < 10) m = "0" + m;
+    if (s < 10) s = "0" + s;
+    return m + ":" + s;
+}
+
+(function() {
+    var audio = document.getElementById('myAudio');
+    var playBtn = document.getElementById('playBtn');
+    var seekBar = document.getElementById('seekBar');
+    var timeDisplay = document.getElementById('timeDisplay');
+    var autoStopToggle = document.getElementById('autoStopToggle');
+    var autoStopLabel = document.getElementById('autoStopLabel');
+    var container = document.getElementById('sentence-container');
+
+    var sentenceGroups = [];
+    var currentGroup = { nodes: [], spans: [] };
+    var childNodes = Array.from(container.childNodes);
+    var currentSentenceIndex = 0;
+    var hasAutoStopped = false;
+    var activeWordIndex = -1;
+    var wordEntries = [];
+    var pressedShortcuts = Object.create(null);
+
+    function shouldIgnoreShortcut(event) {
+        var target = event.target;
+        return !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable));
+    }
+
+    function setToggleLabel(toggle, labelEl) {
+        if (toggle.checked) {
+            labelEl.innerText = "On";
+            labelEl.style.color = "var(--ls-color-active, #2196F3)";
+        } else {
+            labelEl.innerText = "Off";
+            labelEl.style.color = "var(--ls-color-muted, #999)";
+        }
+    }
+
+    function buildSentenceGroups() {
+        while (container.firstChild) {
+            container.removeChild(container.firstChild);
+        }
+
+        childNodes.forEach(function(node) {
+            if (node.nodeName === 'BR') {
+                if (currentGroup.spans.length > 0) {
+                    sentenceGroups.push(currentGroup);
+                }
+                currentGroup = { nodes: [], spans: [] };
+            } else if (node.nodeType === 1 && node.tagName === 'SPAN') {
+                currentGroup.nodes.push(node);
+                currentGroup.spans.push(node);
+            } else {
+                currentGroup.nodes.push(node);
+            }
+        });
+
+        if (currentGroup.spans.length > 0) {
+            sentenceGroups.push(currentGroup);
+        }
+
+        sentenceGroups.forEach(function(group, idx) {
+            var div = document.createElement('div');
+            div.className = 'sentence-group';
+            if (idx === 0) {
+                div.classList.add('current-sentence', 'underlined');
+            }
+
+            group.nodes.forEach(function(node) {
+                if (node.nodeType === 1 && node.tagName === 'SPAN') {
+                    node.classList.add('word', 'revealed');
+                    node.classList.remove('blurred');
+                    var start = parseFloat(node.getAttribute('data-start'));
+                    var end = parseFloat(node.getAttribute('data-end'));
+                    wordEntries.push({
+                        el: node,
+                        start: isNaN(start) ? -Infinity : start,
+                        end: isNaN(end) ? Infinity : end
+                    });
+                }
+                div.appendChild(node);
+            });
+
+            var starts = [];
+            var ends = [];
+            group.spans.forEach(function(span) {
+                var s = parseFloat(span.getAttribute('data-start'));
+                var e = parseFloat(span.getAttribute('data-end'));
+                if (!isNaN(s)) starts.push(s);
+                if (!isNaN(e)) ends.push(e);
+            });
+
+            group.startTime = starts.length > 0 ? Math.min.apply(null, starts) : 0;
+            group.endTime = ends.length > 0 ? Math.max.apply(null, ends) : Infinity;
+            group.div = div;
+            container.appendChild(div);
+        });
+    }
+
+    while (container.firstChild) {
+        container.removeChild(container.firstChild);
+    }
+    buildSentenceGroups();
+
+    function setPlayButtonState(isPlaying) {
+        playBtn.innerText = isPlaying ? "Pause" : "Play";
+    }
+
+    function updateSentenceHighlight() {
+        sentenceGroups.forEach(function(group, idx) {
+            group.div.classList.remove('current-sentence', 'played-sentence', 'underlined');
+            if (idx === currentSentenceIndex) {
+                group.div.classList.add('current-sentence', 'underlined');
+            } else if (idx < currentSentenceIndex) {
+                group.div.classList.add('played-sentence');
+            }
+        });
+    }
+
+    function findSentenceIndexByTime(time) {
+        if (sentenceGroups.length === 0) return 0;
+        for (var i = 0; i < sentenceGroups.length; i++) {
+            if (time < sentenceGroups[i].endTime) {
+                return i;
+            }
+        }
+        return sentenceGroups.length - 1;
+    }
+
+    function findWordIndexByTime(time) {
+        for (var i = 0; i < wordEntries.length; i++) {
+            if (time >= wordEntries[i].start && time < wordEntries[i].end) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    function updateActiveWordByTime(time) {
+        var nextIndex = findWordIndexByTime(time);
+        if (nextIndex === activeWordIndex) return;
+        if (activeWordIndex >= 0 && wordEntries[activeWordIndex]) {
+            wordEntries[activeWordIndex].el.classList.remove('active');
+        }
+        activeWordIndex = nextIndex;
+        if (activeWordIndex >= 0 && wordEntries[activeWordIndex]) {
+            wordEntries[activeWordIndex].el.classList.add('active');
+        }
+    }
+
+    function playFromCurrentPosition() {
+        hasAutoStopped = false;
+        var p = audio.play();
+        if (p && p.catch) p.catch(function() {});
+        setPlayButtonState(true);
+    }
+
+    function restartFromBeginning() {
+        audio.currentTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
+        currentSentenceIndex = 0;
+        hasAutoStopped = false;
+        updateSentenceHighlight();
+        playFromCurrentPosition();
+    }
+
+    function initializePlayer() {
+        if (!isNaN(audio.duration) && audio.duration > 0) {
+            seekBar.max = audio.duration;
+            timeDisplay.innerText = formatTime(audio.currentTime || 0) + " / " + formatTime(audio.duration);
+            if (sentenceGroups.length > 0 && sentenceGroups[0].startTime > 0 && audio.currentTime === 0) {
+                audio.currentTime = sentenceGroups[0].startTime;
+            }
+            playFromCurrentPosition();
+        } else {
+            timeDisplay.innerText = "00:00";
+        }
+    }
+
+    playBtn.onclick = function() {
+        if (audio.paused) {
+            playFromCurrentPosition();
+        } else {
+            audio.pause();
+            setPlayButtonState(false);
+        }
+    };
+
+    autoStopToggle.onchange = function() {
+        setToggleLabel(autoStopToggle, autoStopLabel);
+    };
+
+    seekBar.oninput = function() {
+        audio.currentTime = seekBar.value;
+        currentSentenceIndex = findSentenceIndexByTime(audio.currentTime);
+        hasAutoStopped = false;
+        updateSentenceHighlight();
+        updateActiveWordByTime(audio.currentTime);
+    };
+
+    audio.onloadedmetadata = initializePlayer;
+    audio.oncanplay = initializePlayer;
+
+    audio.ontimeupdate = function() {
+        var currentTime = audio.currentTime;
+        seekBar.value = currentTime;
+
+        if (!isNaN(audio.duration)) {
+            timeDisplay.innerText = formatTime(currentTime) + " / " + formatTime(audio.duration);
+        }
+
+        updateActiveWordByTime(currentTime);
+
+        if (autoStopToggle.checked && !hasAutoStopped && sentenceGroups.length > 0) {
+            var group = sentenceGroups[currentSentenceIndex];
+            if (group && currentTime >= group.endTime) {
+                audio.pause();
+                setPlayButtonState(false);
+                hasAutoStopped = true;
+                if (currentSentenceIndex < sentenceGroups.length - 1) {
+                    currentSentenceIndex++;
+                    updateSentenceHighlight();
+                }
+            }
+        }
+
+        if (!autoStopToggle.checked) {
+            var nextSentenceIndex = findSentenceIndexByTime(currentTime);
+            if (currentSentenceIndex !== nextSentenceIndex) {
+                currentSentenceIndex = nextSentenceIndex;
+                updateSentenceHighlight();
+            }
+        }
+
+        if (audio.ended) {
+            setPlayButtonState(false);
+        }
+    };
+
+    document.addEventListener('keydown', function(event) {
+        if (shouldIgnoreShortcut(event)) return;
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        var key = (event.key || '').toLowerCase();
+        if (!key) return;
+        if (pressedShortcuts[key] || event.repeat) {
+            event.preventDefault();
+            return;
+        }
+        if (key === 'l' || key === 'r') {
+            pressedShortcuts[key] = true;
+            event.preventDefault();
+        }
+        if (key === 'l') {
+            playBtn.click();
+        } else if (key === 'r') {
+            restartFromBeginning();
+        }
+    }, true);
+
+    document.addEventListener('keyup', function(event) {
+        var key = (event.key || '').toLowerCase();
+        if (key) {
+            delete pressedShortcuts[key];
+        }
+    }, true);
+
+    if (audio.readyState >= 1) {
+        initializePlayer();
+    } else if (document.readyState === "complete") {
+        requestAnimationFrame(initializePlayer);
+    } else {
+        document.addEventListener("DOMContentLoaded", function() {
+            requestAnimationFrame(initializePlayer);
+        }, { once: true });
+    }
+
+    setToggleLabel(autoStopToggle, autoStopLabel);
+})();
 </script>
 
 <script>
-//Submit
 function autorateAgain() {
 		flipBtn.onclick = null;
 		if (platform === 'desk') {
@@ -35,7 +353,6 @@ function autorateAgain() {
 		} else if (platform === 'android') {
 			buttonAnswerEase1();
 		}
-		console.log("🔴 autorated 'again'");
 }
 function autorateGood() {
 		flipBtn.onclick = null;
@@ -44,31 +361,20 @@ function autorateGood() {
 		} else if (platform === 'android') {
 			buttonAnswerEase3();
 		}
-		console.log("🟢 autorated 'good'");
 }
 </script>
 
 <script>
-//Audio buttons animation
 audioButtons = document.querySelectorAll('.card-content.back a.replay-button');
-audioButtons.forEach((a) => {
-	a.addEventListener("click", () => {
-		audioButtons.forEach((b) => {
+audioButtons.forEach(function(a) {
+	a.addEventListener("click", function() {
+		audioButtons.forEach(function(b) {
 			b.classList.remove('active');
 		});
-    a.classList.add('active');
-
+        a.classList.add('active');
 		a.classList.remove('pulse');
 		void a.offsetHeight;
 		a.classList.add('pulse');
 	});
 });
-</script>
-<!-- End of code by Eltaurus -->
-
-<!-- -------------------⚙️ user posterior scripts ⚙️------------------ -->
-<script>
-  //place your scripts here
-
-
 </script>

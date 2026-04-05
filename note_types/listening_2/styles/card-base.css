@@ -36,6 +36,7 @@ lifecycle:
   --ls-space-marker: 24px;
   --ls-opacity-played: 0.6;
   --ls-opacity-marker: 0.4;
+  --ls-player-height-mobile: 155px;
 }
 
 /* ── Base card ── */
@@ -45,11 +46,21 @@ lifecycle:
 }
 
 /* ── Custom audio player ── */
+#playerContainer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ls-space-sm);
+}
+
 .custom-player {
   display: flex;
   align-items: center;
   gap: var(--ls-space-sm);
   margin: var(--ls-space-sm) 0;
+}
+
+#playerSafetySpacer {
+  display: none;
 }
 
 .play-btn {
@@ -189,15 +200,75 @@ lifecycle:
   text-shadow: none;
 }
 
-/* ── Back side ── */
-.full-text {
-  margin: var(--ls-space-md) 0;
-  line-height: 1.6;
-}
+@media (max-width: 768px) {
+  #playerContainer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9999;
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    padding: 10px max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
+  }
 
-.translation {
-  color: var(--ls-color-muted);
-  margin-top: var(--ls-space-sm);
+  .custom-player {
+    margin: 0;
+    align-items: center;
+  }
+
+  .play-btn {
+    font-size: 28px;
+    padding: 8px 12px;
+  }
+
+  .seek-bar {
+    min-width: 0;
+  }
+
+  .time-display {
+    font-size: 13px;
+  }
+
+  .controls-container {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .speed-group {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .speed-btn {
+    min-height: 32px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+
+  .switch-wrapper {
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .switch-wrapper > span:first-child {
+    flex: 1;
+  }
+
+  .instruction {
+    display: none;
+  }
+
+  #playerSafetySpacer {
+    display: block;
+    height: calc(var(--ls-player-height-mobile) + env(safe-area-inset-bottom));
+    width: 100%;
+  }
 }
 
 /* ── Night mode ── */
@@ -240,7 +311,11 @@ lifecycle:
   color: var(--shared-night-muted);
 }
 
-.nightMode .translation,
-.night_mode .translation {
-  color: var(--shared-night-muted);
+@media (max-width: 768px) {
+  .nightMode #playerContainer,
+  .night_mode #playerContainer {
+    background: rgba(24, 24, 24, 0.96);
+    border-top-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+  }
 }
