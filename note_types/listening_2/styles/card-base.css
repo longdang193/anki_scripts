@@ -181,12 +181,12 @@ lifecycle:
 }
 
 .word.blurred {
-  filter: blur(5px);
   user-select: none;
 }
 
 .word.revealed {
   filter: none;
+  text-shadow: none;
 }
 
 /* ── Back side ── */

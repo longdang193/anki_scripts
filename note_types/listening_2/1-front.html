@@ -38,7 +38,7 @@
 </div>
 
 <div class="instruction">
-    (Drag the slider to seek. Press J to play/pause. R to replay. Current sentence is auto-underlined.)
+    (Drag the slider to seek. Press L to play/pause. R to replay. Current sentence is auto-underlined.)
 </div>
 
 
@@ -60,6 +60,16 @@ function formatTime(seconds) {
 }
 
 (async function() {
+    if (window.__listening2Cleanup) {
+        window.__listening2Cleanup();
+    }
+    window.__listening2RenderToken = (window.__listening2RenderToken || 0) + 1;
+    var renderToken = window.__listening2RenderToken;
+
+    function isStaleRender() {
+        return window.__listening2RenderToken !== renderToken;
+    }
+
     var audio = document.getElementById('myAudio');
     var playBtn = document.getElementById('playBtn');
     var seekBar = document.getElementById('seekBar');
@@ -69,6 +79,14 @@ function formatTime(seconds) {
     var autoStopToggle = document.getElementById('autoStopToggle');
     var autoStopLabel = document.getElementById('autoStopLabel');
     var container = document.getElementById('sentence-container');
+    var renderRevealableText = null;
+
+    try {
+        var blurRevealModule = await import('./_blurReveal.js');
+        if (blurRevealModule && typeof blurRevealModule.renderRevealableText === 'function') {
+            renderRevealableText = blurRevealModule.renderRevealableText;
+        }
+    } catch (e) { /* fall back to local masking */ }
 
     // =====================================================
     // 0. LOAD EXCLUDE-WORDS (words that stay revealed)
@@ -84,6 +102,7 @@ function formatTime(seconds) {
             );
         }
     } catch(e) { /* use defaults */ }
+    if (isStaleRender()) return;
 
     // =====================================================
     // 1. GROUP NODES INTO SENTENCE GROUPS (split at <br>)
@@ -153,43 +172,142 @@ function formatTime(seconds) {
     // =====================================================
     var currentSentenceIndex = 0;
     var hasAutoStopped = false;  // prevent repeated pausing at the same boundary
+    var pressedShortcuts = Object.create(null);
+
+    function playFromCurrentPosition() {
+        hasAutoStopped = false;
+        var p = audio.play();
+        if (p && p.catch) p.catch(function() {});
+        playBtn.innerText = "❚❚";
+    }
 
     // Shared play/pause toggle — handles promise and state in one place
     function togglePlayPause() {
         if (audio.paused) {
-            hasAutoStopped = false;
-            var p = audio.play();
-            if (p && p.catch) p.catch(function() {});
-            playBtn.innerText = "❚❚";
+            playFromCurrentPosition();
         } else {
             audio.pause();
             playBtn.innerText = "▶️";
         }
     }
 
+    function replayFromCurrentSentence() {
+        audio.currentTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
+        currentSentenceIndex = 0;
+        hasAutoStopped = false;
+        updateSentenceHighlight();
+        playFromCurrentPosition();
+    }
+
+    function getWordTextParts(text) {
+        var value = text == null ? '' : String(text);
+        if (!value) {
+            return { first: '', rest: '' };
+        }
+        return {
+            first: value.charAt(0),
+            rest: value.slice(1)
+        };
+    }
+
+    function maskWordText(text) {
+        var parts = getWordTextParts(text);
+        return parts.first + new Array(parts.rest.length + 1).join('•');
+    }
+
+    function getWordLetterCount(text) {
+        var matches = (text == null ? '' : String(text)).match(/\p{L}/gu);
+        return matches ? matches.length : 0;
+    }
+
+    function renderWordByRevealCount(wordEl, revealedCount) {
+        var original = wordEl.getAttribute('data-word-original');
+        if (original == null) {
+            original = wordEl.textContent || '';
+            wordEl.setAttribute('data-word-original', original);
+        }
+        var totalLetters = parseInt(wordEl.getAttribute('data-total-letters') || '', 10);
+        if (isNaN(totalLetters)) {
+            totalLetters = getWordLetterCount(original);
+            wordEl.setAttribute('data-total-letters', totalLetters.toString());
+        }
+        var safeRevealCount = Math.max(0, Math.min(revealedCount, totalLetters));
+        wordEl.setAttribute('data-revealed', safeRevealCount.toString());
+
+        if (renderRevealableText) {
+            wordEl.replaceChildren(renderRevealableText(original, safeRevealCount, excludeSet));
+        } else {
+            wordEl.textContent = safeRevealCount >= totalLetters ? original : maskWordText(original);
+        }
+    }
+
     playBtn.onclick = togglePlayPause;
 
-    // Keyboard shortcuts: J = play/pause, R = replay from start
-    document.addEventListener('keydown', function(event) {
+    function shouldIgnoreShortcut(event) {
         var t = event.target;
-        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-        switch (event.key.toLowerCase()) {
-            case 'j':
-                event.preventDefault();
-                togglePlayPause();
+        return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+    }
+
+    function consumeShortcutEvent(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.stopImmediatePropagation) {
+            event.stopImmediatePropagation();
+        }
+    }
+
+    function getShortcutKey(event) {
+        return (event.key || '').toLowerCase();
+    }
+
+    // Keyboard shortcuts: register exactly once per rendered card to avoid stacked listeners in Anki's webview.
+    var shortcutHandler = function(event) {
+        if (shouldIgnoreShortcut(event)) return;
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        var key = getShortcutKey(event);
+        if (!key) return;
+        if (pressedShortcuts[key] || event.repeat) {
+            consumeShortcutEvent(event);
+            return;
+        }
+        switch (key) {
+            case 'l':
+                pressedShortcuts[key] = true;
+                consumeShortcutEvent(event);
+                playBtn.click();
                 break;
             case 'r':
-                event.preventDefault();
-                audio.currentTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
-                var p = audio.play();
-                if (p && p.catch) p.catch(function() {});
-                playBtn.innerText = "❚❚";
-                currentSentenceIndex = 0;
-                hasAutoStopped = false;
-                updateSentenceHighlight();
+                pressedShortcuts[key] = true;
+                consumeShortcutEvent(event);
+                replayFromCurrentSentence();
                 break;
         }
-    });
+    };
+
+    var shortcutReleaseHandler = function(event) {
+        var key = getShortcutKey(event);
+        if (key) {
+            delete pressedShortcuts[key];
+        }
+    };
+
+    document.addEventListener('keydown', shortcutHandler, true);
+    document.addEventListener('keyup', shortcutReleaseHandler, true);
+
+    window.__listening2Cleanup = function() {
+        if (window.__listening2RenderToken === renderToken) {
+            window.__listening2RenderToken++;
+        }
+        document.removeEventListener('keydown', shortcutHandler, true);
+        document.removeEventListener('keyup', shortcutReleaseHandler, true);
+        audio.pause();
+        audio.onloadedmetadata = null;
+        audio.ontimeupdate = null;
+        seekBar.oninput = null;
+        playBtn.onclick = null;
+        toggleSwitch.onchange = null;
+        autoStopToggle.onchange = null;
+    };
 
     audio.onloadedmetadata = function() {
         seekBar.max = audio.duration;
@@ -245,12 +363,15 @@ function formatTime(seconds) {
             var wordText = (w.textContent || '').trim().toLowerCase();
             if (!initPhraseHiding || excludeSet.has(wordText)) {
                 w.classList.add('revealed');  // excluded word or hiding off — always visible
+                renderWordByRevealCount(w, getWordLetterCount(w.textContent || ''));
             } else {
                 w.classList.add('blurred');   // blur by default, reveal on click
+                renderWordByRevealCount(w, 1);
             }
             w.onclick = function() {
                 w.classList.remove('blurred');
                 w.classList.add('revealed');
+                renderWordByRevealCount(w, parseInt(w.getAttribute('data-total-letters') || '0', 10));
                 if (toggleSwitch.checked) {
                     var start = parseFloat(w.getAttribute('data-start'));
                     if (!isNaN(start)) {
