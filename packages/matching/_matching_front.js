@@ -24,8 +24,19 @@
   var shared = global.Matching && global.Matching.shared;
   var htmlToText = shared && shared.htmlToText;
   var parseItemsField = shared && shared.parseItemsField;
+  var getCardIdFromCloze = shared && shared.getCardIdFromCloze;
+  var storageKeyFromCardId = shared && shared.storageKeyFromCardId;
+  var el = shared && shared.el;
+  var setupAutoMountPerCard = shared && shared.setupAutoMountPerCard;
 
-  if (typeof htmlToText !== 'function' || typeof parseItemsField !== 'function') {
+  if (
+    typeof htmlToText !== 'function' ||
+    typeof parseItemsField !== 'function' ||
+    typeof getCardIdFromCloze !== 'function' ||
+    typeof storageKeyFromCardId !== 'function' ||
+    typeof el !== 'function' ||
+    typeof setupAutoMountPerCard !== 'function'
+  ) {
     // Shared helpers must be loaded before this script.
     return;
   }
@@ -37,8 +48,6 @@
       .trim()
       .toLowerCase();
   }
-
-
   function shuffleInPlace(arr) {
     // Fisher–Yates shuffle
     for (var i = arr.length - 1; i > 0; i--) {
@@ -63,14 +72,6 @@
     // Randomize initial positions so users can't rely on memory of fixed ordering.
     shuffleInPlace(res);
     return res;
-  }
-
-  function getCardIdFromCloze(clozeEl) {
-    return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
-  }
-
-  function storageKeyFromCardId(cardId) {
-    return 'tf_match:v1:' + (cardId || 'unknown');
   }
 
   function loadPlacement(cardId) {
@@ -100,22 +101,6 @@
         return '\\' + ch;
       });
     };
-  }
-
-  function el(tag, attrs, children) {
-    var node = document.createElement(tag);
-    if (attrs) {
-      for (var k in attrs) {
-        if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
-        if (k === 'class') node.className = attrs[k];
-        else if (k === 'text') node.textContent = attrs[k];
-        else node.setAttribute(k, attrs[k]);
-      }
-    }
-    if (children && children.length) {
-      for (var i = 0; i < children.length; i++) node.appendChild(children[i]);
-    }
-    return node;
   }
 
   function mount(opts) {
@@ -293,56 +278,15 @@
   global.Matching.front.mount = mount;
 
   // Auto-mount on each card (Anki may reuse the same WebView/JS context)
-  (function setupAutoMountPerCard() {
-    var lastCardId = null;
-    var retryTimer = null;
-
-    function getCurrentCardId() {
-      var el = document.getElementById('cloze');
-      return el ? el.getAttribute('data-card') || '' : '';
+  setupAutoMountPerCard({
+    getElements: function () {
+      return {
+        clozeEl: document.getElementById('cloze'),
+        rawItemsEl: document.getElementById('tf-items-raw')
+      };
+    },
+    mount: function (elements) {
+      mount(elements);
     }
-
-    function tryMount() {
-      var clozeEl = document.getElementById('cloze');
-      var rawItemsEl = document.getElementById('tf-items-raw');
-      if (!clozeEl || !rawItemsEl) return;
-
-      var cardId = getCurrentCardId();
-      if (!cardId) return;
-      if (lastCardId === cardId) return;
-
-      lastCardId = cardId;
-      mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl });
-    }
-
-    function scheduleRetries() {
-      if (retryTimer) global.clearInterval(retryTimer);
-
-      var attempts = 0;
-      var maxAttempts = 20; // ~2s
-      retryTimer = global.setInterval(function () {
-        attempts++;
-        tryMount();
-        if (attempts >= maxAttempts) {
-          global.clearInterval(retryTimer);
-          retryTimer = null;
-        }
-      }, 100);
-    }
-
-    function run() {
-      tryMount();
-      scheduleRetries();
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', run);
-    } else {
-      run();
-    }
-
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) run();
-    });
-  })();
+  });
 })(window);

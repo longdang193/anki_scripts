@@ -32,6 +32,14 @@
             </label>
             <span id="autoStopLabel" style="font-weight: bold; color: var(--ls-color-active, #2196F3);">On</span>
         </div>
+
+        <div class="switch-wrapper">
+            <span>Show concealed words:</span>
+            <label class="switch">
+                <input type="checkbox" id="concealToggle"> <span class="slider"></span>
+            </label>
+            <span id="concealLabel" style="font-weight: bold; color: var(--ls-color-muted, #999);">Off</span>
+        </div>
     </div>
 </div>
 
@@ -87,6 +95,8 @@ function formatTime(seconds) {
     var modeLabel = document.getElementById('modeLabel');
     var autoStopToggle = document.getElementById('autoStopToggle');
     var autoStopLabel = document.getElementById('autoStopLabel');
+    var concealToggle = document.getElementById('concealToggle');
+    var concealLabel = document.getElementById('concealLabel');
     var container = document.getElementById('sentence-container');
     var renderRevealableText = null;
     var shownHookHandler = null;
@@ -255,6 +265,25 @@ function formatTime(seconds) {
         }
     }
 
+    function applyWordVisibility(wordEl) {
+        var original = wordEl.getAttribute('data-word-original') || wordEl.textContent || '';
+        if (concealToggle.checked) {
+            renderWordByRevealCount(wordEl, getWordRevealCount(original));
+            return;
+        }
+        if (wordEl.classList.contains('blurred')) {
+            renderWordByRevealCount(wordEl, 1);
+            return;
+        }
+        renderWordByRevealCount(wordEl, getWordRevealCount(original));
+    }
+
+    function refreshWordVisibility() {
+        wordEntries.forEach(function(entry) {
+            applyWordVisibility(entry.el);
+        });
+    }
+
     function splitIntoSentenceGroups(nodes) {
         var groups = [];
         var currentGroup = { nodes: [], spans: [] };
@@ -332,16 +361,16 @@ function formatTime(seconds) {
 
         if (!initPhraseHiding || excludeSet.has(wordText)) {
             wordEl.classList.add('revealed');
-            renderWordByRevealCount(wordEl, getWordRevealCount(wordEl.textContent));
+            applyWordVisibility(wordEl);
         } else {
             wordEl.classList.add('blurred');
-            renderWordByRevealCount(wordEl, 1);
+            applyWordVisibility(wordEl);
         }
 
         wordEl.onclick = function() {
             wordEl.classList.remove('blurred');
             wordEl.classList.add('revealed');
-            renderWordByRevealCount(wordEl, parseInt(wordEl.getAttribute('data-total-letters') || '0', 10));
+            applyWordVisibility(wordEl);
             if (!toggleSwitch.checked) return;
             if (isNaN(start)) return;
             currentSentenceIndex = groupIdx;
@@ -532,6 +561,7 @@ function formatTime(seconds) {
         playBtn.onclick = null;
         toggleSwitch.onchange = null;
         autoStopToggle.onchange = null;
+        concealToggle.onchange = null;
         autoplayStarted = false;
         if (window.__ls2RehydratePlayer) {
             delete window.__ls2RehydratePlayer;
@@ -560,6 +590,12 @@ function formatTime(seconds) {
     // Auto-stop toggle
     autoStopToggle.onchange = function() {
         setToggleLabel(autoStopToggle, autoStopLabel);
+    };
+
+    concealToggle.checked = !initPhraseHiding;
+    concealToggle.onchange = function() {
+        setToggleLabel(concealToggle, concealLabel);
+        refreshWordVisibility();
     };
 
     buildSentenceGroups();
@@ -654,5 +690,6 @@ function formatTime(seconds) {
 
     setToggleLabel(toggleSwitch, modeLabel);
     setToggleLabel(autoStopToggle, autoStopLabel);
+    setToggleLabel(concealToggle, concealLabel);
 })();
 </script>

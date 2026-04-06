@@ -3,7 +3,7 @@ name: implementation-plans
 description: Rules for creating and maintaining implementation plans in markdown format.
 globs:
   - "docs/implementation_plans/**/*.md"
-alwaysApply: true
+alwaysApply: false
 ---
 
 

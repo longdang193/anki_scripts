@@ -51,6 +51,10 @@ export { loadExcludeWords, clearExcludeWordsCache, setDefaultExcludeWords };
 const DEFAULT_KEYBOARD_KEY = "l";
 const DEFAULT_STEP = 1;
 const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
+const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
+const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
+const TOKEN_SPLIT_RX = /\s+|[^\s]+/g;
+const VALUE_SPLIT_RX = /[;\n,]/;
 
 // ============================================================================
 // REGEX ESCAPE
@@ -58,6 +62,127 @@ const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
 
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isWordBoundaryChar(char) {
+  return !char || !LETTER_OR_NUMBER_RX.test(char);
+}
+
+function hasWordBoundaries(text, start, end) {
+  const prevChar = start > 0 ? text[start - 1] : "";
+  const nextChar = end < text.length ? text[end] : "";
+  return isWordBoundaryChar(prevChar) && isWordBoundaryChar(nextChar);
+}
+
+function rangesOverlap(start, end, ranges) {
+  return ranges.some((range) => start < range.end && end > range.start);
+}
+
+function findHideRanges(text, hideTokens) {
+  if (!text || hideTokens.size === 0) {
+    return [];
+  }
+
+  const lowerText = text.toLowerCase();
+  const sortedTokens = Array.from(hideTokens)
+    .map((token) => token.toLowerCase())
+    .sort((a, b) => b.length - a.length);
+  const ranges = [];
+
+  sortedTokens.forEach((token) => {
+    if (!token) return;
+
+    let searchIndex = 0;
+    while (searchIndex < lowerText.length) {
+      const matchIndex = lowerText.indexOf(token, searchIndex);
+      if (matchIndex === -1) break;
+
+      const matchEnd = matchIndex + token.length;
+      if (
+        hasWordBoundaries(lowerText, matchIndex, matchEnd) &&
+        !rangesOverlap(matchIndex, matchEnd, ranges)
+      ) {
+        ranges.push({ start: matchIndex, end: matchEnd });
+      }
+
+      searchIndex = matchIndex + token.length;
+    }
+  });
+
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+function findOverlappingRange(start, end, ranges, startIndex = 0) {
+  let index = startIndex;
+
+  while (index < ranges.length && ranges[index].end <= start) {
+    index += 1;
+  }
+
+  if (index < ranges.length && ranges[index].start < end) {
+    return { index, range: ranges[index] };
+  }
+
+  return { index, range: null };
+}
+
+export function buildHintRevealTokens(text, hideTokens) {
+  const ranges = findHideRanges(text, hideTokens);
+  const shouldBlurAll = hideTokens.size === 0;
+  const tokens = [];
+  const tokenRegex = new RegExp(TOKEN_SPLIT_RX);
+  let match;
+  let rangeIndex = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    const tokenText = match[0];
+    const start = match.index;
+    const end = start + tokenText.length;
+    const isWhitespace = /^\s+$/.test(tokenText);
+    const isTooltip = TOOLTIP_PLACEHOLDER_RX.test(tokenText);
+    const hasLetters = /\p{L}/u.test(tokenText);
+    const overlap = shouldBlurAll ? null : findOverlappingRange(start, end, ranges, rangeIndex);
+    if (overlap) {
+      rangeIndex = overlap.index;
+    }
+    const shouldConceal = !isWhitespace && !isTooltip && hasLetters &&
+      (shouldBlurAll || Boolean(overlap?.range));
+
+    tokens.push({
+      text: tokenText,
+      isWhitespace,
+      isTooltip,
+      shouldConceal
+    });
+  }
+
+  return tokens;
+}
+
+export function readHideTargetValue(field, root = document) {
+  if (!field || !root?.querySelector) {
+    return "";
+  }
+
+  const selectors = [
+    `#gv-data-cache [data-key="${field}"]`,
+    `[data-key="${field}"]`,
+    `[data-field="${field}"]`,
+    `#${field}`
+  ];
+
+  if (field === "hide_1") {
+    selectors.push("#toHideData");
+  }
+
+  for (const selector of selectors) {
+    const value = root.querySelector(selector)?.textContent?.trim() || "";
+    if (value) {
+      return value;
+    }
+  }
+
+  return "";
 }
 
 // ============================================================================
@@ -200,7 +325,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
   let wordRegex;
   try {
     wordRegex = new RegExp(
-      `(?:^|\\s|[„"'])(${Array.from(hideTokens).join("|")})(?=\\s|[""'\\.,!?\\-]|$)`,
+      `(?:^|\\s|[„"'])(${Array.from(hideTokens).map(escapeRegExp).join("|")})(?=\\s|[""'\\.,!?\\-]|$)`,
       "gi"
     );
   } catch (e) {
@@ -335,39 +460,21 @@ function initProgressiveMode(
     startRevealed = Math.min(initialReveal, 999); // Cap at reasonable number
   }
 
-  // If no hide tokens, blur entire content
-  const shouldBlurAll = hideTokens.size === 0;
-
-  // Build word regex if we have specific targets
-  let wordRegex = null;
-  if (!shouldBlurAll) {
-    try {
-      wordRegex = new RegExp(
-        `(?:^|\\s|[„"'])(${Array.from(hideTokens).join("|")})(?=\\s|[""'\\.,!?\\-]|$)`,
-        "gi"
-      );
-    } catch (e) {
-      console.error("hintReveal (progressive): failed to build regex:", e);
-      return;
-    }
-  }
-
   // Track all word spans across all containers
   const allWordSpans = [];
 
   // Process each container - wrap each word in .exp-word span
   containers.forEach((container) => {
-    // Save pronunciation tooltip elements with their positions before processing
+    if (!container.dataset.originalHtml) {
+      container.dataset.originalHtml = container.innerHTML;
+    }
+
+    // Replace tooltip elements with inline placeholders so tokenization preserves order.
     const tooltipMap = new Map();
     container.querySelectorAll(".pronunciation-tooltip").forEach((el, idx) => {
-      // Find the text content before this tooltip to determine position
-      const prevSibling = el.previousSibling;
-      const prevText = prevSibling ? prevSibling.textContent : "";
-      tooltipMap.set(idx, {
-        html: el.outerHTML,
-        afterText: prevText
-      });
-      el.remove();
+      const placeholder = `__HINT_TOOLTIP_${idx}__`;
+      tooltipMap.set(placeholder, el.cloneNode(true));
+      el.replaceWith(document.createTextNode(placeholder));
     });
 
     const text = container.textContent.trim();
@@ -381,70 +488,53 @@ function initProgressiveMode(
     // Create render container
     let renderContainer = container.querySelector(".hint-reveal-render");
     if (!renderContainer) {
-      if (!container.dataset.originalHtml) {
-        container.dataset.originalHtml = container.innerHTML;
-      }
-
       renderContainer = document.createElement("span");
       renderContainer.className = "hint-reveal-render";
       container.innerHTML = "";
       container.appendChild(renderContainer);
     }
 
-    // Build word-by-word fragment (following blurReveal.js pattern)
-    const words = text.split(/\s+/);
+    const tokens = buildHintRevealTokens(text, hideTokens);
 
-    words.forEach((word, idx) => {
-      // Skip empty
-      if (!word.trim()) return;
-
-      // Check if word should be concealed
-      let shouldConceal = shouldBlurAll;
-      if (!shouldConceal && wordRegex) {
-        wordRegex.lastIndex = 0;
-        if (wordRegex.test(word)) {
-          shouldConceal = true;
-        }
-        wordRegex.lastIndex = 0;
+    tokens.forEach((token) => {
+      if (token.isWhitespace) {
+        renderContainer.appendChild(document.createTextNode(token.text));
+        return;
       }
 
-      // Check exclusion
-      if (shouldConceal && excludeSet.has(word.toLowerCase())) {
+      if (token.isTooltip) {
+        const tooltipNode = tooltipMap.get(token.text);
+        if (tooltipNode) {
+          renderContainer.appendChild(tooltipNode.cloneNode(true));
+        } else {
+          renderContainer.appendChild(document.createTextNode(token.text));
+        }
+        return;
+      }
+
+      let shouldConceal = token.shouldConceal;
+      if (shouldConceal && excludeSet.has(token.text.toLowerCase())) {
         shouldConceal = false;
       }
 
       const span = document.createElement("span");
       span.classList.add("exp-word");
-      span.dataset.text = word;
+      span.dataset.text = token.text;
       span.dataset.revealed = startRevealed.toString();
       span.dataset.shouldConceal = shouldConceal.toString();
+      if (shouldConceal) {
+        span.dataset.total = countRevealableLetters(token.text, excludeSet).toString();
+      }
 
       if (shouldConceal) {
-        span.appendChild(renderRevealableText(word, startRevealed, excludeSet));
+        span.appendChild(renderRevealableText(token.text, startRevealed, excludeSet));
       } else {
-        span.textContent = word;
+        span.textContent = token.text;
       }
 
       renderContainer.appendChild(span);
       allWordSpans.push(span);
-
-      // Add space between words (except last)
-      if (idx < words.length - 1) {
-        renderContainer.appendChild(document.createTextNode(" "));
-      }
     });
-
-    // Restore pronunciation tooltips after processing
-    if (tooltipMap.size > 0 && renderContainer.firstChild) {
-      // For progressive mode, we insert tooltips at the end since we can't track original positions
-      // This is a limitation when using progressive mode with pronunciation tooltips
-      const tooltipContainer = document.createElement("span");
-      tooltipContainer.className = "pronunciation-tooltip-container";
-      tooltipMap.forEach(({ html }) => {
-        tooltipContainer.innerHTML += html;
-      });
-      renderContainer.appendChild(tooltipContainer);
-    }
   });
 
   if (allWordSpans.length === 0) return;
@@ -473,9 +563,7 @@ function initProgressiveMode(
   const cachedButton = buttonSelector ? document.querySelector(buttonSelector) : null;
 
   if (cachedButton) {
-    cachedButton.addEventListener("click", () => {
-      revealAllWords(normalizedStep);
-    });
+    cachedButton.addEventListener("click", handleButtonClick);
   }
 
   // Keyboard handler - advance one step in progressive mode
@@ -499,7 +587,7 @@ function initProgressiveMode(
       if (!shouldConceal) return;
 
       const text = span.dataset.text || "";
-      const total = countRevealableLetters(text, excludeSet);
+      const total = parseInt(span.dataset.total || "0", 10);
       let revealed = parseInt(span.dataset.revealed || "0", 10);
 
       if (revealed < total) {
@@ -518,9 +606,16 @@ function initProgressiveMode(
     }
   }
 
+  function handleButtonClick() {
+    revealAllWords(normalizedStep);
+  }
+
   // Return combined cleanup function
   return function cleanup() {
     if (keyboardCleanup) keyboardCleanup();
+    if (cachedButton) {
+      cachedButton.removeEventListener("click", handleButtonClick);
+    }
     clickCleanups.forEach((fn) => fn());
   };
 }
@@ -575,15 +670,15 @@ export async function initHintReveal({
   // Get hide targets from data cache
   const dataCache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
-    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+    readHideTargetValue(key, dataCache || document);
 
   const hideTokens = new Set();
   hideTargets.forEach(({ field, optional }) => {
     const value = readValue(field);
     if (value) {
-      value.split(/[;\n,]/).forEach((v) => {
+      value.split(VALUE_SPLIT_RX).forEach((v) => {
         const trimmed = v.trim();
-        if (trimmed) hideTokens.add(escapeRegExp(trimmed.toLowerCase()));
+        if (trimmed) hideTokens.add(trimmed.toLowerCase());
       });
     } else if (!optional) {
       console.warn(`initHintReveal: required field "${field}" not found`);

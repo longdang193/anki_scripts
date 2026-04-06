@@ -1,9 +1,9 @@
 {{#de_1_speaking}}
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
-{{#de_1_wave}}
+{{#de_1_speaking}}
 <link rel="stylesheet" href="_player.css">
-{{/de_1_wave}}
+{{/de_1_speaking}}
 
 <section class="sa2-card">  
   <div id="de-container" class="sa2-expression-text">
@@ -85,7 +85,7 @@
   window.addEventListener("resize", positionHintButtonForMobile);
 </script>
 
-{{#de_1_wave}}
+{{#de_1_speaking}}
 <!-- Keeps last content visible above the sticky player on mobile -->
 <div id="playerSafetySpacer" aria-hidden="true"></div>
 
@@ -109,7 +109,7 @@
   <div id="controls">
     <button id="skipBackwardButton" type="button">-3s (g)</button>
     <button id="prevMarkButton" type="button">Prev Mark (h)</button>
-    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
     <button id="stopButton" type="button">Stop</button>
 
     <!-- Desktop speed buttons (hidden on mobile by CSS) -->
@@ -128,12 +128,12 @@
   import initPlayer from "./_player.js";
 
   initPlayer({
-    wave: "{{de_1_wave}}".trim(),
+    wave: "{{de_1_speaking}}".trim(),
     start01: "".trim(),
     end01: "".trim(),
     start02: "".trim(),
     pauseMarks: "".trim()
   });
 </script>
-{{/de_1_wave}}
+{{/de_1_speaking}}
 {{/de_1_speaking}}

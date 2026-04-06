@@ -226,7 +226,7 @@
   text-align: left;
 }
 
-.gv-separator-item:last-child {
+.gv-separator-item--trailing {
   border-bottom: none;
 }
 
@@ -475,4 +475,3 @@
   background: rgba(240, 173, 78, 0.3);
   color: #ffb38a;
 }
-
