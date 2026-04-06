@@ -77,8 +77,15 @@ function formatTime(seconds) {
         document.body.classList.remove('ls2-back-view');
     }
 
-    if (window.__listening2Cleanup) {
-        window.__listening2Cleanup();
+    var legacyCleanup = window.__listening2Cleanup;
+    if (window.__listening2FrontCleanup) {
+        window.__listening2FrontCleanup();
+    }
+    if (window.__listening2BackCleanup) {
+        window.__listening2BackCleanup();
+    }
+    if (!window.__listening2FrontCleanup && !window.__listening2BackCleanup && legacyCleanup) {
+        legacyCleanup();
     }
     window.__listening2RenderToken = (window.__listening2RenderToken || 0) + 1;
     var renderToken = window.__listening2RenderToken;
@@ -107,8 +114,13 @@ function formatTime(seconds) {
     var hasAutoStopped = false;
     var pressedShortcuts = Object.create(null);
     var autoplayStarted = false;
+    var autoplayPending = false;
     var activeWordIndex = -1;
     var wordEntries = [];
+    var seekResumeTimeoutId = null;
+    var shownHookFrameId = null;
+    var initAutoplayFrameId = null;
+    var hasHandledLoadedMetadata = false;
 
     try {
         window.__ls2BlurRevealPromise = window.__ls2BlurRevealPromise || import('./_blurReveal.js');
@@ -157,11 +169,62 @@ function formatTime(seconds) {
         playBtn.innerText = isPlaying ? "Pause" : "Play";
     }
 
+    function handleLoadedMetadata() {
+        if (isStaleRender() || hasHandledLoadedMetadata) return;
+        hasHandledLoadedMetadata = true;
+        seekBar.max = audio.duration;
+        timeDisplay.innerText = "00:00 / " + formatTime(audio.duration);
+        startAtFirstSentence();
+        requestAutoplay();
+    }
+
+    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
+
     function playFromCurrentPosition() {
+        if (isStaleRender()) return Promise.resolve(false);
         hasAutoStopped = false;
         var p = audio.play();
-        if (p && p.catch) p.catch(function() {});
+        if (p && typeof p.then === 'function') {
+            return p.then(function() {
+                if (isStaleRender()) return false;
+                setPlayButtonState(true);
+                return true;
+            }).catch(function() {
+                if (isStaleRender()) return false;
+                setPlayButtonState(false);
+                return false;
+            });
+        }
         setPlayButtonState(true);
+        return Promise.resolve(true);
+    }
+
+    function clearPendingPlaybackResumes() {
+        if (seekResumeTimeoutId != null) {
+            clearTimeout(seekResumeTimeoutId);
+            seekResumeTimeoutId = null;
+        }
+    }
+
+    function clearPendingAnimationFrames() {
+        if (shownHookFrameId != null) {
+            cancelAnimationFrame(shownHookFrameId);
+            shownHookFrameId = null;
+        }
+        if (initAutoplayFrameId != null) {
+            cancelAnimationFrame(initAutoplayFrameId);
+            initAutoplayFrameId = null;
+        }
+    }
+
+    function removeShownHook(handler) {
+        var hooks = globalThis.onShownHook;
+        if (!handler || !hooks || typeof hooks.splice !== 'function') return;
+        for (var i = hooks.length - 1; i >= 0; i--) {
+            if (hooks[i] === handler) {
+                hooks.splice(i, 1);
+            }
+        }
     }
 
     function seekAndPlay(targetTime) {
@@ -171,6 +234,7 @@ function formatTime(seconds) {
         function resumePlayback() {
             if (hasResumed || isStaleRender()) return;
             hasResumed = true;
+            clearPendingPlaybackResumes();
             audio.removeEventListener('seeked', handleSeeked);
             playFromCurrentPosition();
         }
@@ -189,7 +253,8 @@ function formatTime(seconds) {
 
         audio.addEventListener('seeked', handleSeeked);
         audio.currentTime = safeTime;
-        setTimeout(resumePlayback, 120);
+        clearPendingPlaybackResumes();
+        seekResumeTimeoutId = setTimeout(resumePlayback, 120);
     }
 
     function shouldRestartPlayback() {
@@ -435,6 +500,18 @@ function formatTime(seconds) {
         }
     }
 
+    function pauseAtFinalSentenceBoundary(currentTime) {
+        if (hasAutoStopped || sentenceGroups.length === 0) return;
+        var lastSentenceIndex = sentenceGroups.length - 1;
+        var lastGroup = sentenceGroups[lastSentenceIndex];
+        if (!lastGroup || currentTime < lastGroup.endTime) return;
+        audio.pause();
+        setPlayButtonState(false);
+        hasAutoStopped = true;
+        currentSentenceIndex = lastSentenceIndex;
+        updateSentenceHighlight();
+    }
+
     function startAtFirstSentence() {
         if (sentenceGroups.length > 0 && sentenceGroups[0].startTime > 0) {
             audio.currentTime = sentenceGroups[0].startTime;
@@ -445,10 +522,14 @@ function formatTime(seconds) {
     }
 
     function requestAutoplay() {
-        if (isStaleRender() || autoplayStarted) return;
-        autoplayStarted = true;
+        if (isStaleRender() || autoplayStarted || autoplayPending) return;
+        autoplayPending = true;
         startAtFirstSentence();
-        playFromCurrentPosition();
+        playFromCurrentPosition().then(function(didPlay) {
+            if (isStaleRender()) return;
+            autoplayPending = false;
+            autoplayStarted = !!didPlay;
+        });
     }
 
     function restartFromBeginning() {
@@ -535,7 +616,9 @@ function formatTime(seconds) {
 
     shownHookHandler = function() {
         if (isStaleRender()) return;
-        requestAnimationFrame(function() {
+        clearPendingAnimationFrames();
+        shownHookFrameId = requestAnimationFrame(function() {
+            shownHookFrameId = null;
             requestAutoplay();
         });
     };
@@ -548,14 +631,17 @@ function formatTime(seconds) {
         rehydratePlayer(options);
     };
 
-    window.__listening2Cleanup = function() {
+    window.__listening2FrontCleanup = function() {
         if (window.__listening2RenderToken === renderToken) {
             window.__listening2RenderToken++;
         }
         document.removeEventListener('keydown', shortcutHandler, true);
         document.removeEventListener('keyup', shortcutReleaseHandler, true);
+        removeShownHook(shownHookHandler);
+        clearPendingAnimationFrames();
+        clearPendingPlaybackResumes();
         audio.pause();
-        audio.onloadedmetadata = null;
+        audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
         audio.ontimeupdate = null;
         seekBar.oninput = null;
         playBtn.onclick = null;
@@ -563,16 +649,23 @@ function formatTime(seconds) {
         autoStopToggle.onchange = null;
         concealToggle.onchange = null;
         autoplayStarted = false;
+        autoplayPending = false;
+        hasHandledLoadedMetadata = false;
         if (window.__ls2RehydratePlayer) {
             delete window.__ls2RehydratePlayer;
         }
+        if (window.__listening2FrontCleanup) {
+            delete window.__listening2FrontCleanup;
+        }
     };
 
-    audio.onloadedmetadata = function() {
-        seekBar.max = audio.duration;
-        timeDisplay.innerText = "00:00 / " + formatTime(audio.duration);
-        startAtFirstSentence();
-        requestAutoplay();
+    window.__listening2Cleanup = function() {
+        if (window.__listening2FrontCleanup) {
+            window.__listening2FrontCleanup();
+        }
+        if (window.__listening2BackCleanup) {
+            window.__listening2BackCleanup();
+        }
     };
 
     seekBar.oninput = function() {
@@ -666,25 +759,32 @@ function formatTime(seconds) {
             }
         }
 
-        // F. Audio ended
+        // F. Always stop at the final sentence boundary, regardless of toggle state
+        pauseAtFinalSentenceBoundary(currentTime);
+
+        // G. Audio ended
         if (audio.ended) {
             setPlayButtonState(false);
         }
     };
 
-    if (document.readyState === "complete") {
-        requestAnimationFrame(function() {
-            rehydratePlayer({ autoplay: true });
+    if (document.readyState !== "loading") {
+        initAutoplayFrameId = requestAnimationFrame(function() {
+            initAutoplayFrameId = null;
+            rehydratePlayer({ autoplay: false });
         });
     } else {
         document.addEventListener("DOMContentLoaded", function() {
-            requestAnimationFrame(function() {
-                rehydratePlayer({ autoplay: true });
+            initAutoplayFrameId = requestAnimationFrame(function() {
+                initAutoplayFrameId = null;
+                rehydratePlayer({ autoplay: false });
             });
         }, { once: true });
     }
 
     if (audio.readyState >= 1) {
+        handleLoadedMetadata();
+    } else {
         rehydratePlayer({ autoplay: false });
     }
 
