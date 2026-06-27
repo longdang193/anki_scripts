@@ -30,7 +30,7 @@
             <label class="switch">
                 <input type="checkbox" id="autoStopToggle"> <span class="slider"></span>
             </label>
-            <span id="autoStopLabel" style="font-weight: bold; color: var(--ls-color-active, #2196F3);">On</span>
+            <span id="autoStopLabel" style="font-weight: bold; color: var(--ls-color-muted, #999);">Off</span>
         </div>
 
         <div class="switch-wrapper">
@@ -105,7 +105,6 @@ function formatTime(seconds) {
     var concealToggle = document.getElementById('concealToggle');
     var concealLabel = document.getElementById('concealLabel');
     var container = document.getElementById('sentence-container');
-    var renderRevealableText = null;
     var shownHookHandler = null;
     var defaultExcludeWords = ['ich', 'er', 'sie'];
     var initPhraseHiding = 1;  // 1 = words start blurred, 0 = words start revealed
@@ -115,6 +114,8 @@ function formatTime(seconds) {
     var pressedShortcuts = Object.create(null);
     var autoplayStarted = false;
     var autoplayPending = false;
+    var autoplayRequested = false;
+    var autoplayReady = false;
     var activeWordIndex = -1;
     var wordEntries = [];
     var seekResumeTimeoutId = null;
@@ -122,13 +123,19 @@ function formatTime(seconds) {
     var initAutoplayFrameId = null;
     var hasHandledLoadedMetadata = false;
 
-    try {
-        window.__ls2BlurRevealPromise = window.__ls2BlurRevealPromise || import('./_blurReveal.js');
-        var blurRevealModule = await window.__ls2BlurRevealPromise;
-        if (blurRevealModule && typeof blurRevealModule.renderRevealableText === 'function') {
-            renderRevealableText = blurRevealModule.renderRevealableText;
-        }
-    } catch (e) { /* fall back to local masking */ }
+    shownHookHandler = function() {
+        if (isStaleRender()) return;
+        autoplayRequested = true;
+        clearPendingAnimationFrames();
+        shownHookFrameId = requestAnimationFrame(function() {
+            shownHookFrameId = null;
+            maybeStartAutoplay();
+        });
+    };
+
+    if (globalThis.onShownHook && typeof globalThis.onShownHook.push === 'function') {
+        globalThis.onShownHook.push(shownHookHandler);
+    }
 
     // =====================================================
     // 0. LOAD EXCLUDE-WORDS (words that stay revealed)
@@ -187,14 +194,17 @@ function formatTime(seconds) {
         if (p && typeof p.then === 'function') {
             return p.then(function() {
                 if (isStaleRender()) return false;
+                window.__listening2LastAutoplayError = null;
                 setPlayButtonState(true);
                 return true;
-            }).catch(function() {
+            }).catch(function(error) {
                 if (isStaleRender()) return false;
+                window.__listening2LastAutoplayError = error;
                 setPlayButtonState(false);
                 return false;
             });
         }
+        window.__listening2LastAutoplayError = null;
         setPlayButtonState(true);
         return Promise.resolve(true);
     }
@@ -288,20 +298,24 @@ function formatTime(seconds) {
         playFromCurrentPosition();
     }
 
-    function getWordTextParts(text) {
+    function maskWordText(text, revealedCount) {
         var value = text == null ? '' : String(text);
-        if (!value) {
-            return { first: '', rest: '' };
+        var lettersToReveal = Math.max(0, revealedCount || 0);
+        var output = '';
+        for (var i = 0; i < value.length; i++) {
+            var char = value.charAt(i);
+            if (!/\p{L}/u.test(char)) {
+                output += char;
+                continue;
+            }
+            if (lettersToReveal > 0) {
+                output += char;
+                lettersToReveal--;
+            } else {
+                output += '_';
+            }
         }
-        return {
-            first: value.charAt(0),
-            rest: value.slice(1)
-        };
-    }
-
-    function maskWordText(text) {
-        var parts = getWordTextParts(text);
-        return parts.first + new Array(parts.rest.length + 1).join('•');
+        return output;
     }
 
     function getWordLetterCount(text) {
@@ -322,12 +336,11 @@ function formatTime(seconds) {
         }
         var safeRevealCount = Math.max(0, Math.min(revealedCount, totalLetters));
         wordEl.setAttribute('data-revealed', safeRevealCount.toString());
-
-        if (renderRevealableText) {
-            wordEl.replaceChildren(renderRevealableText(original, safeRevealCount, excludeSet));
-        } else {
-            wordEl.textContent = safeRevealCount >= totalLetters ? original : maskWordText(original);
-        }
+        var normalizedOriginal = original.trim().toLowerCase();
+        var shouldAlwaysReveal = excludeSet.has(normalizedOriginal);
+        wordEl.textContent = shouldAlwaysReveal || safeRevealCount >= totalLetters
+            ? original
+            : maskWordText(original, safeRevealCount);
     }
 
     function applyWordVisibility(wordEl) {
@@ -521,15 +534,21 @@ function formatTime(seconds) {
         updateSentenceHighlight();
     }
 
-    function requestAutoplay() {
-        if (isStaleRender() || autoplayStarted || autoplayPending) return;
+    function maybeStartAutoplay() {
+        if (isStaleRender() || !autoplayReady || !hasHandledLoadedMetadata || !autoplayRequested || autoplayStarted || autoplayPending) return;
         autoplayPending = true;
         startAtFirstSentence();
         playFromCurrentPosition().then(function(didPlay) {
             if (isStaleRender()) return;
             autoplayPending = false;
             autoplayStarted = !!didPlay;
+            autoplayRequested = !didPlay;
         });
+    }
+
+    function requestAutoplay() {
+        autoplayRequested = true;
+        maybeStartAutoplay();
     }
 
     function restartFromBeginning() {
@@ -614,19 +633,6 @@ function formatTime(seconds) {
     document.addEventListener('keydown', shortcutHandler, true);
     document.addEventListener('keyup', shortcutReleaseHandler, true);
 
-    shownHookHandler = function() {
-        if (isStaleRender()) return;
-        clearPendingAnimationFrames();
-        shownHookFrameId = requestAnimationFrame(function() {
-            shownHookFrameId = null;
-            requestAutoplay();
-        });
-    };
-
-    if (globalThis.onShownHook && typeof globalThis.onShownHook.push === 'function') {
-        globalThis.onShownHook.push(shownHookHandler);
-    }
-
     window.__ls2RehydratePlayer = function(options) {
         rehydratePlayer(options);
     };
@@ -701,6 +707,8 @@ function formatTime(seconds) {
             initializeWord(wordEl, groupIdx);
         });
     });
+    autoplayReady = true;
+    maybeStartAutoplay();
 
     // =====================================================
     // 4. HELPER: Update sentence group visual highlights

@@ -36,7 +36,7 @@ lifecycle:
   --ls-space-marker: 24px;
   --ls-opacity-played: 0.6;
   --ls-opacity-marker: 0.4;
-  --ls-player-height-mobile: 155px;
+  --ls-player-height-mobile: 340px;
 }
 
 /* ── Base card ── */
@@ -172,6 +172,19 @@ lifecycle:
   line-height: 1.6;
 }
 
+.card img,
+.card svg,
+.card canvas {
+  display: block;
+  max-width: 100%;
+  width: min(100%, 32rem);
+  height: auto;
+  max-height: min(40vh, 20rem);
+  object-fit: contain;
+  margin: var(--ls-space-sm) auto;
+  box-sizing: border-box;
+}
+
 /* ── Instruction footer ── */
 .instruction {
   font-size: 12px;
@@ -268,6 +281,13 @@ lifecycle:
     display: block;
     height: calc(var(--ls-player-height-mobile) + env(safe-area-inset-bottom));
     width: 100%;
+  }
+
+  .card img,
+  .card svg,
+  .card canvas {
+    width: 100%;
+    max-height: min(26vh, 14rem);
   }
 }
 
