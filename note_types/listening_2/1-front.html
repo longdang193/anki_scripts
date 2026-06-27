@@ -28,7 +28,7 @@
         <div class="switch-wrapper">
             <span>Auto-stop per sentence:</span>
             <label class="switch">
-                <input type="checkbox" id="autoStopToggle" checked> <span class="slider"></span>
+                <input type="checkbox" id="autoStopToggle"> <span class="slider"></span>
             </label>
             <span id="autoStopLabel" style="font-weight: bold; color: var(--ls-color-active, #2196F3);">On</span>
         </div>
@@ -685,7 +685,7 @@ function formatTime(seconds) {
         setToggleLabel(autoStopToggle, autoStopLabel);
     };
 
-    concealToggle.checked = !initPhraseHiding;
+    concealToggle.checked = true;  // default: show concealed words; Change to !initPhraseHiding to hide words at first
     concealToggle.onchange = function() {
         setToggleLabel(concealToggle, concealLabel);
         refreshWordVisibility();
