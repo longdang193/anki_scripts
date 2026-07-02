@@ -172,6 +172,10 @@ lifecycle:
   line-height: 1.6;
 }
 
+.sentence-group {
+  scroll-margin-block: var(--ls-space-md);
+}
+
 .card img,
 .card svg,
 .card canvas {
@@ -281,6 +285,10 @@ lifecycle:
     display: block;
     height: calc(var(--ls-player-height-mobile) + env(safe-area-inset-bottom));
     width: 100%;
+  }
+
+  .sentence-group {
+    scroll-margin-bottom: calc(var(--ls-player-height-mobile) + env(safe-area-inset-bottom) + var(--ls-space-md));
   }
 
   .card img,

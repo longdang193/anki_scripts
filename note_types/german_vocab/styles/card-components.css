@@ -61,34 +61,43 @@
   text-transform: lowercase;
 }
 
-.gv-gender-band[data-gender*="der/die"],
-.gv-gender-band[data-gender*="die/der"] {
+.gv-gender-band[data-gender="der/die"] {
   background: linear-gradient(to right, #001d6c 50%, #c6285d 50%);
 }
 
-.gv-gender-band[data-gender*="der/das"],
-.gv-gender-band[data-gender*="das/der"] {
+.gv-gender-band[data-gender="die/der"] {
+  background: linear-gradient(to right, #c6285d 50%, #001d6c 50%);
+}
+
+.gv-gender-band[data-gender="der/das"] {
   background: linear-gradient(to right, #001d6c 50%, #673ab7 50%);
 }
 
-.gv-gender-band[data-gender*="die/das"],
-.gv-gender-band[data-gender*="das/die"] {
+.gv-gender-band[data-gender="das/der"] {
+  background: linear-gradient(to right, #673ab7 50%, #001d6c 50%);
+}
+
+.gv-gender-band[data-gender="die/das"] {
   background: linear-gradient(to right, #c6285d 50%, #673ab7 50%);
+}
+
+.gv-gender-band[data-gender="das/die"] {
+  background: linear-gradient(to right, #673ab7 50%, #c6285d 50%);
 }
 
 .gv-gender-band[data-gender*="plural"] {
   background: #455a64;
 }
 
-.gv-gender-band[data-gender*="der"] {
+.gv-gender-band[data-gender="der"] {
   background: #001d6c;
 }
 
-.gv-gender-band[data-gender*="die"] {
+.gv-gender-band[data-gender="die"] {
   background: #c6285d;
 }
 
-.gv-gender-band[data-gender*="das"] {
+.gv-gender-band[data-gender="das"] {
   background: #673ab7;
 }
 

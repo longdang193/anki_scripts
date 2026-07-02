@@ -323,7 +323,7 @@
 
 <script>
   document.querySelectorAll(".gv-gender-band").forEach((el) => {
-    el.dataset.gender = (el.textContent || "").trim().toLowerCase();
+    el.dataset.gender = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, "");
   });
 
   (function setupDictionaries() {

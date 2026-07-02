@@ -28,4 +28,43 @@ assert.ok(
   "listening_2 front should use lightweight local masking instead of blurReveal import",
 );
 
+assert.ok(
+  template.includes("function scrollCurrentSentenceIntoView()"),
+  "listening_2 front should define sentence auto-scroll helper",
+);
+
+assert.ok(
+  template.includes("group.div.scrollIntoView"),
+  "listening_2 front should scroll active sentence into view",
+);
+
+assert.ok(
+  template.includes("scrollCurrentSentenceIntoView();"),
+  "listening_2 front should trigger sentence auto-scroll when highlight changes",
+);
+
+assert.ok(
+  template.includes("var toggleDefaults = {"),
+  "listening_2 front should define centralized toggle defaults",
+);
+
+assert.ok(
+  template.includes("clickToRead: true") &&
+    template.includes("autoStop: false") &&
+    template.includes("showConcealedWords: true"),
+  "listening_2 front toggle defaults should live in one object",
+);
+
+assert.ok(
+  template.includes("toggleSwitch.checked = toggleDefaults.clickToRead;") &&
+    template.includes("autoStopToggle.checked = toggleDefaults.autoStop;") &&
+    template.includes("concealToggle.checked = toggleDefaults.showConcealedWords;"),
+  "listening_2 front should initialize toggles from centralized defaults",
+);
+
+assert.ok(
+  template.includes('<input type="checkbox" id="audioToggle">'),
+  "listening_2 front audio toggle markup should not hardcode checked state",
+);
+
 console.log("listening_2 front autoplay invariants OK");
