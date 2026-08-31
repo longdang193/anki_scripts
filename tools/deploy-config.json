@@ -9,7 +9,8 @@
     "src/hintReveal.js": "_gv_hintReveal.js",
     "src/domUtils.js": "_domUtils.js",
     "src/stringUtils.js": "_stringUtils.js",
-    "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js"
+    "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js",
+    "packages/cloze_anything/_cloze_anything_0.5.js": "_cloze_anything_0.5.js"
   },
   "sharedData": {
     "src/blur-exclude-words.txt": "_gv_blur-exclude-words.txt"
