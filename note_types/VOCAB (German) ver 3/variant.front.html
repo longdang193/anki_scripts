@@ -94,7 +94,9 @@
 <div id="word"      style="display: none;" class="linkRender">{{edit:word}}</div>
 <div id="differentForms" style="display: none;" class="linkRender">{{word_variants}}</div>
 
-<script>
+<script type="module">
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+
   // --- Blurs key words in context examples instead of bolding them ---
   function blurMatchingContext() {
     const wordEl = document.getElementById('word');
@@ -163,29 +165,14 @@
     });
   }
 
-  // --- Turns every [(…)] into a hoverable pronunciation dot ---
-  function wrapPronunciationsInContexts() {
-    document.querySelectorAll('.hide_context').forEach(el => {
-      if (el.dataset.processedPronunciation) return;
-      el.innerHTML = el.innerHTML.replace(
-        /\[\(\s*([^)\]]+?)\s*\)\]/g,
-        (_, pron) => `
-          <span class="pronunciation-tooltip">
-            <span class="tooltiptext">${pron.trim()}</span>
-          </span>`
-      );
-      el.dataset.processedPronunciation = 'true';
-    });
-  }
-
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       blurMatchingContext();
-      wrapPronunciationsInContexts();
+      wrapPronunciations();
     });
   } else {
     blurMatchingContext();
-    wrapPronunciationsInContexts();
+    wrapPronunciations();
   }
 </script>
 

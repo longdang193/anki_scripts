@@ -70,7 +70,10 @@ assert.doesNotMatch(read("variant.front.html"), /_7\.1\.1_dist_wavesurfer|_regio
 assert.doesNotMatch(read("variant.front.html"), /import\s+(?:WaveSurfer|RegionsPlugin)\s+from/);
 assert.doesNotMatch(read("variant.front.html"), /<style[\s>]/i);
 assert.match(read("variant.front.html"), /import\s+initPlayer\s+from\s+["']\.\/_player\.js["']/);
-assert.match(read("word.back.html"), /\{\{#word_variants_question_note\}\}/);
+assert.match(
+  read("word.back.html"),
+  /\{\{\^show_reverse\}\}[\s\S]*\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}[\s\S]*\{\{\/show_reverse\}\}/
+);
 assert.match(read("word.back.html"), /const html = el\.innerHTML;/);
 assert.match(read("word.back.html"), /linksRendered/);
 const wordBack = read("word.back.html");
@@ -106,6 +109,18 @@ for (const file of ["word.front.html", "word.back.html", "speaking.front.html", 
 const tooltips = fs.readFileSync(path.join(root, "src", "pronunciationTooltips.js"), "utf8");
 assert.match(tooltips, /TOOLTIP_RX\.test\(html\)/);
 assert.doesNotMatch(tooltips, /showBullet|•/);
+assert.doesNotMatch(
+  tooltips,
+  /const renderTooltip = \(content\) => `\s*\n/,
+  "tooltip markup must not inject line breaks into pre-line reveal containers"
+);
+const variant = read("variant.front.html");
+assert.match(
+  variant,
+  /<script type="module">\s+import\s+\{\s*wrapPronunciations\s*\}\s+from\s+["']\.\/\_pronunciationTooltips\.js["'];[\s\S]*function blurMatchingContext/
+);
+assert.match(variant, /wrapPronunciations\(\)/);
+assert.doesNotMatch(variant, /wrapPronunciationsInContexts/);
 
 const speaking = read("speaking.front.html");
 assert.equal((speaking.match(/\{\{#de_1_speaking\}\}/g) ?? []).length, 1);

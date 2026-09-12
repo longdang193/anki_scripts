@@ -2,11 +2,7 @@ import { isProcessed, markProcessed } from "./_domUtils.js";
 
 const TOOLTIP_RX = /\[\(\s*([^)\]]+?)\s*\)\]/g;
 
-const renderTooltip = (content) => `
-  <span class="pronunciation-tooltip">
-    <span class="tooltiptext">${content.trim()}</span>
-  </span>
-`;
+const renderTooltip = (content) => `<span class="pronunciation-tooltip"><span class="tooltiptext">${content.trim()}</span></span>`;
 
 export function wrapPronunciations(rootSelector = ".hide_context") {
   document.querySelectorAll(rootSelector).forEach((element) => {
