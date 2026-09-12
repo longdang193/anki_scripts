@@ -17,11 +17,11 @@ globalThis.document = {
 const { initAudioReplay } = await import(
   `${pathToFileURL("src/audioAutoplay.js").href}?test=${Date.now()}`
 );
-const cleanup = initAudioReplay({ selector: "#audiomoney", key: "5" });
+const cleanup = initAudioReplay({ selector: "#audiomoney", key: "9" });
 const replay = listeners.get("keydown");
 
 replay({
-  key: "5",
+  key: "9",
   target: { tagName: "BODY" },
   preventDefault: () => { prevented = true; }
 });
@@ -29,7 +29,7 @@ assert.equal(playCount, 1);
 assert.equal(prevented, true);
 
 replay({
-  key: "5",
+  key: "9",
   target: { tagName: "INPUT" },
   preventDefault: () => { throw new Error("input shortcut should be ignored"); }
 });

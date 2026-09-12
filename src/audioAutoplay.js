@@ -6,7 +6,7 @@ const clickPronunciation = (selector) => {
 
 const replayKeyboardRegistry = new Map();
 
-export function initAudioReplay({ selector = "#audiomoney", key = "5" } = {}) {
+export function initAudioReplay({ selector = "#audiomoney", key = "9" } = {}) {
   const keyLower = String(key).toLowerCase();
   replayKeyboardRegistry.get(keyLower)?.();
 

@@ -94,13 +94,13 @@ assert.match(autoplay, /export function initAudioReplay/);
 assert.match(autoplay, /event\.key.*toLowerCase\(\).*!==.*keyLower/);
 
 for (const file of ["word.front.html", "word-reverse.front.html", "speaking.front.html"]) {
-  assert.match(read(file), /keyboardKey:\s*["']6["']/);
+  assert.match(read(file), /keyboardKey:\s*["']8["']/);
 }
 
 for (const file of ["word.front.html", "word.back.html", "speaking.front.html", "speaking.back.html", "listening.front.html"]) {
   const html = read(file);
   assert.match(html, /initAudioReplay/);
-  assert.match(html, /key:\s*["']5["']/);
+  assert.match(html, /key:\s*["']9["']/);
 }
 
 const tooltips = fs.readFileSync(path.join(root, "src", "pronunciationTooltips.js"), "utf8");
