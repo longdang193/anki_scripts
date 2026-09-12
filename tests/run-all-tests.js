@@ -19,6 +19,7 @@ const tests = [
   'test-import-paths.js',
   'test-deployment-config.js',
   'test-vocab-german-v3-contract.js',
+  'test-audio-replay.js',
   'test-module-exports.js',
   'test-cloze-anything-contract.js'
 ];

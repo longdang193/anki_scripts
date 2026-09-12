@@ -7,25 +7,11 @@
 {{/de_1_audio}}
 
 <!-- SOUND SETTING -->
-<script>
-(() => {
+<script type="module">
+import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";
 
-async function playMoney() {
-
-  let x = document.querySelector("#audiomoney .soundLink, #audiomoney .replaybutton");
-  if (x) {
-    console.log("going to click money...");
-    x.click();
-    console.log("clicked on money");
-  }
-
-}
-if (onShownHook !== undefined) {
- onShownHook.push(playMoney);
-}
-
-
-})();
+initPronunciationAutoplay({ selector: "#audiomoney" });
+initAudioReplay({ selector: "#audiomoney", key: "5" });
 </script>
 
 <!-- WAVE FORM -->

@@ -239,7 +239,10 @@
 <script type="module">
   import { boldMatchingContext } from "./_contextHighlighter.js";
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { initAudioReplay } from "./_audioAutoplay.js";
   import { applySeparators } from "./_separators.js";
+
+  initAudioReplay({ selector: "#audiomoney", key: "5" });
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>

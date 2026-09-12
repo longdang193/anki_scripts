@@ -53,7 +53,7 @@
 
 <script type="module">
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
-  import { initPronunciationAutoplay } from "./_audioAutoplay.js";
+  import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";
   
   // Initialize pronunciation tooltips
   wrapPronunciations(".sa2-expression-text", false);
@@ -61,6 +61,7 @@
   
   // Initialize audio autoplay
   initPronunciationAutoplay({ selector: "#audiomoney" });
+  initAudioReplay({ selector: "#audiomoney", key: "5" });
 </script>
 
 {{#de_1_wave}}

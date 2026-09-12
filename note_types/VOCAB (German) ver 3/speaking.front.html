@@ -13,7 +13,7 @@
   </div>
 
   <button id="hint-button" class="hint-button" type="button">
-    Show Hint (L)
+    Show Hint (6)
   </button>
   
   <div id="audiomoney" class="sa2-audio-container linkRender">
@@ -31,7 +31,7 @@
 <script type="module">
   import { initHintReveal } from "./_gv_hintReveal.js";
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
-  import { initPronunciationAutoplay } from "./_audioAutoplay.js";
+  import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";
 
   const hintButton = document.getElementById("hint-button");
 
@@ -46,12 +46,13 @@
     mode: "progressive",
     step: 1,
 		initialReveal: 1,
-    keyboardKey: "l",
+    keyboardKey: "6",
     button: "#hint-button"
   });
 
   wrapPronunciations("#de-container", false);
   initPronunciationAutoplay({ selector: "#audiomoney" });
+  initAudioReplay({ selector: "#audiomoney", key: "5" });
 
   // On mobile with sticky player, keep the hint button visible above the player.
   const positionHintButtonForMobile = () => {

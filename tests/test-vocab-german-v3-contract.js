@@ -90,6 +90,18 @@ assert.match(read("styles/card-components.css"), /\.hint-reveal-render\s*\{[\s\S
 const autoplay = fs.readFileSync(path.join(root, "src", "audioAutoplay.js"), "utf8");
 assert.match(autoplay, /if\s*\(globalThis\.onShownHook\?\.push\)/);
 assert.match(autoplay, /else\s*\{[\s\S]*schedulePlay\(play\)/);
+assert.match(autoplay, /export function initAudioReplay/);
+assert.match(autoplay, /event\.key.*toLowerCase\(\).*!==.*keyLower/);
+
+for (const file of ["word.front.html", "word-reverse.front.html", "speaking.front.html"]) {
+  assert.match(read(file), /keyboardKey:\s*["']6["']/);
+}
+
+for (const file of ["word.front.html", "word.back.html", "speaking.front.html", "speaking.back.html", "listening.front.html"]) {
+  const html = read(file);
+  assert.match(html, /initAudioReplay/);
+  assert.match(html, /key:\s*["']5["']/);
+}
 
 const tooltips = fs.readFileSync(path.join(root, "src", "pronunciationTooltips.js"), "utf8");
 assert.match(tooltips, /TOOLTIP_RX\.test\(html\)/);
