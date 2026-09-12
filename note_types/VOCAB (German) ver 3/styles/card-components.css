@@ -27,7 +27,46 @@
   display: inline-block;
 }
 
+.hint-reveal-render {
+  white-space: pre-line;
+}
+
 /* Tooltip styles are imported from _tooltip-shared.css */
+
+.blurred-rest {
+  display: inline-block;
+  filter: blur(10px);
+  white-space: pre;
+}
+
+.cover {
+  display: inline-block;
+  background-color: orange;
+  color: black;
+  cursor: pointer;
+  padding: 0 5px;
+}
+
+.hidden-content {
+  display: none;
+}
+
+.section-title {
+  color: #a1aeb1;
+  text-decoration: none;
+}
+
+.gv-variant-question-note {
+  font-family: var(--gv-font-body);
+  font-size: 25px;
+  text-align: center;
+}
+
+.blurred {
+  display: inline-block;
+  filter: blur(5px);
+  white-space: pre;
+}
 
 .gv-head-meta {
   display: flex;

@@ -1,9 +1,7 @@
 {{#de_1_speaking}}
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
-{{#de_1_speaking}}
 <link rel="stylesheet" href="_player.css">
-{{/de_1_speaking}}
 
 <section class="sa2-card">  
   <div id="de-container" class="sa2-expression-text">
@@ -82,11 +80,13 @@
     }
   };
 
+  window.__gvSpeakingResizeCleanup?.();
   positionHintButtonForMobile();
   window.addEventListener("resize", positionHintButtonForMobile);
+  window.__gvSpeakingResizeCleanup = () =>
+    window.removeEventListener("resize", positionHintButtonForMobile);
 </script>
 
-{{#de_1_speaking}}
 <!-- Keeps last content visible above the sticky player on mobile -->
 <div id="playerSafetySpacer" aria-hidden="true"></div>
 
@@ -136,5 +136,4 @@
     pauseMarks: "".trim()
   });
 </script>
-{{/de_1_speaking}}
 {{/de_1_speaking}}

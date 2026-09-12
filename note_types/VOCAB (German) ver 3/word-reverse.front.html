@@ -54,7 +54,7 @@
 
 <script type="module">
   import { initHintReveal } from "./_gv_hintReveal.js";
-  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
@@ -71,7 +71,7 @@
     "contextDe4"
   ];
 
-  wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4", true);
+  wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4");
 
   // Progressive mode: reveal letters one at a time
   initHintReveal({

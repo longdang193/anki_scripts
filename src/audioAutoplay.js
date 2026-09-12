@@ -17,8 +17,7 @@ export function initPronunciationAutoplay({ selector = "#audiomoney" } = {}) {
 
   if (globalThis.onShownHook?.push) {
     globalThis.onShownHook.push(play);
+  } else {
+    schedulePlay(play);
   }
-
-  schedulePlay(play);
 }
-

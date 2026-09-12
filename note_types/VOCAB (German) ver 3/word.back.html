@@ -1,3 +1,8 @@
+{{#word_variants_question_note}}
+<div class="gv-variant-question-note">{{word_variants_question_note}}</div>
+<hr>
+{{/word_variants_question_note}}
+
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
@@ -23,6 +28,10 @@
   <section class="gv-section gv-phonetics linkRender">
     {{edit:word_ipa}}
   </section>
+
+  {{#de_1_audio}}
+  <div class="gv-context-audio linkRender" id="audiomoney">{{de_1_audio}}</div>
+  {{/de_1_audio}}
 
   <section class="gv-section gv-pronunciation linkRender">
     {{word_audio}}
@@ -77,9 +86,6 @@
       <div class="gv-context-line">
         <span class="hide_context linkRender">{{edit:de_1}}</span>
       </div>
-      {{#de_1_audio}}
-      <div class="gv-context-audio linkRender" id="audiomoney">{{de_1_audio}}</div>
-      {{/de_1_audio}}
     </div>
     {{/de_1}}
     {{#en_1}}
@@ -231,10 +237,9 @@
 </section>
 
 <script type="module">
-  import { boldMatchingContext } from "./_gv_contextHighlighter.js";
-  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
-  import { initPronunciationAutoplay } from "./_gv_audioAutoplay.js";
-  import { applySeparators } from "./_gv_separators.js";
+  import { boldMatchingContext } from "./_contextHighlighter.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { applySeparators } from "./_separators.js";
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
@@ -249,7 +254,6 @@
   boldMatchingContext(data);
   wrapPronunciations();
   wrapPronunciations(".gv-forms-value");
-  initPronunciationAutoplay({ selector: "#audiomoney" });
   applySeparators({
     selector: "[data-separators]",
     itemClass: "gv-separator-item"
@@ -355,7 +359,10 @@
     if (window.AnkiNoteLinkerIsActive) return;
     const renderLinks = () => {
       document.querySelectorAll(".linkRender").forEach((el) => {
-        el.innerHTML = el.innerHTML.replace(
+        if (el.dataset.linksRendered === "true") return;
+        const html = el.innerHTML;
+        if (!/\[((?:[^\[]|\\\[)*)\|nid\d{13}\]/.test(html)) return;
+        el.innerHTML = html.replace(
           /\[((?:[^\[]|\\\[)*)\|nid(\d{13})\]/g,
           (match, title, nid) => {
             title = title.replace(/\\\[/g, "[");
@@ -379,6 +386,7 @@
             return `<a class="noteLink" href="${href}">${title}</a>`;
           }
         );
+        el.dataset.linksRendered = "true";
       });
     };
 

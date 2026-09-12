@@ -3,17 +3,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <style>
-    .blurred-rest {
-      display: inline-block;
-      filter: blur(10px);
-      white-space: pre;
-    }
-    .linkRender span {
-      margin: 0 4px;
-      white-space: pre;
-    }
-  </style>
+  <link rel="stylesheet" href="_gv_card-base.css">
+  <link rel="stylesheet" href="_gv_card-components.css">
 </head>
 <body>
 
@@ -64,63 +55,6 @@
 {{/verb_forms}}
 
 <br>
-
-<style>
-  .cover {
-    display: inline-block;
-    background-color: orange;
-    color: black;
-    cursor: pointer;
-    padding: 0 5px;
-  }
-  .hidden-content {
-    display: none;
-  }
-  .section-title {
-    color: #a1aeb1;
-    text-decoration: none;
-    /* font-weight: ; /* Specify or remove (e.g., bold) */
-  }
-
-  /* --- our new “blur matched words” class --- */
-  .blurred {
-    display: inline-block;
-    filter: blur(5px);
-    white-space: pre;
-  }
-
-  /* --- Pronunciation Dot + Tooltip --- */
-  .pronunciation-tooltip {
-    position: relative;
-    display: inline-block;
-    width: 0.5em;
-    height: 0.5em;
-    border-radius: 50%;
-    background-color: #777;
-    vertical-align: middle;
-    cursor: pointer;
-  }
-  .pronunciation-tooltip .tooltiptext {
-    visibility: hidden;
-    background-color: #333;
-    color: #fff;
-    text-align: center;
-    border-radius: 4px;
-    padding: 5px 8px;
-    position: absolute;
-    bottom: 125%;
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    z-index: 10;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .pronunciation-tooltip:hover .tooltiptext {
-    visibility: visible;
-    opacity: 1;
-  }
-</style>
 
 {{#de_1}}
   <div id="contextShuffled" style="display: none;" class="linkRender">{{de_1}}</div>
@@ -267,268 +201,55 @@
 
 
 {{#word_wave}}
-<!-- WAVE FORM -->
+<link rel="stylesheet" href="_player.css">
+
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<div id="playerContainer">
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.2)">0.2</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+  <div id="timestamp">0.0</div>
+
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-0.5s (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.2)">0.2x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
 
 <script type="module">
-  import WaveSurfer from '/_7.1.1_dist_wavesurfer.esm.js';
-  import RegionsPlugin from '/_regions.esm.min.js'; // Import the Regions Plugin
+  import initPlayer from "./_player.js";
 
-  let audioUrl = '{{word_wave}}';
-
-  // Clean up audioUrl to create a properly processed URL
-  audioUrl = audioUrl.replace('[sound:', '');
-  let url_processed = `${audioUrl}`.replace('}', '').trim();
-
-  window.currentWaveSurfer = null;
-
-  function createWaveSurfer(url) {
-    // If there is an existing instance, destroy it
-    if (window.currentWaveSurfer) {
-      window.currentWaveSurfer.destroy();
-      window.currentWaveSurfer = null;
+  initPlayer({
+    wave: "{{word_wave}}".trim(),
+    start01: "0.1",
+    initialRate: 0.8,
+    regionPadding: 0.1,
+    skipBackwardSeconds: 0.5,
+    dragSelection: true,
+    keyboard: {
+      skipBackward: "h",
+      prevMark: "__disabled__",
+      skipForward: "k",
+      playPause: "j",
+      longBack: ["l", "p"]
     }
-
-    // Initialize a new WaveSurfer instance without media controls
-    const wavesurfer = WaveSurfer.create({
-      container: '#waveform',
-      waveColor: 'gray',
-      progressColor: 'orange',
-      backend: 'WebAudio', // Use WebAudio backend to avoid media controls on mobile
-      url: url,
-      autoplay: false,
-    });
-
-    // Initialize the Regions plugin
-    const wsRegions = wavesurfer.registerPlugin(
-      RegionsPlugin.create({
-        dragSelection: true, // Enable region selection by dragging
-      })
-    );
-
-    let currentRegion = null; // Variable to store the active region
-
-    // Set the playback rate to 0.8 and add a default region
-    wavesurfer.on('ready', function () {
-      wavesurfer.setPlaybackRate(0.8);
-
-      // Add a default region spanning the entire audio
-      const defaultRegion = wsRegions.addRegion({
-        id: 'default-region',
-        start: 0.1,
-        end: wavesurfer.getDuration() - 0.1,
-        color: 'hsla(400, 100%, 30%, 0.25)',
-        drag: true, // Allow dragging of the region
-        resize: true, // Allow resizing of the region
-      });
-
-      // Set the current region to the default region
-      currentRegion = defaultRegion;
-    });
-
-    window.currentWaveSurfer = wavesurfer;
-
-    // Update currentRegion when a region is clicked
-    wsRegions.on('region-click', function (region, e) {
-      e.stopPropagation();
-      currentRegion = region;
-    });
-
-    // Function to play or pause within the current region
-    function playPause() {
-      if (currentRegion) {
-        if (wavesurfer.isPlaying()) {
-          wavesurfer.pause();
-        } else {
-          // Play within the region
-          wavesurfer.play(currentRegion.start, currentRegion.end);
-        }
-      } else {
-        // No region selected, use normal play/pause
-        wavesurfer.playPause();
-      }
-    }
-
-    // Function to stop playback and reset the playhead to the beginning
-    function stopPlayback() {
-      wavesurfer.stop(); // Stops the audio and resets the playhead to 0
-    }
-
-    // Stop playback at the end of the region
-    wavesurfer.on('timeupdate', function (currentTime) {
-      if (currentRegion && currentTime > currentRegion.end) {
-        wavesurfer.pause();
-        wavesurfer.seekTo(currentRegion.start / wavesurfer.getDuration());
-      }
-    });
-
-    // Play audio on waveform interaction, respecting the current region
-    window.currentWaveSurfer.on('interaction', () => {
-      if (currentRegion) {
-        wavesurfer.play(currentRegion.start, currentRegion.end);
-      } else {
-        wavesurfer.play();
-      }
-    });
-
-    // Function to reset the region to span the entire audio
-    function resetRegion() {
-      wsRegions.clearRegions(); // Remove all existing regions
-      const defaultRegion = wsRegions.addRegion({
-        id: 'default-region',
-        start: 0.1,
-        end: wavesurfer.getDuration() - 0.1,
-        color: 'hsla(400, 100%, 30%, 0.25)',
-        drag: true,
-        resize: true,
-      });
-      currentRegion = defaultRegion; // Update the current region
-    }
-
-    // Expose control functions globally
-    window.playPause = playPause;
-    window.stopPlayback = stopPlayback; // Expose stopPlayback to the global scope
-    window.resetRegion = resetRegion; // Expose resetRegion to the global scope
-  }
-
-  // Initialize the first audio
-  createWaveSurfer(url_processed);
-
-  // Hotkey event binding
-  if (!window.eventBound) {
-    document.addEventListener('keydown', function (e) {
-      switch (e.keyCode) {
-        case 72: // h key, skip backward by 0.5 seconds
-          window.currentWaveSurfer.skip(-0.5);
-          break;
-        case 74: // j key, play/pause
-          window.playPause();
-          break;
-        case 75: // k key, skip forward by 0.5 seconds
-          window.currentWaveSurfer.skip(0.5);
-          break;
-        case 76: // l key, skip backward by a larger amount
-        case 80: // p key, skip backward by 100 seconds
-          window.currentWaveSurfer.skip(-100);
-          break;
-      }
-    });
-    window.eventBound = true;
-  }
-
-  // Expose global functions to switch audio files dynamically
-  window.loadNewAudio = function (newAudioUrl) {
-    let newUrlProcessed = `${newAudioUrl}`.replace('[sound:', '').replace('}', '').trim();
-    console.log('Loading new audio:', newUrlProcessed); // Debugging new URL
-    createWaveSurfer(newUrlProcessed); // Recreate the WaveSurfer instance with the new audio URL
-  };
-
-    function setSpeed(speed) {
-        window.currentWaveSurfer.setPlaybackRate(speed);
-    }
-
-    window.setSpeed = setSpeed;
-
-  // Play/Pause button event listener
-  document.getElementById('playPauseButton').addEventListener('click', function () {
-    window.playPause();
   });
-
-  // Stop button event listener
-  document.getElementById('stopButton').addEventListener('click', function () {
-    window.stopPlayback();
-  });
-
-// Add event listener for skip backward button
-document.getElementById('skipBackwardButton').addEventListener('click', function () {
-  window.currentWaveSurfer.skip(-0.5); // Skip backward by 0.5 seconds
-});
-
-
 </script>
-
-<!-- Speed control buttons -->
-
-    <style>
-        /* Style the Play/Pause button */
-        #playPauseButton {
-            background-color: #4CAF50; /* Green background */
-            color: ;              /* White text */
-            text-shadow: 2px 2px 10px white;
-            border: none;              /* Remove default border */
-            padding: 8px 12px;        /* Add some padding */
-            text-align: center;        /* Center text */
-            font-size: 14px;           /* Increase font size */
-            cursor: pointer;           /* Pointer cursor on hover */
-            border-radius: 5px;        /* Rounded corners */
-        }
-
-        /* Style the Stop button */
-        #stopButton {
-            background-color: #F44336; /* Red background */
-            color: ;              /* White text */
-            text-shadow: 2px 2px 10px white;
-            border: none;              /* Remove default border */
-            padding: 8px 12px;        /* Add some padding */
-            text-align: center;        /* Center text */
-            font-size: 14px;           /* Increase font size */
-            cursor: pointer;           /* Pointer cursor on hover */
-            border-radius: 5px;        /* Rounded corners */
-            margin-left: 10px;         /* Add spacing between buttons */
-        }
-
-        #resetRegionButton {
-            background-color: orange; /* Orange background */
-            color: ;              /* White text */
-            text-shadow: 2px 2px 10px white;
-            border: none;              /* Remove default border */
-            padding: 8px 12px;        /* Add some padding */
-            text-align: center;        /* Center text */
-            font-size: 14px;           /* Increase font size */
-            cursor: pointer;           /* Pointer cursor on hover */
-            border-radius: 5px;        /* Rounded corners */
-            margin-left: 10px;         /* Add spacing between buttons */
-        }
-
-
-
-        #skipBackwardButton {
-            background-color: gray; /* Orange background */
-            color: ;              /* White text */
-            text-shadow: 2px 2px 10px white;
-            border: none;              /* Remove default border */
-            padding: 8px 12px;        /* Add some padding */
-            text-align: center;        /* Center text */
-            font-size: 14px;           /* Increase font size */
-            cursor: pointer;           /* Pointer cursor on hover */
-            border-radius: 5px;        /* Rounded corners */
-            margin-left: 10px;         /* Add spacing between buttons */
-        }
-
-        /* Change background color on hover */
-        #stopButton:hover {
-            background-color: #D32F2F; /* Darker red on hover */
-        }
-
-    </style>
-
-
-
-<div id="waveform">
-    <!-- the waveform will be rendered here -->
-</div>
-
-
-<div>
-		<button id="skipBackwardButton">-0.5s</button> <!-- New skip backward button -->
-    <button id="playPauseButton">Play/Pause</button>
-		<button id="stopButton">Stop</button>
-    <button onclick="setSpeed(0.2)">0.2x</button>
-    <button onclick="setSpeed(0.4)">0.4x</button>
-    <button onclick="setSpeed(0.5)">0.5x</button>
-    <button onclick="setSpeed(0.6)">0.6x</button>
-    <button onclick="setSpeed(0.8)">0.8x</button>
-    <button onclick="setSpeed(1)">Normal</button>
-		<button id="resetRegionButton" onclick="resetRegion()">Reset Region</button> <!-- Added Reset Region button -->
-</div>
 {{/word_wave}}
 {{/word_variants_question}}
