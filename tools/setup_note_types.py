@@ -143,6 +143,12 @@ def get_templates_from_config(config):
     return config["templates"]
 
 
+def get_styling_from_config(config, package_dir):
+    """Read optional model-level CSS from the note type package."""
+    styling_file = config.get("styling_file")
+    return read_template_file(package_dir / styling_file) if styling_file else ""
+
+
 def create_note_type(config):
     """Create a note type with all fields and templates."""
     script_dir = Path(__file__).parent
@@ -151,6 +157,7 @@ def create_note_type(config):
 
     # Get templates from config
     templates_config = get_templates_from_config(config)
+    styling = get_styling_from_config(config, package_dir)
 
     # Read all template files
     card_templates = []
@@ -178,7 +185,7 @@ def create_note_type(config):
         "createModel",
         modelName=config["name"],
         inOrderFields=[field["name"] for field in config["fields"]],
-        css="",  # We use external CSS files
+        css=styling,
         isCloze=False,
         cardTemplates=card_templates,
     )
@@ -193,6 +200,7 @@ def update_note_type(config):
     script_dir = Path(__file__).parent
     root = script_dir.parent
     package_dir = root / "note_types" / config["package"]
+    styling = get_styling_from_config(config, package_dir)
 
     # Get current field names and add missing fields
     current_field_names = set()
@@ -322,6 +330,16 @@ def update_note_type(config):
                 else:
                     print(
                         f"  [WARNING] Could not add template '{template['Name']}': {e}")
+
+    if config.get("styling_file"):
+        try:
+            invoke(
+                "updateModelStyling",
+                model={"name": config["name"], "css": styling},
+            )
+            print("  [OK] Updated model styling")
+        except Exception as e:
+            print(f"  [WARNING] Could not update model styling: {e}")
 
     total_templates = len(templates_to_update) + len(templates_to_add)
     if total_templates > 0:

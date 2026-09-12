@@ -60,6 +60,12 @@
     {{/word_inf}}
   </div>
 
+  {{#image}}
+  <section class="gv-section gv-image">
+    <div class="main_image {{Tags}} linkRender">{{edit:image}}</div>
+  </section>
+  {{/image}}
+
   {{#meaning}}
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning</span>
@@ -208,13 +214,6 @@
     <div class="linkRender"></div>
   </section>
   
-
-  {{#image}}
-  <section class="gv-section gv-image">
-    <div class="main_image {{Tags}} linkRender">{{edit:image}}</div>
-  </section>
-  {{/image}}
-
   <section class="gv-section gv-actions">
     <button type="button" class="gv-button" data-dictionary="faztaa">Faztaa</button>
     <button type="button" class="gv-button" data-dictionary="dwds">DWDS</button>

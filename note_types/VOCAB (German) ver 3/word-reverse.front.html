@@ -77,11 +77,13 @@
   initHintReveal({
     content: fieldIds.map(id => `#${id}`),
     hideTargets: [
+			{ field: "word", optional: true },
       { field: "base", optional: true },
       { field: "variants", optional: true }
     ],
     mode: "progressive",
     step: 1,
+		initialReveal: 0,
     keyboardKey: "l",
     button: "#hintButton"
   });

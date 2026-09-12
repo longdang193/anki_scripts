@@ -23,8 +23,8 @@
   "packages": {
     "gv": {
       "styles": {
-        "note_types/german_vocab/styles/card-base.css": "_gv_card-base.css",
-        "note_types/german_vocab/styles/card-components.css": "_gv_card-components.css"
+        "note_types/VOCAB (German) ver 3/styles/card-base.css": "_gv_card-base.css",
+        "note_types/VOCAB (German) ver 3/styles/card-components.css": "_gv_card-components.css"
       }
     },
     "sa2": {

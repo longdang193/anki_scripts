@@ -136,7 +136,7 @@ Package-specific styles can import shared base styles:
 }
 ```
 
-See `note_types/german_vocab/styles/card-base.css` and `note_types/speaking_a2/styles/card-base.css` for examples.
+See `note_types/VOCAB (German) ver 3/styles/card-base.css` and `note_types/speaking_a2/styles/card-base.css` for examples.
 
 ## Deployment Workflow
 
@@ -414,7 +414,7 @@ The file is loaded asynchronously and cached. If the file cannot be loaded, the 
 
 ## Package Documentation
 
-- **[note_types/german_vocab/README.md](note_types/german_vocab/README.md)**: German vocabulary card documentation
+- **[note_types/VOCAB (German) ver 3/](note_types/VOCAB%20(German)%20ver%203/)**: German vocabulary card templates and styles
 - **[note_types/speaking_a2/README.md](note_types/speaking_a2/README.md)**: Speaking practice card documentation
 - **[packages/wavesurfer_anki/README.md](packages/wavesurfer_anki/README.md)**: Audio player library documentation
 - **[packages/cloze_anything/README.md](packages/cloze_anything/README.md)**: Cloze patterns with blur/reveal functionality
