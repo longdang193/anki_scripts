@@ -476,7 +476,7 @@
         {
           "template_name": "VARIANT",
           "front_template": "variant.front.html",
-          "back_template": "word.back.html"
+          "back_template": "variant.back.html"
         },
         {
           "template_name": "SPEAKING",

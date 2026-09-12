@@ -24,7 +24,9 @@ assert.deepEqual(
   noteType.templates.map(({ template_name }) => template_name),
   ["WORD", "WORD_(REVERSE)", "LISTENING", "VARIANT", "SPEAKING"]
 );
-assert.equal(noteType.templates[3].back_template, "word.back.html");
+assert.equal(noteType.templates[1].back_template, "word.back.html");
+assert.equal(noteType.templates[2].back_template, "word.back.html");
+assert.equal(noteType.templates[3].back_template, "variant.back.html");
 assert.equal(noteType.fields.length, 45);
 assert.equal(noteType.styling_file, "styles/model-styling.css");
 
@@ -40,6 +42,7 @@ for (const file of [
   "word.back.html",
   "word-reverse.front.html",
   "listening.front.html",
+  "variant.back.html",
   "variant.front.html",
   "speaking.front.html",
   "speaking.back.html"
@@ -70,19 +73,19 @@ assert.doesNotMatch(read("variant.front.html"), /_7\.1\.1_dist_wavesurfer|_regio
 assert.doesNotMatch(read("variant.front.html"), /import\s+(?:WaveSurfer|RegionsPlugin)\s+from/);
 assert.doesNotMatch(read("variant.front.html"), /<style[\s>]/i);
 assert.match(read("variant.front.html"), /import\s+initPlayer\s+from\s+["']\.\/_player\.js["']/);
-assert.match(
-  read("word.back.html"),
-  /\{\{\^show_reverse\}\}[\s\S]*\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}[\s\S]*\{\{\/show_reverse\}\}/
-);
-assert.match(read("word.back.html"), /const html = el\.innerHTML;/);
-assert.match(read("word.back.html"), /linksRendered/);
 const wordBack = read("word.back.html");
+assert.doesNotMatch(wordBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
+assert.doesNotMatch(wordBack, /word_variants_question_note|data-card-template|variantQuestionNote/);
+assert.match(wordBack, /const html = el\.innerHTML;/);
+assert.match(wordBack, /linksRendered/);
 assert.ok(
   wordBack.indexOf("{{de_1_audio}}") < wordBack.indexOf("{{word_audio}}"),
   "back audio order must play de_1_audio before word_audio"
 );
 assert.doesNotMatch(wordBack, /initPronunciationAutoplay/);
-assert.equal(fs.existsSync(path.join(noteDir, "variant.back.html")), false);
+const variantBack = read("variant.back.html");
+assert.match(variantBack, /\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}/);
+assert.doesNotMatch(variantBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
 
 const hintReveal = fs.readFileSync(path.join(root, "src", "hintReveal.js"), "utf8");
 assert.match(hintReveal, /mode\s*!==\s*["']show-all["']/);
