@@ -8,7 +8,8 @@
 </head>
 <body>
 
-  <!-- give it an id for easier targeting -->
+<script defer src="_cloze_anything_0.5.js"></script>
+<div id="cloze" data-card="{{Card}}" data-cloze-profile="basic">
   <div
     id="variant"
     class="linkRender"
@@ -16,29 +17,7 @@
   >
     {{edit:word_variants_question}}
   </div>
-
-<script>
-  (function() {
-    const container = document.getElementById('variant');
-    const raw = container.textContent.trim();
-    const items = raw.split(';').map(s => s.trim()).filter(Boolean);
-    if (!items.length) return;
-
-    const keep = Math.floor(Math.random() * items.length);
-
-    // store it globally
-    window.variantChosen = items[keep];
-
-    container.innerHTML = '';
-    items.forEach((word,i) => {
-      const span = document.createElement('span');
-      span.textContent = word;
-      if (i !== keep) span.classList.add('blurred-rest');
-      container.appendChild(span);
-      if (i < items.length-1) container.appendChild(document.createTextNode(' '));
-    });
-  })();
-</script>
+</div>
 
 
 </body>
@@ -113,7 +92,7 @@
       wordsToMatch.push(basicForm);
     }
     if (differentForms) {
-      differentForms.split(';')
+      (differentForms.match(/[^;]+/g) ?? [])
         .map(w => w.trim())
         .filter(w =>
           w &&

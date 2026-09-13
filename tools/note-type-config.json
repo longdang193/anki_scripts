@@ -490,9 +490,9 @@
           "back_template": "word.back.html"
         },
         {
-          "template_name": "VARIANT",
-          "front_template": "variant.front.html",
-          "back_template": "variant.back.html"
+          "template_name": "VARIANT_CLOZE_1",
+          "front_template": "variant-cloze.front.html",
+          "back_template": "variant-cloze.back.html"
         },
         {
           "template_name": "SPEAKING",
@@ -505,9 +505,9 @@
           "back_template": "image-q.back.html"
         },
         {
-          "template_name": "COLLOCATION_Q",
-          "front_template": "collocation-q.front.html",
-          "back_template": "collocation-q.back.html"
+          "template_name": "COLLOCATION_Q_CLOZE_1",
+          "front_template": "collocation-q-cloze.front.html",
+          "back_template": "collocation-q-cloze.back.html"
         }
       ]
     }

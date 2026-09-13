@@ -22,13 +22,13 @@ for (const packageConfig of Object.values(deploy.packages ?? {})) {
 
 assert.deepEqual(
   noteType.templates.map(({ template_name }) => template_name),
-  ["WORD", "WORD_(REVERSE)", "LISTENING", "VARIANT", "SPEAKING", "IMAGE_Q", "COLLOCATION_Q"]
+  ["WORD", "WORD_(REVERSE)", "LISTENING", "VARIANT_CLOZE_1", "SPEAKING", "IMAGE_Q", "COLLOCATION_Q_CLOZE_1"]
 );
 assert.equal(noteType.templates[1].back_template, "word.back.html");
 assert.equal(noteType.templates[2].back_template, "word.back.html");
-assert.equal(noteType.templates[3].back_template, "variant.back.html");
+assert.equal(noteType.templates[3].back_template, "variant-cloze.back.html");
 assert.equal(noteType.templates[5].back_template, "image-q.back.html");
-assert.equal(noteType.templates[6].back_template, "collocation-q.back.html");
+assert.equal(noteType.templates[6].back_template, "collocation-q-cloze.back.html");
 assert.deepEqual(
   noteType.fields.slice(-4).map(({ name }) => name),
   ["image_question", "image_question_note", "collocation", "collocation_note"]
@@ -48,12 +48,12 @@ for (const file of [
   "word.back.html",
   "word-reverse.front.html",
   "listening.front.html",
-  "variant.back.html",
-  "variant.front.html",
+  "variant-cloze.back.html",
+  "variant-cloze.front.html",
   "image-q.front.html",
   "image-q.back.html",
-  "collocation-q.front.html",
-  "collocation-q.back.html",
+  "collocation-q-cloze.front.html",
+  "collocation-q-cloze.back.html",
   "speaking.front.html",
   "speaking.back.html"
 ]) {
@@ -79,13 +79,16 @@ assert.doesNotMatch(read("word-reverse.front.html"), /_gv_pronunciationTooltips\
 assert.doesNotMatch(read("word-reverse.front.html"), /wrapPronunciations\([^)]*,\s*true\)/);
 assert.doesNotMatch(read("styles/card-components.css"), /\.linkRender\s+span\s*\{/);
 
-assert.doesNotMatch(read("variant.front.html"), /_7\.1\.1_dist_wavesurfer|_regions\.esm\.min/);
-assert.doesNotMatch(read("variant.front.html"), /import\s+(?:WaveSurfer|RegionsPlugin)\s+from/);
-assert.doesNotMatch(read("variant.front.html"), /<style[\s>]/i);
-assert.match(read("variant.front.html"), /import\s+initPlayer\s+from\s+["']\.\/_player\.js["']/);
+const variantClozeFront = read("variant-cloze.front.html");
+assert.match(variantClozeFront, /^\{\{#word_variants_question\}\}/);
+assert.match(variantClozeFront, /_cloze_anything_0\.5\.js/);
+assert.match(variantClozeFront, /id="cloze" data-card="\{\{Card\}\}" data-cloze-profile="basic"/);
+assert.match(variantClozeFront, /\{\{edit:word_variants_question\}\}/);
+assert.doesNotMatch(variantClozeFront, /split\(['"];['"]\)|variantChosen|blurred-rest/);
 const wordBack = read("word.back.html");
 assert.doesNotMatch(wordBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
 assert.doesNotMatch(wordBack, /word_variants_question_note|data-card-template|variantQuestionNote/);
+assert.match(wordBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/body>/);
 assert.match(wordBack, /const html = el\.innerHTML;/);
 assert.match(wordBack, /linksRendered/);
 assert.ok(
@@ -93,10 +96,13 @@ assert.ok(
   "back audio order must play de_1_audio before word_audio"
 );
 assert.doesNotMatch(wordBack, /initPronunciationAutoplay/);
-const variantBack = read("variant.back.html");
-assert.match(variantBack, /\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}/);
-assert.doesNotMatch(variantBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
-assert.match(variantBack, /^<div class="gv-front-side-answer">\s*\{\{FrontSide\}\}\s*<\/div>/);
+const variantClozeBack = read("variant-cloze.back.html");
+assert.match(variantClozeBack, /^<div id="back">/);
+assert.match(variantClozeBack, /\{\{FrontSide\}\}/);
+assert.match(variantClozeBack, /\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}/);
+assert.doesNotMatch(variantClozeBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
+assert.match(variantClozeBack, /<div class="gv-front-side-answer">\s*\{\{FrontSide\}\}\s*<\/div>/);
+assert.match(variantClozeBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/div>\s*<\/body>/);
 
 const imageFront = read("image-q.front.html");
 assert.match(imageFront, /^\{\{#image_question\}\}/);
@@ -107,19 +113,28 @@ assert.match(imageBack, /^\{\{#image_question\}\}/);
 assert.match(imageBack, /\{\{image_question\}\}/);
 assert.match(imageBack, /\{\{#image_question_note\}\}[\s\S]*\{\{\/image_question_note\}\}/);
 assert.match(imageBack, /\{\{\/image_question\}\}/);
+assert.match(imageBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/body>/);
 
-const collocationFront = read("collocation-q.front.html");
-assert.match(collocationFront, /^\{\{#collocation\}\}/);
-assert.match(collocationFront, /\{\{edit:collocation\}\}/);
-assert.match(collocationFront, /\{\{\/collocation\}\}\s*$/);
-const collocationBack = read("collocation-q.back.html");
-assert.match(collocationBack, /\{\{FrontSide\}\}/);
-assert.match(collocationBack, /\{\{#collocation_note\}\}[\s\S]*\{\{\/collocation_note\}\}/);
-assert.doesNotMatch(collocationBack, /\{\{#word_variants_question_note\}\}/);
-assert.match(collocationBack, /^<div class="gv-front-side-answer">\s*\{\{FrontSide\}\}\s*<\/div>/);
+const collocationClozeFront = read("collocation-q-cloze.front.html");
+assert.match(collocationClozeFront, /^\{\{#collocation\}\}/);
+assert.match(collocationClozeFront, /_cloze_anything_0\.5\.js/);
+assert.match(collocationClozeFront, /id="cloze" data-card="\{\{Card\}\}" data-cloze-profile="basic"/);
+assert.match(collocationClozeFront, /\{\{edit:collocation\}\}/);
+assert.doesNotMatch(collocationClozeFront, /split\(['"];['"]\)|collocationChosen|blurred-rest/);
+const collocationClozeBack = read("collocation-q-cloze.back.html");
+assert.match(collocationClozeBack, /^<div id="back">/);
+assert.match(collocationClozeBack, /\{\{FrontSide\}\}/);
+assert.match(collocationClozeBack, /\{\{#collocation_note\}\}[\s\S]*\{\{\/collocation_note\}\}/);
+assert.doesNotMatch(collocationClozeBack, /\{\{#word_variants_question_note\}\}/);
+assert.match(collocationClozeBack, /^<div id="back">\s*<div class="gv-front-side-answer">/);
+assert.match(collocationClozeBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/div>\s*<\/body>/);
 assert.match(
   read("styles/card-components.css"),
   /\.gv-front-side-answer[\s\S]*filter:\s*none\s*!important/
+);
+assert.match(
+  read("styles/card-components.css"),
+  /\.gv-back-side \.hide_context[\s\S]*filter:\s*none\s*!important/
 );
 
 const hintReveal = fs.readFileSync(path.join(root, "src", "hintReveal.js"), "utf8");
@@ -152,7 +167,7 @@ assert.doesNotMatch(
   /const renderTooltip = \(content\) => `\s*\n/,
   "tooltip markup must not inject line breaks into pre-line reveal containers"
 );
-const variant = read("variant.front.html");
+const variant = read("variant-cloze.front.html");
 assert.match(
   variant,
   /<script type="module">\s+import\s+\{\s*wrapPronunciations\s*\}\s+from\s+["']\.\/\_pronunciationTooltips\.js["'];[\s\S]*function blurMatchingContext/

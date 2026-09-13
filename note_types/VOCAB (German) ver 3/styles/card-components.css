@@ -75,6 +75,13 @@
   filter: none !important;
 }
 
+.gv-back-side .hide_context,
+.gv-back-side .blurred,
+.gv-back-side .blurred-rest,
+.gv-back-side .explicit {
+  filter: none !important;
+}
+
 .gv-head-meta {
   display: flex;
   flex-wrap: wrap;
