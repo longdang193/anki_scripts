@@ -1,0 +1,242 @@
+{{#collocation}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="_gv_card-base.css">
+  <link rel="stylesheet" href="_gv_card-components.css">
+</head>
+<body>
+
+  <!-- give it an id for easier targeting -->
+  <div
+    id="collocation"
+    class="linkRender"
+    style='font-family:"Lucida Console",monospace;font-size:30px;text-align:center;'
+  >
+    {{edit:collocation}}
+  </div>
+
+<script>
+  (function() {
+    const container = document.getElementById('collocation');
+    const raw = container.textContent.trim();
+    const items = raw.split(';').map(s => s.trim()).filter(Boolean);
+    if (!items.length) return;
+
+    const keep = Math.floor(Math.random() * items.length);
+
+    // store it globally
+    window.collocationChosen = items[keep];
+
+    container.innerHTML = '';
+    items.forEach((word,i) => {
+      const span = document.createElement('span');
+      span.textContent = word;
+      if (i !== keep) span.classList.add('blurred-rest');
+      container.appendChild(span);
+      if (i < items.length-1) container.appendChild(document.createTextNode(' '));
+    });
+  })();
+</script>
+
+
+</body>
+</html>
+
+
+
+{{#noun_forms}}
+<div style='font-size: 22px; text-align: center; color: #FF4500;'>(-?, -?)</div>
+{{/noun_forms}}
+
+{{#verb_forms}}
+<div style='font-size: 22px; text-align: center; color: #FF4500;'>???</div>{{type:verb_forms}}
+{{/verb_forms}}
+
+<br>
+
+{{#de_1}}
+  <div id="contextShuffled" style="display: none;" class="linkRender">{{de_1}}</div>
+  <div style="font-size: 18px; text-align: center;">
+    (1)
+    <span class="{{Tags}} hide_context">{{edit:de_1}}</span>
+  </div>
+{{/de_1}}
+
+{{#de_2}}
+  <br>
+  <div id="contextShuffled2" style="display: none;" class="linkRender">{{de_2}}</div>
+  <div style="font-size: 18px; text-align: center;">
+    (2)
+    <span class="{{Tags}} hide_context">{{edit:de_2}}</span>
+  </div>
+{{/de_2}}
+
+{{#de_3}}
+  <br>
+  <div id="contextShuffled3" style="display: none;" class="linkRender">{{de_3}}</div>
+  <div style="font-size: 18px; text-align: center;">
+    (3)
+    <span class="{{Tags}} hide_context">{{edit:de_3}}</span>
+  </div>
+{{/de_3}}
+
+<br>
+{{#noun_gender}}
+  <div style="font-size: 22px; text-align: center; line-height: 1.5; color: #FF4500">
+    Gender: {{type::noun_gender}}
+  </div>
+{{/noun_gender}}
+<br>
+
+<div id="basicForm" style="display: none;" class="linkRender">{{word_inf}}</div>
+<div id="word"      style="display: none;" class="linkRender">{{edit:word}}</div>
+<div id="differentForms" style="display: none;" class="linkRender">{{word_variants}}</div>
+
+<script type="module">
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+
+  // --- Blurs key words in context examples instead of bolding them ---
+  function blurMatchingContext() {
+    const wordEl = document.getElementById('word');
+    const basicFormEl = document.getElementById('basicForm');
+    const differentFormsEl = document.getElementById('differentForms');
+
+    const word = wordEl ? wordEl.innerText.trim() : '';
+    const basicForm = basicFormEl ? basicFormEl.innerText.trim() : '';
+    const differentForms = differentFormsEl ? differentFormsEl.innerText.trim() : '';
+
+    const wordsToMatch = [];
+    if (word) wordsToMatch.push(word);
+    if (basicForm && basicForm.toLowerCase() !== word.toLowerCase()) {
+      wordsToMatch.push(basicForm);
+    }
+    if (differentForms) {
+      differentForms.split(';')
+        .map(w => w.trim())
+        .filter(w =>
+          w &&
+          w.toLowerCase() !== word.toLowerCase() &&
+          (!basicForm || w.toLowerCase() !== basicForm.toLowerCase())
+        )
+        .forEach(w => wordsToMatch.push(w));
+    }
+    if (!wordsToMatch.length) return;
+
+    // sort longest first so multi-word phrases get matched before their substrings
+    wordsToMatch.sort((a,b) => b.length - a.length);
+
+    // escape for RegExp
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+
+    // build a single “or” regex to catch any whole-word match
+    const wholeRx = new RegExp(`\\b(${wordsToMatch.map(esc).join('|')})\\b`, 'gi');
+
+    document.querySelectorAll('.hide_context').forEach(el => {
+      if (el.dataset.processedBlur) return;
+      let html = el.innerHTML;
+
+      // 1) blur whole-word matches
+      html = html.replace(wholeRx, m => `<span class="blurred">${m}</span>`);
+
+      // 2) blur any remaining substrings (optional; can skip if unwanted)
+      //    Here we walk text nodes so we don’t double-wrap inside existing <span>
+      const temp = document.createElement('div');
+      temp.innerHTML = html;
+      const walker = document.createTreeWalker(temp, NodeFilter.SHOW_TEXT);
+      let node;
+      const toDo = [];
+      while (node = walker.nextNode()) {
+        if (node.parentNode.matches('span.blurred')) continue;
+        const text = node.nodeValue;
+        const subRx = new RegExp(`(${wordsToMatch.map(esc).join('|')})`, 'gi');
+        if (subRx.test(text)) {
+          toDo.push({node, html: text.replace(subRx, m => `<span class="blurred">${m}</span>`)});
+        }
+      }
+      toDo.reverse().forEach(({node, html}) => {
+        const frag = document.createRange().createContextualFragment(html);
+        node.parentNode.replaceChild(frag, node);
+      });
+
+      el.innerHTML = temp.innerHTML;
+      el.dataset.processedBlur = 'true';
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      blurMatchingContext();
+      wrapPronunciations();
+    });
+  } else {
+    blurMatchingContext();
+    wrapPronunciations();
+  }
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+{{#word_wave}}
+<link rel="stylesheet" href="_player.css">
+
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<div id="playerContainer">
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.2)">0.2</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+  <div id="timestamp">0.0</div>
+
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-0.5s (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.2)">0.2x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  initPlayer({
+    wave: "{{word_wave}}".trim(),
+    start01: "0.1",
+    initialRate: 0.8,
+    regionPadding: 0.1,
+    skipBackwardSeconds: 0.5,
+    dragSelection: true,
+    keyboard: {
+      skipBackward: "h",
+      prevMark: "__disabled__",
+      skipForward: "k",
+      playPause: "j",
+      longBack: ["l", "p"]
+    }
+  });
+</script>
+{{/word_wave}}
+{{/collocation}}

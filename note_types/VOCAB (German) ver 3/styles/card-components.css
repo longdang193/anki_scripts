@@ -68,6 +68,13 @@
   white-space: pre;
 }
 
+.gv-front-side-answer .hide_context,
+.gv-front-side-answer .blurred,
+.gv-front-side-answer .blurred-rest,
+.gv-front-side-answer .explicit {
+  filter: none !important;
+}
+
 .gv-head-meta {
   display: flex;
   flex-wrap: wrap;

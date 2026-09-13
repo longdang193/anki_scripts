@@ -22,12 +22,18 @@ for (const packageConfig of Object.values(deploy.packages ?? {})) {
 
 assert.deepEqual(
   noteType.templates.map(({ template_name }) => template_name),
-  ["WORD", "WORD_(REVERSE)", "LISTENING", "VARIANT", "SPEAKING"]
+  ["WORD", "WORD_(REVERSE)", "LISTENING", "VARIANT", "SPEAKING", "IMAGE_Q", "COLLOCATION_Q"]
 );
 assert.equal(noteType.templates[1].back_template, "word.back.html");
 assert.equal(noteType.templates[2].back_template, "word.back.html");
 assert.equal(noteType.templates[3].back_template, "variant.back.html");
-assert.equal(noteType.fields.length, 45);
+assert.equal(noteType.templates[5].back_template, "image-q.back.html");
+assert.equal(noteType.templates[6].back_template, "collocation-q.back.html");
+assert.deepEqual(
+  noteType.fields.slice(-4).map(({ name }) => name),
+  ["image_question", "image_question_note", "collocation", "collocation_note"]
+);
+assert.equal(noteType.fields.length, 49);
 assert.equal(noteType.styling_file, "styles/model-styling.css");
 
 const sharedImports = [
@@ -44,6 +50,10 @@ for (const file of [
   "listening.front.html",
   "variant.back.html",
   "variant.front.html",
+  "image-q.front.html",
+  "image-q.back.html",
+  "collocation-q.front.html",
+  "collocation-q.back.html",
   "speaking.front.html",
   "speaking.back.html"
 ]) {
@@ -86,6 +96,31 @@ assert.doesNotMatch(wordBack, /initPronunciationAutoplay/);
 const variantBack = read("variant.back.html");
 assert.match(variantBack, /\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}/);
 assert.doesNotMatch(variantBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
+assert.match(variantBack, /^<div class="gv-front-side-answer">\s*\{\{FrontSide\}\}\s*<\/div>/);
+
+const imageFront = read("image-q.front.html");
+assert.match(imageFront, /^\{\{#image_question\}\}/);
+assert.match(imageFront, /\{\{image_question\}\}/);
+assert.match(imageFront, /\{\{\/image_question\}\}\s*$/);
+const imageBack = read("image-q.back.html");
+assert.match(imageBack, /^\{\{#image_question\}\}/);
+assert.match(imageBack, /\{\{image_question\}\}/);
+assert.match(imageBack, /\{\{#image_question_note\}\}[\s\S]*\{\{\/image_question_note\}\}/);
+assert.match(imageBack, /\{\{\/image_question\}\}/);
+
+const collocationFront = read("collocation-q.front.html");
+assert.match(collocationFront, /^\{\{#collocation\}\}/);
+assert.match(collocationFront, /\{\{edit:collocation\}\}/);
+assert.match(collocationFront, /\{\{\/collocation\}\}\s*$/);
+const collocationBack = read("collocation-q.back.html");
+assert.match(collocationBack, /\{\{FrontSide\}\}/);
+assert.match(collocationBack, /\{\{#collocation_note\}\}[\s\S]*\{\{\/collocation_note\}\}/);
+assert.doesNotMatch(collocationBack, /\{\{#word_variants_question_note\}\}/);
+assert.match(collocationBack, /^<div class="gv-front-side-answer">\s*\{\{FrontSide\}\}\s*<\/div>/);
+assert.match(
+  read("styles/card-components.css"),
+  /\.gv-front-side-answer[\s\S]*filter:\s*none\s*!important/
+);
 
 const hintReveal = fs.readFileSync(path.join(root, "src", "hintReveal.js"), "utf8");
 assert.match(hintReveal, /mode\s*!==\s*["']show-all["']/);

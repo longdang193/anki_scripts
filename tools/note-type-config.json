@@ -455,6 +455,22 @@
         {
           "name": "word_variants_question_note",
           "ord": 44
+        },
+        {
+          "name": "image_question",
+          "ord": 45
+        },
+        {
+          "name": "image_question_note",
+          "ord": 46
+        },
+        {
+          "name": "collocation",
+          "ord": 47
+        },
+        {
+          "name": "collocation_note",
+          "ord": 48
         }
       ],
       "templates": [
@@ -482,6 +498,16 @@
           "template_name": "SPEAKING",
           "front_template": "speaking.front.html",
           "back_template": "speaking.back.html"
+        },
+        {
+          "template_name": "IMAGE_Q",
+          "front_template": "image-q.front.html",
+          "back_template": "image-q.back.html"
+        },
+        {
+          "template_name": "COLLOCATION_Q",
+          "front_template": "collocation-q.front.html",
+          "back_template": "collocation-q.back.html"
         }
       ]
     }
