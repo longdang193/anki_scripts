@@ -99,6 +99,31 @@ function testTooltipPlaceholderStaysInline(buildHintRevealTokens) {
   );
 }
 
+function testTooltipPlaceholderWithAdjacentPunctuation(buildHintRevealTokens) {
+  const tokens = buildHintRevealTokens(
+    'Die war klar und präzise__HINT_TOOLTIP_0__.',
+    new Set(['die'])
+  );
+
+  const tooltipToken = tokens.find((token) => token.text === '__HINT_TOOLTIP_0__');
+  assert.ok(tooltipToken, 'Expected tooltip placeholder before punctuation');
+  assert.strictEqual(
+    tooltipToken.isTooltip,
+    true,
+    'Tooltip placeholders must remain identifiable beside punctuation'
+  );
+  assert.strictEqual(
+    tooltipToken.shouldConceal,
+    false,
+    'Tooltip placeholders beside punctuation must never be concealed'
+  );
+
+  assert.deepStrictEqual(
+    tokens.filter((token) => !token.isWhitespace).map((token) => token.text),
+    ['Die', 'war', 'klar', 'und', 'präzise', '__HINT_TOOLTIP_0__', '.',]
+  );
+}
+
 function testLongestHidePhraseWins(buildHintRevealTokens) {
   const tokens = buildHintRevealTokens(
     'Ich kann den Bedarf an Materialien decken.',
@@ -132,6 +157,9 @@ async function run() {
 
   testTooltipPlaceholderStaysInline(buildHintRevealTokens);
   console.log('✅ Keeps pronunciation tooltip placeholders inline');
+
+  testTooltipPlaceholderWithAdjacentPunctuation(buildHintRevealTokens);
+  console.log('✅ Keeps punctuation-adjacent tooltip placeholders inline');
 
   testLongestHidePhraseWins(buildHintRevealTokens);
   console.log('✅ Prefers the longest overlapping hide phrase');

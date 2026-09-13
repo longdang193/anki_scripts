@@ -17,7 +17,7 @@
  *   - Modified DOM with reveal functionality
  * deploymentTarget: collection.media
  * mediaFiles:
- *   - _gv_hintReveal.js
+ *   - _gv_hintReveal_0.2.js
  * tags:
  *   - dom-manipulation
  *   - anki-compatible
@@ -53,7 +53,7 @@ const DEFAULT_STEP = 1;
 const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
 const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
 const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
-const TOKEN_SPLIT_RX = /\s+|[^\s]+/g;
+const TOKEN_SPLIT_RX = /__HINT_TOOLTIP_\d+__|\s+|(?:(?!__HINT_TOOLTIP_\d+__)[^\s])+/g;
 const VALUE_SPLIT_RX = /[;\n,]/;
 
 function getTextWithLineBreaks(element) {
