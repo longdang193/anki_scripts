@@ -1,14 +1,14 @@
 <div id="back">
+<hr id="answer">
+
 <div class="gv-front-side-answer">
   {{FrontSide}}
 </div>
 
-<hr id="answer">
-
-{{#collocation_note}}
-<div class="gv-collocation-note">{{collocation_note}}</div>
+{{#other_2_note}}
+<div class="gv-collocation-note">{{other_2_note}}</div>
 <hr>
-{{/collocation_note}}
+{{/other_2_note}}
 
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
@@ -89,13 +89,6 @@
     <div class="gv-meaning-text">
       <span class="linkRender hide_context">{{edit:meaning}}</span>
     </div>
-    {{#de_1}}
-    <div class="gv-meaning-context">
-      <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_1}}</span>
-      </div>
-    </div>
-    {{/de_1}}
     {{#en_1}}
     <div class="gv-meaning-translation linkRender">{{edit:en_1}}</div>
     {{/en_1}}
@@ -108,16 +101,6 @@
     <div class="gv-meaning-text">
       <span class="linkRender hide_context">{{edit:meaning_2}}</span>
     </div>
-    {{#de_2}}
-    <div class="gv-meaning-context">
-      <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_2}}</span>
-      </div>
-      {{#de_2_audio}}
-      <div class="gv-context-audio linkRender">{{de_2_audio}}</div>
-      {{/de_2_audio}}
-    </div>
-    {{/de_2}}
     {{#en_2}}
     <div class="gv-meaning-translation linkRender">{{edit:en_2}}</div>
     {{/en_2}}
@@ -130,16 +113,6 @@
     <div class="gv-meaning-text">
       <span class="linkRender hide_context">{{edit:meaning_3}}</span>
     </div>
-    {{#de_3}}
-    <div class="gv-meaning-context">
-      <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_3}}</span>
-      </div>
-      {{#de_3_audio}}
-      <div class="gv-context-audio linkRender">{{de_3_audio}}</div>
-      {{/de_3_audio}}
-    </div>
-    {{/de_3}}
     {{#en_3}}
     <div class="gv-meaning-translation linkRender">{{edit:en_3}}</div>
     {{/en_3}}

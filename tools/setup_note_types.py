@@ -212,6 +212,24 @@ def update_note_type(config):
         print(f"  [WARNING] Could not get field names")
         print(f"  Will attempt to add all fields from config (AnkiConnect will ignore duplicates)")
 
+    # Rename explicitly retired fields before adding new fields.
+    for field_def in config["fields"]:
+        old_name = field_def.get("rename_from")
+        new_name = field_def["name"]
+        if old_name and old_name in current_field_names and new_name not in current_field_names:
+            try:
+                invoke(
+                    "modelFieldRename",
+                    modelName=config["name"],
+                    oldFieldName=old_name,
+                    newFieldName=new_name,
+                )
+                current_field_names.remove(old_name)
+                current_field_names.add(new_name)
+                print(f"  [OK] Renamed field '{old_name}' to '{new_name}'")
+            except Exception as e:
+                print(f"  [WARNING] Could not rename field '{old_name}' to '{new_name}': {e}")
+
     # Determine which fields to add
     missing_fields = []
     if current_field_names:
@@ -263,6 +281,24 @@ def update_note_type(config):
 
     # Get existing template names
     existing_template_names = get_template_names(config["name"])
+
+    # Rename explicitly retired templates before updating or adding templates.
+    for template_config in templates_config:
+        old_name = template_config.get("rename_from")
+        new_name = template_config["template_name"]
+        if old_name and old_name in existing_template_names and new_name not in existing_template_names:
+            try:
+                invoke(
+                    "modelTemplateRename",
+                    modelName=config["name"],
+                    oldTemplateName=old_name,
+                    newTemplateName=new_name,
+                )
+                existing_template_names.remove(old_name)
+                existing_template_names.append(new_name)
+                print(f"  [OK] Renamed template '{old_name}' to '{new_name}'")
+            except Exception as e:
+                print(f"  [WARNING] Could not rename template '{old_name}' to '{new_name}': {e}")
 
     # Separate templates into existing (to update) and new (to add)
     templates_to_update = {}

@@ -22,18 +22,23 @@ for (const packageConfig of Object.values(deploy.packages ?? {})) {
 
 assert.deepEqual(
   noteType.templates.map(({ template_name }) => template_name),
-  ["WORD", "WORD_(REVERSE)", "LISTENING", "VARIANT_CLOZE_1", "SPEAKING", "IMAGE_Q", "COLLOCATION_Q_CLOZE_1"]
+  ["WORD", "WORD_(REVERSE)", "LISTENING", "OTHER_1", "SPEAKING", "IMAGE_Q", "OTHER_2", "OTHER_3", "OTHER_4", "OTHER_5"]
 );
 assert.equal(noteType.templates[1].back_template, "word.back.html");
 assert.equal(noteType.templates[2].back_template, "word.back.html");
 assert.equal(noteType.templates[3].back_template, "variant-cloze.back.html");
+assert.equal(noteType.templates[3].rename_from, "VARIANT_CLOZE_1");
 assert.equal(noteType.templates[5].back_template, "image-q.back.html");
 assert.equal(noteType.templates[6].back_template, "collocation-q-cloze.back.html");
+assert.equal(noteType.templates[6].rename_from, "COLLOCATION_Q_CLOZE_1");
+assert.equal(noteType.templates[7].front_template, "other-3.front.html");
+assert.equal(noteType.templates[8].front_template, "other-4.front.html");
+assert.equal(noteType.templates[9].front_template, "other-5.front.html");
 assert.deepEqual(
-  noteType.fields.slice(-4).map(({ name }) => name),
-  ["image_question", "image_question_note", "collocation", "collocation_note"]
+  noteType.fields.slice(-12).map(({ name }) => name),
+  ["show_reverse", "other_1", "other_1_note", "image_question", "image_question_note", "other_2", "other_2_note", "other_3", "other_3_note", "other_4", "other_4_note", "other_5", "other_5_note"].slice(-12)
 );
-assert.equal(noteType.fields.length, 49);
+assert.equal(noteType.fields.length, 55);
 assert.equal(noteType.styling_file, "styles/model-styling.css");
 
 const sharedImports = [
@@ -50,6 +55,12 @@ for (const file of [
   "listening.front.html",
   "variant-cloze.back.html",
   "variant-cloze.front.html",
+  "other-3.front.html",
+  "other-3.back.html",
+  "other-4.front.html",
+  "other-4.back.html",
+  "other-5.front.html",
+  "other-5.back.html",
   "image-q.front.html",
   "image-q.back.html",
   "collocation-q-cloze.front.html",
@@ -80,11 +91,15 @@ assert.doesNotMatch(read("word-reverse.front.html"), /wrapPronunciations\([^)]*,
 assert.doesNotMatch(read("styles/card-components.css"), /\.linkRender\s+span\s*\{/);
 
 const variantClozeFront = read("variant-cloze.front.html");
-assert.match(variantClozeFront, /^\{\{#word_variants_question\}\}/);
+assert.match(variantClozeFront, /^\{\{#other_1\}\}/);
 assert.match(variantClozeFront, /_cloze_anything_0\.5\.js/);
+assert.match(variantClozeFront, /font-family:"Radio Canada",sans-serif/);
+assert.doesNotMatch(variantClozeFront, /Lucida Console/);
+assert.doesNotMatch(variantClozeFront, /Roboto/);
 assert.match(variantClozeFront, /id="cloze" data-card="\{\{Card\}\}" data-cloze-profile="basic"/);
-assert.match(variantClozeFront, /\{\{edit:word_variants_question\}\}/);
+assert.match(variantClozeFront, /\{\{edit:other_1\}\}/);
 assert.doesNotMatch(variantClozeFront, /split\(['"];['"]\)|variantChosen|blurred-rest/);
+assert.doesNotMatch(variantClozeFront, /noun_forms|verb_forms|noun_gender|contextShuffled|edit:de_[123]/);
 const wordBack = read("word.back.html");
 assert.doesNotMatch(wordBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
 assert.doesNotMatch(wordBack, /word_variants_question_note|data-card-template|variantQuestionNote/);
@@ -99,10 +114,30 @@ assert.doesNotMatch(wordBack, /initPronunciationAutoplay/);
 const variantClozeBack = read("variant-cloze.back.html");
 assert.match(variantClozeBack, /^<div id="back">/);
 assert.match(variantClozeBack, /\{\{FrontSide\}\}/);
-assert.match(variantClozeBack, /\{\{#word_variants_question_note\}\}[\s\S]*\{\{\/word_variants_question_note\}\}/);
+assert.match(variantClozeBack, /\{\{#other_1_note\}\}[\s\S]*\{\{\/other_1_note\}\}/);
 assert.doesNotMatch(variantClozeBack, /\{\{\^show_reverse\}\}|\{\{\/show_reverse\}\}/);
 assert.match(variantClozeBack, /<div class="gv-front-side-answer">\s*\{\{FrontSide\}\}\s*<\/div>/);
+assert.ok(
+  variantClozeBack.indexOf('<hr id="answer">') < variantClozeBack.indexOf("{{FrontSide}}"),
+  "variant answer separator must precede FrontSide"
+);
 assert.match(variantClozeBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/div>\s*<\/body>/);
+
+for (const [file, field, noteField] of [
+  ["other-3.front.html", "other_3", "other_3_note"],
+  ["other-4.front.html", "other_4", "other_4_note"],
+  ["other-5.front.html", "other_5", "other_5_note"],
+]) {
+  const front = read(file);
+  const back = read(file.replace(".front.html", ".back.html"));
+  assert.match(front, new RegExp(`\\{\\{#${field}\\}\\}`));
+  assert.match(front, new RegExp(`\\{\\{edit:${field}\\}\\}`));
+  assert.match(front, /font-family:"Radio Canada",sans-serif/);
+  assert.doesNotMatch(front, /Lucida Console|Roboto/);
+  assert.doesNotMatch(front, /noun_forms|verb_forms|noun_gender|contextShuffled|edit:de_[123]/);
+  assert.match(back, new RegExp(`\\{\\{#${noteField}\\}\\}`));
+  assert.match(back, new RegExp(`\\{\\{${noteField}\\}\\}`));
+}
 
 const imageFront = read("image-q.front.html");
 assert.match(imageFront, /^\{\{#image_question\}\}/);
@@ -116,17 +151,27 @@ assert.match(imageBack, /\{\{\/image_question\}\}/);
 assert.match(imageBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/body>/);
 
 const collocationClozeFront = read("collocation-q-cloze.front.html");
-assert.match(collocationClozeFront, /^\{\{#collocation\}\}/);
+assert.match(collocationClozeFront, /^\{\{#other_2\}\}/);
 assert.match(collocationClozeFront, /_cloze_anything_0\.5\.js/);
 assert.match(collocationClozeFront, /id="cloze" data-card="\{\{Card\}\}" data-cloze-profile="basic"/);
-assert.match(collocationClozeFront, /\{\{edit:collocation\}\}/);
+assert.match(collocationClozeFront, /\{\{edit:other_2\}\}/);
+assert.match(collocationClozeFront, /font-family:"Radio Canada",sans-serif/);
+assert.doesNotMatch(collocationClozeFront, /Lucida Console/);
+assert.doesNotMatch(collocationClozeFront, /Roboto/);
+assert.doesNotMatch(collocationClozeFront, /\{\{#de_[123]\}\}|\{\{edit:de_[123]\}\}|contextShuffled[23]?/);
+assert.doesNotMatch(collocationClozeFront, /noun_forms|verb_forms|noun_gender/);
 assert.doesNotMatch(collocationClozeFront, /split\(['"];['"]\)|collocationChosen|blurred-rest/);
 const collocationClozeBack = read("collocation-q-cloze.back.html");
 assert.match(collocationClozeBack, /^<div id="back">/);
 assert.match(collocationClozeBack, /\{\{FrontSide\}\}/);
-assert.match(collocationClozeBack, /\{\{#collocation_note\}\}[\s\S]*\{\{\/collocation_note\}\}/);
+assert.match(collocationClozeBack, /\{\{#other_2_note\}\}[\s\S]*\{\{\/other_2_note\}\}/);
 assert.doesNotMatch(collocationClozeBack, /\{\{#word_variants_question_note\}\}/);
-assert.match(collocationClozeBack, /^<div id="back">\s*<div class="gv-front-side-answer">/);
+assert.doesNotMatch(collocationClozeBack, /\{\{#de_[123]\}\}|\{\{edit:de_[123]\}\}/);
+assert.match(collocationClozeBack, /^<div id="back">\s*<hr id="answer">\s*<div class="gv-front-side-answer">/);
+assert.ok(
+  collocationClozeBack.indexOf('<hr id="answer">') < collocationClozeBack.indexOf("{{FrontSide}}"),
+  "collocation answer separator must precede FrontSide"
+);
 assert.match(collocationClozeBack, /<div class="gv-back-side">[\s\S]*<\/div>\s*<\/div>\s*<\/body>/);
 assert.match(
   read("styles/card-components.css"),
