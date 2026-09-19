@@ -1,0 +1,27 @@
+{{edit:cloze:Text}}
+
+
+<hr>
+
+<div style='font-family:; font-size: 17px; line-height: ;'>{{edit:Extra}}</div>
+
+<div style='font-family:; font-size: 20px;'>{{edit:Obsidian_Link}}</div>
+
+<div style="font-family:; font-size: 18px;">
+    {{edit:Obsidian_Context}}
+</div>
+
+<script>
+
+setTimeout(() => { const cloze = document.querySelector(".cloze"); if (cloze !== null) { cloze.scrollIntoView({ behavior: "smooth", block: "center" });
+
+    // Run the scroll operation again after a short delay
+    setTimeout(() => {
+        cloze.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
+    }, 250); // Adjust the delay if needed
+}
+
+}, 0); </script>

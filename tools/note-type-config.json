@@ -555,6 +555,52 @@
           "back_template": "other-5.back.html"
         }
       ]
+    },
+    "cloze_fitb": {
+      "name": "Cloze (FITB)",
+      "package": "Cloze (FITB)",
+      "fields": [
+        {
+          "name": "Text",
+          "ord": 0
+        },
+        {
+          "name": "Extra",
+          "ord": 1
+        },
+        {
+          "name": "Note",
+          "ord": 2
+        },
+        {
+          "name": "Other",
+          "ord": 3
+        },
+        {
+          "name": "Audio",
+          "ord": 4
+        },
+        {
+          "name": "Timestamps",
+          "ord": 5
+        },
+        {
+          "name": "Obsidian_Link",
+          "ord": 6
+        },
+        {
+          "name": "Obsidian_Context",
+          "ord": 7
+        }
+      ],
+      "templates": [
+        {
+          "template_name": "Cloze",
+          "front_template": "cloze.front.html",
+          "back_template": "cloze.back.html"
+        }
+      ],
+      "styling_file": "styling.css"
     }
   }
 }
