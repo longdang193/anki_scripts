@@ -19,6 +19,6 @@ for (const template of [front, back]) {
   assert.doesNotMatch(template, /_cloze_anything_0\.5\.js/);
 }
 
-assert.match(front, /\{\{edit:fill-blanks:cloze:Text\}\}/);
+assert.match(front, /\{\{fill-blanks:cloze:Text\}\}/);
 assert.match(back, /\{\{edit:cloze:Text\}\}/);
 console.log("Cloze FITB template tests passed");
