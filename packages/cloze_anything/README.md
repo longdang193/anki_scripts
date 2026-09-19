@@ -15,6 +15,16 @@ Profiles: `basic` reveals each occurrence, `tf` groups same-number occurrences, 
 
 Patterns: `((c1::content))`, `((c1::content::hint))`, `|(c1::content|)`, and `|(c1::content::hint|)`.
 
+`Cloze (FITB)` accepts `|(c1::content|)` while editing `Text`. The Anki add-on
+normalizes that authoring syntax to native `{{c1::content}}` before save, so
+Anki remains the only card-generation owner. `Cloze (FITB)` does not load this
+browser runtime.
+
+Its audio fields use the shared WaveSurfer player: `Audio_wave` stores the
+media filename, `Timestamps` stores comma- or space-separated seconds such as
+`0.8, 2.4, 5.0`, and key `9` toggles playback. `Audio` remains the fallback
+when `Audio_wave` is empty.
+
 ## Controls
 
 Runtime reuses `#cloze-action` or existing `#hint-button`; otherwise it creates native `<button>` after `#cloze`. It adds native `<progress>` and a compact `0/3`-style `aria-live` status. Button actions reveal one unit. After final reveal, button changes to `Show Answer`.

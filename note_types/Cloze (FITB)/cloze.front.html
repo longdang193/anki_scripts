@@ -1,9 +1,37 @@
 {{edit:fill-blanks:cloze:Text}}
 
-
 <hr>
-<div style='font-family: ; font-size: 16px; line-height: 1.5'>{{edit:Audio}}</div>
 
+{{#Audio_wave}}
+<link rel="stylesheet" href="_player.css">
+
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+<div id="playerContainer">
+  <div id="waveform"></div>
+  <div id="timestamp">0.0</div>
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (9)</button>
+    <button id="stopButton" type="button">Stop</button>
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  initPlayer({
+    wave: "{{Audio_wave}}".trim(),
+    pauseMarks: "{{Timestamps}}".trim(),
+    keyboard: { playPause: "9" }
+  });
+</script>
+{{/Audio_wave}}
+
+{{^Audio_wave}}
+<div style="font-family: ; font-size: 16px; line-height: 1.5">{{edit:Audio}}</div>
+{{/Audio_wave}}
 
 <script>
 

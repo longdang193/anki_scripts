@@ -581,16 +581,20 @@
           "ord": 4
         },
         {
-          "name": "Timestamps",
+          "name": "Audio_wave",
           "ord": 5
         },
         {
-          "name": "Obsidian_Link",
+          "name": "Timestamps",
           "ord": 6
         },
         {
-          "name": "Obsidian_Context",
+          "name": "Obsidian_Link",
           "ord": 7
+        },
+        {
+          "name": "Obsidian_Context",
+          "ord": 8
         }
       ],
       "templates": [
