@@ -21,7 +21,8 @@ const tests = [
   'test-vocab-german-v3-contract.js',
   'test-audio-replay.js',
   'test-module-exports.js',
-  'test-cloze-anything-contract.js'
+  'test-cloze-anything-contract.js',
+  'test-tf-obsidian-link-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');
