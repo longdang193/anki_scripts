@@ -1,0 +1,77 @@
+@import url("_editor_button_styles.css");
+
+@import url("_tokyo-night-dark.min.css");
+
+/* @import url("_tokyo-night-dark.min.css"); */
+
+/* @import url("https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/base16/atelier-cave-light.min.css"); */
+
+.card {
+ font-family: ;
+ font-size: 20px;
+ text-align: justify;
+ color: black;
+ background-color: ;
+ line-height: 1.35; 
+}
+
+.cloze {
+    background-color: rgba(255, 255, 0, 0);  /* Transparent background */
+    border-radius: 3px; /* Slight rounding of corners */
+    font-weight: ;  /* Makes the text bold */
+    color: inherit; /* Inherits the default text color */
+    text-decoration: underline;  /* Underlines the text */
+    text-decoration-color: rgba(255, 204, 0, 0.8);  /* Yellow underline with opacity */
+    text-decoration-thickness: 2px;  /* Sets the thickness of the underline */
+    text-underline-offset: 5px; /* Adjusts the space between text and underline */
+}
+
+
+
+.tags {
+	color: black;
+	font-weight: bold
+}
+
+.card input.ftb {    
+    border-radius: 5px;
+    border: 1px solid;
+    min-width: 200px;
+    max-width: 600px;
+    padding: 5px;    
+    margin: 4px;
+}
+
+.card input.st-incomplete {
+    background-color: #2f2f00;
+    color: white;
+}
+.card input.st-error {
+    background-color: #4b0000;
+    color: white;
+}
+
+
+table th, table td {
+    border: 0.5px dashed; /* Border for table cells */
+    text-align: ;
+		padding: 5px; /* Space inside cells */
+}
+
+/* Base styles for <pre> and <code> */
+pre, code {
+		background-color: ;	
+    font-family: 'Consolas', monospace;
+    padding: ;
+    border-radius: ;
+    overflow-x: auto; /* Horizontal scrolling for long code */
+		white-space: pre-wrap;	
+    font-size: ;
+    line-height: 1.2;
+}
+
+
+
+
+
+

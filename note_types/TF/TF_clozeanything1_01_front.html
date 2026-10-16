@@ -1,10 +1,11 @@
 <b>TRUE or FALSE? / MC</b><br> 
-<script defer src="_cloze_anything_0.4.js"></script>
+<script defer src="_cloze_anything_0.5.js"></script>
 
-<div class="clozed-content">
-<div id="cloze" data-card="{{Card}}">
-  {{edit:Q}}
-</div>
+<div id="tf-front">
+  <div class="clozed-content">
+  <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
+    {{edit:Q}}
+  </div>
 
 <!-- TF Matching: hidden fields compatible with matching data model -->
 <div id="at-fields" style="display:none;">
@@ -19,6 +20,8 @@
 <script src="_matching_shared.js"></script>
 <script src="_matching_front.js"></script>
 {{/items}}
+
+</div>
 
 {{#wave}}
 <hr style="border: none; height: 1px; background-color: #777; margin: 10px 0;">
@@ -72,3 +75,4 @@
   </div>
 </div>
 {{/wave}}
+</div>

@@ -18,7 +18,11 @@ const testsDir = path.resolve(__dirname);
 const tests = [
   'test-import-paths.js',
   'test-deployment-config.js',
-  'test-module-exports.js'
+  'test-vocab-german-v3-contract.js',
+  'test-audio-replay.js',
+  'test-module-exports.js',
+  'test-cloze-anything-contract.js',
+  'test-tf-obsidian-link-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');
@@ -34,8 +38,7 @@ async function runTest(testFile) {
     console.log(`\n📋 Running ${testFile}...\n`);
     
     const proc = spawn('node', [testPath], {
-      stdio: 'inherit',
-      shell: true
+      stdio: 'inherit'
     });
     
     proc.on('close', (code) => {

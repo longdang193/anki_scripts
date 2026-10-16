@@ -17,7 +17,7 @@
  *   - Modified DOM with reveal functionality
  * deploymentTarget: collection.media
  * mediaFiles:
- *   - _gv_hintReveal.js
+ *   - _gv_hintReveal_0.2.js
  * tags:
  *   - dom-manipulation
  *   - anki-compatible
@@ -53,8 +53,14 @@ const DEFAULT_STEP = 1;
 const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
 const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
 const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
-const TOKEN_SPLIT_RX = /\s+|[^\s]+/g;
+const TOKEN_SPLIT_RX = /__HINT_TOOLTIP_\d+__|\s+|(?:(?!__HINT_TOOLTIP_\d+__)[^\s])+/g;
 const VALUE_SPLIT_RX = /[;\n,]/;
+
+function getTextWithLineBreaks(element) {
+  const clone = element.cloneNode(true);
+  clone.querySelectorAll("br").forEach((lineBreak) => lineBreak.replaceWith("\n"));
+  return clone.textContent.trim();
+}
 
 // ============================================================================
 // REGEX ESCAPE
@@ -477,7 +483,7 @@ function initProgressiveMode(
       el.replaceWith(document.createTextNode(placeholder));
     });
 
-    const text = container.textContent.trim();
+    const text = getTextWithLineBreaks(container);
     if (!text) return;
 
     // Store original text
@@ -648,18 +654,19 @@ export async function initHintReveal({
     return;
   }
 
-  // Load exclusion words (reuse from blurReveal.js)
   let finalExcludeWords = excludeWords;
-  if (!finalExcludeWords) {
-    finalExcludeWords = await loadExcludeWords(DEFAULT_EXCLUDE_FILE, true);
-  } else if (finalExcludeWords.source === "file") {
-    finalExcludeWords = await loadExcludeWords(
-      finalExcludeWords.filePath || DEFAULT_EXCLUDE_FILE,
-      true
-    );
+  if (mode !== "show-all") {
+    if (!finalExcludeWords) {
+      finalExcludeWords = await loadExcludeWords(DEFAULT_EXCLUDE_FILE, true);
+    } else if (finalExcludeWords.source === "file") {
+      finalExcludeWords = await loadExcludeWords(
+        finalExcludeWords.filePath || DEFAULT_EXCLUDE_FILE,
+        true
+      );
+    }
   }
 
-  const excludeSet = finalExcludeWords
+  const excludeSet = mode === "show-all" ? new Set() : finalExcludeWords
     ? new Set(
         Array.isArray(finalExcludeWords)
           ? finalExcludeWords.map((w) => w.toLowerCase())

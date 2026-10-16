@@ -1,0 +1,78 @@
+<link rel="stylesheet" href="_sa2_card-base.css">
+<link rel="stylesheet" href="_sa2_card-components.css">
+{{#de_1_wave}}
+<link rel="stylesheet" href="_player.css">
+{{/de_1_wave}}
+
+<section class="sa2-card">
+  <div class="sa2-expression-text">
+    {{edit:de_1}}
+  </div>
+  
+  <div class="sa2-meaning-text">
+    {{edit:en_1}}
+  </div>
+  
+  <div id="audiomoney" class="sa2-audio-container linkRender">
+    {{de_1_audio}}
+  </div>
+  
+  {{#de_1_wave}}
+  <div class="sa2-audio-container">
+    <div id="playerSafetySpacer" aria-hidden="true"></div>
+    <div id="playerContainer">
+      <div id="speedRow" class="controls-row">
+        <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+      </div>
+      <div id="waveform"></div>
+      <div id="timestamp">0.0</div>
+      <div id="controls">
+        <button id="skipBackwardButton" type="button">-3s (g)</button>
+        <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+        <button id="playPauseButton" type="button">Play/Pause (k)</button>
+        <button id="stopButton" type="button">Stop</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+        <button id="resetRegionButton" type="button">Reset Region</button>
+      </div>
+    </div>
+  </div>
+  {{/de_1_wave}}
+  
+  <hr class="sa2-separator" />
+</section>
+
+<script type="module">
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";
+  
+  // Initialize pronunciation tooltips
+  wrapPronunciations(".sa2-expression-text", false);
+  wrapPronunciations(".sa2-meaning-text", false);
+  
+  // Initialize audio autoplay
+  initPronunciationAutoplay({ selector: "#audiomoney" });
+  initAudioReplay({ selector: "#audiomoney", key: "9" });
+</script>
+
+{{#de_1_wave}}
+<script type="module">
+  import initPlayer from "./_player.js";
+  initPlayer({
+    wave: "{{de_1_wave}}",
+    start01: "",
+    end01: "",
+    start02: "",
+    pauseMarks: ""
+  });
+</script>
+{{/de_1_wave}}

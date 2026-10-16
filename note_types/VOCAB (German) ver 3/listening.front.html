@@ -1,0 +1,74 @@
+{{#de_1_wave}}
+
+{{#de_1_audio}}
+<div id="audiomoney">
+    {{de_1_audio}}
+</div>
+{{/de_1_audio}}
+
+<!-- SOUND SETTING -->
+<script type="module">
+import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";
+
+initPronunciationAutoplay({ selector: "#audiomoney" });
+initAudioReplay({ selector: "#audiomoney", key: "9" });
+</script>
+
+<!-- WAVE FORM -->
+<!-- Load player styles (you can also @import this in the Styling tab) -->
+<link rel="stylesheet" href="_player.css">
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<!-- Inline initialization (Anki substitutes here) -->
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  // Create plain JS values after substitution
+  const cfg = {
+    wave: "{{de_1_wave}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  };
+
+  initPlayer(cfg);
+</script>
+{{/de_1_wave}}

@@ -29,8 +29,9 @@ anki_scrips/
 │   ├── wavesurfer_anki/        # Audio player library (standalone package)
 │   │   └── src/                # Player source files
 │   ├── cloze_anything/         # Cloze deletion library
-│   │   ├── _cloze_anything_0.4.js      # Original cloze script (dots/blanks)
-│   │   └── _cloze_anything_blur_0.1.js # Blur/reveal version for cloze patterns
+│   │   ├── _cloze_anything_0.5.js      # Canonical shared reveal runtime
+│   │   ├── _cloze_anything_0.4.js      # Legacy cloze script (dots/blanks)
+│   │   └── _cloze_anything_blur_0.1.js # Legacy blur/reveal runtime
 │   └── matching/               # Matching interaction package (TF)
 │       ├── _matching_front.js  # Front interactive matching logic
 │       └── _matching_back.js   # Back grading view
@@ -135,7 +136,7 @@ Package-specific styles can import shared base styles:
 }
 ```
 
-See `note_types/german_vocab/styles/card-base.css` and `note_types/speaking_a2/styles/card-base.css` for examples.
+See `note_types/VOCAB (German) ver 3/styles/card-base.css` and `note_types/speaking_a2/styles/card-base.css` for examples.
 
 ## Deployment Workflow
 
@@ -337,41 +338,41 @@ The script will:
 
 See `src/contextHighlighter.js` and `src/blurReveal.js` for examples of safe DOM manipulation.
 
-## Cloze Patterns with Blur/Reveal
+## Cloze Anything Reveal Runtime
 
-The `cloze_anything_blur_0.1.js` script extends the original cloze functionality to support blur/reveal instead of dots for patterns with hints.
+The `_cloze_anything_0.5.js` script is the canonical shared runtime. Card templates select `basic`, `tf`, or `speaking` behavior through `data-cloze-profile`.
 
 ### Usage
 
 Use the format `((c1::content::hint))` in your card templates:
 
 ```html
-<div id="cloze" data-card="{{Card}}">
+<div id="cloze" data-card="{{Card}}" data-cloze-profile="speaking">
   Mit meinen Freunden ((c1::mache ich viele verschiedene Dinge::a lot of activities with friends)).
 </div>
 
 <button id="hint-button" class="hint-button" type="button">
-  Show Hint (L)
+  Reveal next (L)
 </button>
 
-<script defer src="_cloze_anything_blur_0.1.js"></script>
+<script defer src="_cloze_anything_0.5.js"></script>
 ```
 
 ### Features
 
 - **Blur instead of dots**: When a hint is present (`((c1::content::hint))`), content is blurred instead of replaced with dots
-- **Progressive reveal**: Click the hint button or press 'L' to reveal letters progressively
-- **Backward compatible**: Patterns without hints (`((c1::content))`) still use dots/blanks
-- **Keyboard shortcut**: Press 'L' key to trigger reveal (with debounce to prevent conflicts with audio player)
-- **Exclusion words**: Words in `_blur-exclude-words.txt` are never blurred (e.g., common words like `ich`, `er`, `sie`)
+- **Progressive reveal**: Button or direct cloze activation reveals one unit at a time
+- **Profiles**: `basic` reveals occurrences, `tf` groups same-number occurrences, and `speaking` uses blur rendering
+- **Answer transition**: After final reveal, desktop uses `window.pycmd('ans')`; mobile tries its native answer bridge before local fallback
+- **Keyboard shortcut**: Desktop `L` triggers the same button action; mobile uses the native button
 
 ### Configuration
 
 Add data attributes to the `#cloze` element:
 
-- `data-cloze-blur-hint-display`: `'inline'` (default), `'tooltip'`, or `'none'`
-- `data-cloze-reveal-button`: Selector for reveal button (default: `'#hint-button'`)
-- `data-cloze-reveal-step`: Number of letters to reveal per click (default: `1`)
+- `data-cloze-profile`: `basic`, `tf`, or `speaking`
+- `data-cloze-reveal-button`: Selector for existing reveal button (default: `'#cloze-action, #hint-button'`)
+- `data-cloze-show-before` / `data-cloze-show-after`: `all` or `none` for other cloze numbers
 
 ### Deployment
 
@@ -383,12 +384,13 @@ The script is deployed as part of shared scripts:
 
 This deploys:
 
+- `packages/cloze_anything/_cloze_anything_0.5.js` → `collection.media/_cloze_anything_0.5.js`
 - `packages/cloze_anything/_cloze_anything_blur_0.1.js` → `collection.media/_cloze_anything_blur_0.1.js`
 - `src/blur-exclude-words.txt` → `collection.media/_blur-exclude-words.txt` (exclusion words file)
 
 ### Exclusion Words
 
-The script automatically loads exclusion words from `_blur-exclude-words.txt` in your `collection.media` folder. Words listed in this file (one per line) will never be blurred, even when the rest of the text is blurred.
+Legacy `_cloze_anything_blur_0.1.js` loads exclusion words from `_blur-exclude-words.txt` in your `collection.media` folder. The canonical `0.5` runtime does not fetch exclusion-word data.
 
 **Default exclusion words** (if file is not found): `ich`, `er`, `sie`
 
@@ -412,7 +414,7 @@ The file is loaded asynchronously and cached. If the file cannot be loaded, the 
 
 ## Package Documentation
 
-- **[note_types/german_vocab/README.md](note_types/german_vocab/README.md)**: German vocabulary card documentation
+- **[note_types/VOCAB (German) ver 3/](note_types/VOCAB%20(German)%20ver%203/)**: German vocabulary card templates and styles
 - **[note_types/speaking_a2/README.md](note_types/speaking_a2/README.md)**: Speaking practice card documentation
 - **[packages/wavesurfer_anki/README.md](packages/wavesurfer_anki/README.md)**: Audio player library documentation
 - **[packages/cloze_anything/README.md](packages/cloze_anything/README.md)**: Cloze patterns with blur/reveal functionality

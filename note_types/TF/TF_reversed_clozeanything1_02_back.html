@@ -1,8 +1,8 @@
 <div id="back">
-<script defer src="_cloze_anything_0.4.js"></script>
+<script defer src="_cloze_anything_0.5.js"></script>
 
 <div class="clozed-content">
-  <div id="cloze" data-card="{{Card}}">
+  <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:Q}}
 
     <hr>
@@ -30,7 +30,9 @@
 })();
 </script>
 
-<div style='font-size: 15px;'>{{Obsidian_Link}}</div>
+{{#Obsidian_Link}}
+<div class="obsidian-link-field">{{Obsidian_Link}}</div>
+{{/Obsidian_Link}}
 
 <hr>
 

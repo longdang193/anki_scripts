@@ -151,7 +151,19 @@ function testTemplateFiles() {
       if (entry.isDirectory()) {
         scanDirectory(fullPath, relPath);
       } else if (entry.name.endsWith('.html')) {
+        const content = fs.readFileSync(fullPath, 'utf-8');
         const imports = extractImports(fullPath);
+
+        if (
+          relPath === path.join('TF', 'TF_styling.html') &&
+          content.includes('@import url("_tokyo-night-dark.min.css");')
+        ) {
+          errors.push({
+            file: relPath,
+            error: 'dark Highlight.js theme must not override the daytime theme globally'
+          });
+          console.log(`❌ ${relPath}: unconditional dark Highlight.js theme import`);
+        }
         
         imports.forEach(importPath => {
           // Templates should import deployed filenames (with _ prefix)

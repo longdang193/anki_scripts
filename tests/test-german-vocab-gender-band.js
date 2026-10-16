@@ -3,8 +3,8 @@ import fs from 'fs';
 import path from 'path';
 
 function run() {
-  const html = fs.readFileSync(path.resolve('note_types/german_vocab/german_vocab_card_1_02_back.html'), 'utf8');
-  const css = fs.readFileSync(path.resolve('note_types/german_vocab/styles/card-components.css'), 'utf8');
+  const html = fs.readFileSync(path.resolve('note_types/VOCAB (German) ver 3/word.back.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve('note_types/VOCAB (German) ver 3/styles/card-components.css'), 'utf8');
 
   assert.match(
     html,
