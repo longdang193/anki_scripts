@@ -20,12 +20,12 @@ const rootDir = path.resolve(__dirname, '..');
 /**
  * Extract export statements from a file
  */
-function extractExports(filePath) {
+export function extractExports(filePath) {
   const content = fs.readFileSync(filePath, 'utf-8');
   const exports = [];
   
-  // Named exports: export function name() or export const name =
-  const namedExportRegex = /export\s+(?:function|const|let|var|class)\s+(\w+)/g;
+  // Named exports: export [async] function name() or export const name =
+  const namedExportRegex = /export\s+(?:async\s+)?(?:function|const|let|var|class)\s+(\w+)/g;
   let match;
   while ((match = namedExportRegex.exec(content)) !== null) {
     exports.push({ name: match[1], type: 'named' });
@@ -51,7 +51,7 @@ function extractExports(filePath) {
 /**
  * Extract import statements from a file
  */
-function extractImports(filePath) {
+export function extractImports(filePath) {
   const content = fs.readFileSync(filePath, 'utf-8');
   const imports = [];
   
@@ -78,7 +78,7 @@ function extractImports(filePath) {
 /**
  * Test source files for export/import consistency
  */
-function testSourceFiles() {
+export function testSourceFiles() {
   const srcDir = path.join(rootDir, 'src');
   const files = fs.readdirSync(srcDir).filter(f => f.endsWith('.js'));
   const errors = [];
@@ -136,7 +136,7 @@ function testSourceFiles() {
 /**
  * Test template files for import/export consistency
  */
-function testTemplateFiles() {
+export function testTemplateFiles() {
   const noteTypesDir = path.join(rootDir, 'note_types');
   const errors = [];
   
@@ -210,7 +210,7 @@ function testTemplateFiles() {
 /**
  * Main test runner
  */
-function runTests() {
+export function runTests() {
   console.log('🧪 Testing Module Exports\n');
   console.log('='.repeat(60));
   
@@ -231,7 +231,9 @@ function runTests() {
   }
 }
 
-runTests();
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  runTests();
+}
 
 
 

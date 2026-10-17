@@ -43,6 +43,15 @@ Verifies that imported functions/values are actually exported from their modules
 node tests/test-module-exports.js
 ```
 
+### `test-async-module-exports.js`
+Regression test for async named exports used by templates, such as
+`initWordByWordBlur` and `initPhraseHiding`.
+
+**Run:**
+```bash
+node tests/test-async-module-exports.js
+```
+
 ## Running All Tests
 
 Run all tests at once:
