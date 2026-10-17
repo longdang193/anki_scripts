@@ -20,6 +20,7 @@ const tests = [
   'test-deployment-config.js',
   'test-vocab-german-v3-contract.js',
   'test-audio-replay.js',
+  'test-async-module-exports.js',
   'test-module-exports.js',
   'test-cloze-anything-contract.js',
   'test-tf-obsidian-link-contract.js'
