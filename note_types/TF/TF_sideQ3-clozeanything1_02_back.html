@@ -1,0 +1,93 @@
+<div id="back">
+<script defer src="_cloze_anything_0.4.js"></script>
+
+<div class="clozed-content">
+  <div id="cloze" data-card="{{Card}}">
+    {{edit:side_Q3}}
+
+    <hr>
+
+    <div id="boolContainer">{{edit:side_A3}}</div>
+  </div>
+</div>
+
+
+<script>
+(function(){
+    const c = document.getElementById('boolContainer');
+    if (!c) return;
+    const t = c.textContent.trim().toUpperCase();
+
+    // Reset styles
+    c.style.color = '';
+    c.style.fontWeight = 'normal';
+
+    if (t === 'TRUE') {
+        c.style.color = 'green';
+    } else if (t === 'FALSE') {
+        c.style.color = 'red';
+    }
+})();
+</script>
+
+{{#Obsidian_Link}}
+<div class="obsidian-link-field">{{Obsidian_Link}}</div>
+{{/Obsidian_Link}}
+
+<hr>
+
+{{edit:E}}
+
+
+{{#wave}}
+<hr style="border: none; height: 1px; background-color: #777; margin: 10px 0;">
+<!-- WAVE FORM -->
+<link rel="stylesheet" href="_player.css">
+<script type="module">
+  import initPlayer from './_player.js';
+
+  initPlayer({
+    wave: '{{wave}}',
+    start01: '{{time_start}}',
+    end01: '{{time_end}}'
+  });
+</script>
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Restart (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (j)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+{{/wave}}

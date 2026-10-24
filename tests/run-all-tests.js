@@ -38,8 +38,9 @@ async function runTest(testFile) {
     const testPath = path.join(testsDir, testFile);
     console.log(`\n📋 Running ${testFile}...\n`);
     
-    const proc = spawn('node', [testPath], {
-      stdio: 'inherit'
+    const proc = spawn(process.execPath, [testPath], {
+      stdio: 'inherit',
+      windowsHide: true
     });
     
     proc.on('close', (code) => {

@@ -6,25 +6,41 @@ import { fileURLToPath } from "node:url";
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const templateDir = path.join(rootDir, "note_types", "TF");
 const frontTemplates = [
-  "TF_clozeanything1_01_front.html",
-  "TF_reversed_clozeanything1_01_front.html",
-  "TF_reversed_clozeanything2_01_front.html",
+  ["TF_clozeanything1_01_front.html", "Q"],
+  ["TF_reversed_clozeanything1_01_front.html", "Q"],
+  ["TF_reversed_clozeanything2_01_front.html", "Q"],
+];
+const sideQFrontTemplates = [
+  ["TF_SideQ-clozeanything1_01_front.html", "side_Q"],
+  ["TF_sideQ2_clozeanything1_01_front.html", "side_Q2"],
+  ["TF_sideQ3-clozeanything1_01_front.html", "side_Q3"],
 ];
 const backTemplates = [
   "TF_clozeanything1_02_back.html",
   "TF_reversed_clozeanything1_02_back.html",
   "TF_reversed_clozeanything2_02_back.html",
+  "TF_SideQ-clozeanything1_02_back.html",
+  "TF_sideQ2_clozeanything1_02_back.html",
+  "TF_sideQ3-clozeanything1_02_back.html",
 ];
 
 const read = (name) => fs.readFileSync(path.join(templateDir, name), "utf8");
 const styling = read("TF_styling.html");
 
-for (const name of frontTemplates) {
+for (const [name, field] of frontTemplates) {
   const template = read(name);
   assert.match(template, /id=["']tf-front["']/,
     `${name} must scope front-side content for legacy Obsidian links`);
-  assert.match(template, /\{\{edit:Q\}\}/,
+  assert.match(template, new RegExp(`\\{\\{edit:${field}\\}\\}`),
     `${name} must continue rendering the question field`);
+}
+
+for (const [name, field] of sideQFrontTemplates) {
+  const template = read(name);
+  assert.match(template, new RegExp(`\\{\\{edit:${field}\\}\\}`),
+    `${name} must continue rendering its side question field`);
+  assert.doesNotMatch(template, /\{\{Obsidian_Link\}\}/,
+    `${name} must not render the dedicated Obsidian link field on the front`);
 }
 
 for (const name of backTemplates) {
