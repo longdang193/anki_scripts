@@ -254,8 +254,13 @@ limitations under the License.
 
     // --- HELPER FUNCTIONS ---
 
-    /** Wraps content in a span with given classes. */
-    const wrapSpan = (content, classes) => `<span class="${classes}">${content}</span>`;
+    const blockContentRegex = /<\s*(?:address|article|aside|blockquote|div|dl|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|ul)(?:\s|>)/i;
+
+    /** Wraps content without placing block elements inside an inline span. */
+    const wrapClozeContent = (content, classes) => {
+        const tagName = blockContentRegex.test(content) ? "div" : "span";
+        return `<${tagName} class="${classes}">${content}</${tagName}>`;
+    };
 
     /** Escapes text for safe use in HTML attributes. */
     const escAttr = (value) => String(value)
@@ -330,7 +335,7 @@ limitations under the License.
         }
 
         const replacementContent = stringFormat(formatString, replacements);
-        return wrapSpan(replacementContent, classes);
+        return wrapClozeContent(replacementContent, classes);
     };
 
     /**
@@ -549,7 +554,7 @@ limitations under the License.
             // On the back of the card, reveal all clozes. Highlight the current one.
             if (isBack) {
                 const strippedContent = stripKeepChars(content);
-                return (clozeNum === currentClozeNum) ? wrapSpan(strippedContent, "current-cloze") : strippedContent;
+                return (clozeNum === currentClozeNum) ? wrapClozeContent(strippedContent, "current-cloze") : strippedContent;
             }
 
             // On the front of the card, decide what to do with each cloze.
