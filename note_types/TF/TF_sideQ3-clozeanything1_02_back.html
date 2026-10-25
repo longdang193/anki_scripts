@@ -5,6 +5,18 @@
   <div id="cloze" data-card="{{Card}}">
     {{edit:side_Q3}}
 
+    {{#side_items3}}
+    <style>
+      .hidden { display: none; }
+    </style>
+
+    <div id="tf-items-solution-raw" class="hidden">{{side_items3}}</div>
+    <div id="tf-match-back"></div>
+
+    <script src="_matching_shared.js"></script>
+    <script src="_matching_back.js"></script>
+    {{/side_items3}}
+
     <hr>
 
     <div id="boolContainer">{{edit:side_A3}}</div>
