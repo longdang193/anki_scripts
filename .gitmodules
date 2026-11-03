@@ -1,3 +1,7 @@
 [submodule "wavesurfer_anki"]
 	path = packages/wavesurfer_anki
 	url = https://github.com/longdang193/wavesurfer_anki.git
+
+[submodule "score_answer_anki"]
+	path = packages/score_answer_anki
+	url = https://github.com/longdang193/score_answer_anki.git

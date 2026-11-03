@@ -4,186 +4,55 @@
       "name": "Speaking_Expression",
       "package": "speaking_a2",
       "fields": [
-        {
-          "name": "de_1",
-          "ord": 0
-        },
-        {
-          "name": "de_1_audio",
-          "ord": 1
-        },
-        {
-          "name": "de_1_wave",
-          "ord": 2
-        },
-        {
-          "name": "en_1",
-          "ord": 3
-        },
-        {
-          "name": "en_1_audio",
-          "ord": 4
-        },
-        {
-          "name": "en_1_wave",
-          "ord": 5
-        },
-        {
-          "name": "reverse_1",
-          "ord": 6
-        },
-        {
-          "name": "hide_1",
-          "ord": 7
-        },
-        {
-          "name": "note_1",
-          "ord": 8
-        },
-        {
-          "name": "de_2",
-          "ord": 9
-        },
-        {
-          "name": "de_2_audio",
-          "ord": 10
-        },
-        {
-          "name": "de_2_wave",
-          "ord": 11
-        },
-        {
-          "name": "en_2",
-          "ord": 12
-        },
-        {
-          "name": "en_2_audio",
-          "ord": 13
-        },
-        {
-          "name": "en_2_wave",
-          "ord": 14
-        },
-        {
-          "name": "reverse_2",
-          "ord": 15
-        },
-        {
-          "name": "hide_2",
-          "ord": 16
-        },
-        {
-          "name": "note_2",
-          "ord": 17
-        },
-        {
-          "name": "de_3",
-          "ord": 18
-        },
-        {
-          "name": "de_3_audio",
-          "ord": 19
-        },
-        {
-          "name": "de_3_wave",
-          "ord": 20
-        },
-        {
-          "name": "en_3",
-          "ord": 21
-        },
-        {
-          "name": "en_3_audio",
-          "ord": 22
-        },
-        {
-          "name": "en_3_wave",
-          "ord": 23
-        },
-        {
-          "name": "reverse_3",
-          "ord": 24
-        },
-        {
-          "name": "hide_3",
-          "ord": 25
-        },
-        {
-          "name": "note_3",
-          "ord": 26
-        },
-        {
-          "name": "de_4",
-          "ord": 27
-        },
-        {
-          "name": "de_4_audio",
-          "ord": 28
-        },
-        {
-          "name": "de_4_wave",
-          "ord": 29
-        },
-        {
-          "name": "en_4",
-          "ord": 30
-        },
-        {
-          "name": "en_4_audio",
-          "ord": 31
-        },
-        {
-          "name": "en_4_wave",
-          "ord": 32
-        },
-        {
-          "name": "reverse_4",
-          "ord": 33
-        },
-        {
-          "name": "hide_4",
-          "ord": 34
-        },
-        {
-          "name": "note_4",
-          "ord": 35
-        },
-        {
-          "name": "de_5",
-          "ord": 36
-        },
-        {
-          "name": "de_5_audio",
-          "ord": 37
-        },
-        {
-          "name": "de_5_wave",
-          "ord": 38
-        },
-        {
-          "name": "en_5",
-          "ord": 39
-        },
-        {
-          "name": "en_5_audio",
-          "ord": 40
-        },
-        {
-          "name": "en_5_wave",
-          "ord": 41
-        },
-        {
-          "name": "reverse_5",
-          "ord": 42
-        },
-        {
-          "name": "hide_5",
-          "ord": 43
-        },
-        {
-          "name": "note_5",
-          "ord": 44
-        }
+        { "name": "de_1", "ord": 0 },
+        { "name": "de_1_audio", "ord": 1 },
+        { "name": "de_1_wave", "ord": 2 },
+        { "name": "en_1", "ord": 3 },
+        { "name": "en_1_audio", "ord": 4 },
+        { "name": "en_1_wave", "ord": 5 },
+        { "name": "reverse_1", "ord": 6 },
+        { "name": "hide_1", "ord": 7 },
+        { "name": "note_1", "ord": 8 },
+
+        { "name": "de_2", "ord": 9 },
+        { "name": "de_2_audio", "ord": 10 },
+        { "name": "de_2_wave", "ord": 11 },
+        { "name": "en_2", "ord": 12 },
+        { "name": "en_2_audio", "ord": 13 },
+        { "name": "en_2_wave", "ord": 14 },
+        { "name": "reverse_2", "ord": 15 },
+        { "name": "hide_2", "ord": 16 },
+        { "name": "note_2", "ord": 17 },
+
+        { "name": "de_3", "ord": 18 },
+        { "name": "de_3_audio", "ord": 19 },
+        { "name": "de_3_wave", "ord": 20 },
+        { "name": "en_3", "ord": 21 },
+        { "name": "en_3_audio", "ord": 22 },
+        { "name": "en_3_wave", "ord": 23 },
+        { "name": "reverse_3", "ord": 24 },
+        { "name": "hide_3", "ord": 25 },
+        { "name": "note_3", "ord": 26 },
+
+        { "name": "de_4", "ord": 27 },
+        { "name": "de_4_audio", "ord": 28 },
+        { "name": "de_4_wave", "ord": 29 },
+        { "name": "en_4", "ord": 30 },
+        { "name": "en_4_audio", "ord": 31 },
+        { "name": "en_4_wave", "ord": 32 },
+        { "name": "reverse_4", "ord": 33 },
+        { "name": "hide_4", "ord": 34 },
+        { "name": "note_4", "ord": 35 },
+
+        { "name": "de_5", "ord": 36 },
+        { "name": "de_5_audio", "ord": 37 },
+        { "name": "de_5_wave", "ord": 38 },
+        { "name": "en_5", "ord": 39 },
+        { "name": "en_5_audio", "ord": 40 },
+        { "name": "en_5_wave", "ord": 41 },
+        { "name": "reverse_5", "ord": 42 },
+        { "name": "hide_5", "ord": 43 },
+        { "name": "note_5", "ord": 44 }
       ],
       "templates": [
         {
@@ -196,6 +65,7 @@
           "front_template": "ex_1_front_reversed.html",
           "back_template": "ex_1_back_reversed.html"
         },
+
         {
           "template_name": "Expression_2",
           "front_template": "ex_2_front.html",
@@ -206,6 +76,7 @@
           "front_template": "ex_2_front_reversed.html",
           "back_template": "ex_2_back_reversed.html"
         },
+
         {
           "template_name": "Expression_3",
           "front_template": "ex_3_front.html",
@@ -216,6 +87,7 @@
           "front_template": "ex_3_front_reversed.html",
           "back_template": "ex_3_back_reversed.html"
         },
+
         {
           "template_name": "Expression_4",
           "front_template": "ex_4_front.html",
@@ -226,6 +98,7 @@
           "front_template": "ex_4_front_reversed.html",
           "back_template": "ex_4_back_reversed.html"
         },
+
         {
           "template_name": "Expression_5",
           "front_template": "ex_5_front.html",
@@ -242,26 +115,11 @@
       "name": "Listening_Sentence",
       "package": "listening_2",
       "fields": [
-        {
-          "name": "de_1",
-          "ord": 0
-        },
-        {
-          "name": "de_1_audio",
-          "ord": 1
-        },
-        {
-          "name": "de_1_wave",
-          "ord": 2
-        },
-        {
-          "name": "en_1",
-          "ord": 3
-        },
-        {
-          "name": "note_1",
-          "ord": 4
-        }
+        { "name": "de_1", "ord": 0 },
+        { "name": "de_1_audio", "ord": 1 },
+        { "name": "de_1_wave", "ord": 2 },
+        { "name": "en_1", "ord": 3 },
+        { "name": "note_1", "ord": 4 }
       ],
       "templates": [
         {
@@ -270,341 +128,6 @@
           "back_template": "2-back.html"
         }
       ]
-    },
-    "vocab_german_ver_3": {
-      "name": "VOCAB (German) ver 3",
-      "package": "VOCAB (German) ver 3",
-      "styling_file": "styles/model-styling.css",
-      "fields": [
-        {
-          "name": "word",
-          "ord": 0
-        },
-        {
-          "name": "meaning",
-          "ord": 1
-        },
-        {
-          "name": "word_variants",
-          "ord": 2
-        },
-        {
-          "name": "think",
-          "ord": 3
-        },
-        {
-          "name": "see_also",
-          "ord": 4
-        },
-        {
-          "name": "image",
-          "ord": 5
-        },
-        {
-          "name": "de_1",
-          "ord": 6
-        },
-        {
-          "name": "en_1",
-          "ord": 7
-        },
-        {
-          "name": "de_1_audio",
-          "ord": 8
-        },
-        {
-          "name": "de_1_wave",
-          "ord": 9
-        },
-        {
-          "name": "de_1_speaking",
-          "ord": 10
-        },
-        {
-          "name": "hide_1",
-          "ord": 11
-        },
-        {
-          "name": "word_ipa",
-          "ord": 12
-        },
-        {
-          "name": "word_audio",
-          "ord": 13
-        },
-        {
-          "name": "word_wave",
-          "ord": 14
-        },
-        {
-          "name": "word_inf",
-          "ord": 15
-        },
-        {
-          "name": "word_inf_ipa",
-          "ord": 16
-        },
-        {
-          "name": "word_inf_audio",
-          "ord": 17
-        },
-        {
-          "name": "noun_forms",
-          "ord": 18
-        },
-        {
-          "name": "noun_gender",
-          "ord": 19
-        },
-        {
-          "name": "noun_genetiv",
-          "ord": 20
-        },
-        {
-          "name": "noun_plural",
-          "ord": 21
-        },
-        {
-          "name": "verb_forms",
-          "ord": 22
-        },
-        {
-          "name": "verb_present",
-          "ord": 23
-        },
-        {
-          "name": "verb_past",
-          "ord": 24
-        },
-        {
-          "name": "verb_perfect",
-          "ord": 25
-        },
-        {
-          "name": "meaning_2",
-          "ord": 26
-        },
-        {
-          "name": "de_2",
-          "ord": 27
-        },
-        {
-          "name": "en_2",
-          "ord": 28
-        },
-        {
-          "name": "de_2_audio",
-          "ord": 29
-        },
-        {
-          "name": "meaning_3",
-          "ord": 30
-        },
-        {
-          "name": "de_3",
-          "ord": 31
-        },
-        {
-          "name": "en_3",
-          "ord": 32
-        },
-        {
-          "name": "de_3_audio",
-          "ord": 33
-        },
-        {
-          "name": "meaning_4",
-          "ord": 34
-        },
-        {
-          "name": "de_4",
-          "ord": 35
-        },
-        {
-          "name": "en_4",
-          "ord": 36
-        },
-        {
-          "name": "de_4_audio",
-          "ord": 37
-        },
-        {
-          "name": "UUID",
-          "ord": 38
-        },
-        {
-          "name": "obsidian_link",
-          "ord": 39
-        },
-        {
-          "name": "noteid",
-          "ord": 40
-        },
-        {
-          "name": "obsidian_context",
-          "ord": 41
-        },
-        {
-          "name": "show_reverse",
-          "ord": 42
-        },
-        {
-          "name": "other_1",
-          "rename_from": "word_variants_question",
-          "ord": 43
-        },
-        {
-          "name": "other_1_note",
-          "rename_from": "word_variants_question_note",
-          "ord": 44
-        },
-        {
-          "name": "image_question",
-          "ord": 45
-        },
-        {
-          "name": "image_question_note",
-          "ord": 46
-        },
-        {
-          "name": "other_2",
-          "rename_from": "collocation",
-          "ord": 47
-        },
-        {
-          "name": "other_2_note",
-          "rename_from": "collocation_note",
-          "ord": 48
-        },
-        {
-          "name": "other_3",
-          "ord": 49
-        },
-        {
-          "name": "other_3_note",
-          "ord": 50
-        },
-        {
-          "name": "other_4",
-          "ord": 51
-        },
-        {
-          "name": "other_4_note",
-          "ord": 52
-        },
-        {
-          "name": "other_5",
-          "ord": 53
-        },
-        {
-          "name": "other_5_note",
-          "ord": 54
-        }
-      ],
-      "templates": [
-        {
-          "template_name": "WORD",
-          "front_template": "word.front.html",
-          "back_template": "word.back.html"
-        },
-        {
-          "template_name": "WORD_(REVERSE)",
-          "front_template": "word-reverse.front.html",
-          "back_template": "word.back.html"
-        },
-        {
-          "template_name": "LISTENING",
-          "front_template": "listening.front.html",
-          "back_template": "word.back.html"
-        },
-        {
-          "template_name": "OTHER_1",
-          "rename_from": "VARIANT_CLOZE_1",
-          "front_template": "variant-cloze.front.html",
-          "back_template": "variant-cloze.back.html"
-        },
-        {
-          "template_name": "SPEAKING",
-          "front_template": "speaking.front.html",
-          "back_template": "speaking.back.html"
-        },
-        {
-          "template_name": "IMAGE_Q",
-          "front_template": "image-q.front.html",
-          "back_template": "image-q.back.html"
-        },
-        {
-          "template_name": "OTHER_2",
-          "rename_from": "COLLOCATION_Q_CLOZE_1",
-          "front_template": "collocation-q-cloze.front.html",
-          "back_template": "collocation-q-cloze.back.html"
-        },
-        {
-          "template_name": "OTHER_3",
-          "front_template": "other-3.front.html",
-          "back_template": "other-3.back.html"
-        },
-        {
-          "template_name": "OTHER_4",
-          "front_template": "other-4.front.html",
-          "back_template": "other-4.back.html"
-        },
-        {
-          "template_name": "OTHER_5",
-          "front_template": "other-5.front.html",
-          "back_template": "other-5.back.html"
-        }
-      ]
-    },
-    "cloze_fitb": {
-      "name": "Cloze (FITB)",
-      "package": "Cloze (FITB)",
-      "fields": [
-        {
-          "name": "Text",
-          "ord": 0
-        },
-        {
-          "name": "Extra",
-          "ord": 1
-        },
-        {
-          "name": "Note",
-          "ord": 2
-        },
-        {
-          "name": "Other",
-          "ord": 3
-        },
-        {
-          "name": "Audio",
-          "ord": 4
-        },
-        {
-          "name": "Audio_wave",
-          "ord": 5
-        },
-        {
-          "name": "Timestamps",
-          "ord": 6
-        },
-        {
-          "name": "Obsidian_Link",
-          "ord": 7
-        },
-        {
-          "name": "Obsidian_Context",
-          "ord": 8
-        }
-      ],
-      "templates": [
-        {
-          "template_name": "Cloze",
-          "front_template": "cloze.front.html",
-          "back_template": "cloze.back.html"
-        }
-      ],
-      "styling_file": "styling.css"
     }
   }
 }

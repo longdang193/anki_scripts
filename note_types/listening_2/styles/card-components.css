@@ -30,13 +30,6 @@ lifecycle:
   min-height: 1.4em;
 }
 
-.sentence-group .blurred-rest {
-  display: inline-block;
-  filter: blur(8px);
-  user-select: none;
-  transition: filter 0.3s ease;
-}
-
 /* ── Underlined state (auto-applied to current sentence) ── */
 .sentence-group.underlined span.word {
   text-decoration: underline;
@@ -65,9 +58,4 @@ lifecycle:
 .nightMode .sentence-group.current-sentence,
 .night_mode .sentence-group.current-sentence {
   border-left-color: var(--ls-color-active, #2196F3);
-}
-
-.nightMode .sentence-group .blurred-rest,
-.night_mode .sentence-group .blurred-rest {
-  filter: blur(8px);
 }

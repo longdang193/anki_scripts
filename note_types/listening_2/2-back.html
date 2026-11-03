@@ -1,533 +1,33 @@
-<audio id="myAudio" autoplay style="display:none;">
-    <source src="{{de_1_wave}}" type="audio/mpeg">
-</audio>
+{{FrontSide}}
 
-<div id="answer" aria-hidden="true"></div>
+<hr id=answer>
 
-<div id="playerContainer">
-    <div class="custom-player">
-        <button id="playBtn" class="play-btn" type="button">Pause</button> <input type="range" id="seekBar" class="seek-bar" value="0" min="0" step="0.1">
-        <div id="timeDisplay" class="time-display">00:00</div>
-    </div>
-
-    <div class="controls-container">
-        <div class="speed-group">
-            <button class="speed-btn" onclick="changeSpeed(0.5, this)">0.5×</button>
-            <button class="speed-btn" onclick="changeSpeed(0.6, this)">0.6×</button>
-            <button class="speed-btn" onclick="changeSpeed(0.8, this)">0.8×</button>
-            <button class="speed-btn active-speed" onclick="changeSpeed(1.0, this)">1.0×</button>
-        </div>
-
-        <div class="switch-wrapper">
-            <span>Click-to-read:</span>
-            <label class="switch">
-                <input type="checkbox" id="audioToggle"> <span class="slider"></span>
-            </label>
-            <span id="modeLabel" style="font-weight: bold; color: var(--ls-color-active, #2196F3);">On</span>
-        </div>
-
-        <div class="switch-wrapper">
-            <span>Auto-stop per sentence:</span>
-            <label class="switch">
-                <input type="checkbox" id="autoStopToggle"> <span class="slider"></span>
-            </label>
-            <span id="autoStopLabel" style="font-weight: bold; color: var(--ls-color-muted, #999);">Off</span>
-        </div>
-    </div>
+<div class="full-text">
+    {{en_1}}
 </div>
+-------------------------
 
-<div id="sentence-container">
-    {{de_1}}
+<div class="translation">
+    {{note_1}}
 </div>
-
-<hr>
-
-{{#en_1}}
-{{en_1}}
-{{/en_1}}
-
-{{#note_1}}
-<hr>
-{{note_1}}
-{{/note_1}}
-
-<div id="backPlayerSafetySpacer" aria-hidden="true"></div>
-
-<style>
-@media (max-width: 768px) {
-    #backPlayerSafetySpacer {
-        display: block;
-        height: calc(var(--ls-player-height-mobile, 340px) + env(safe-area-inset-bottom));
-        width: 100%;
-    }
-}
-</style>
 
 <script>
-function changeSpeed(rate, btn) {
-    var audio = document.getElementById('myAudio');
-    audio.playbackRate = rate;
-    document.querySelectorAll('.speed-btn').forEach(function(b) {
-        b.classList.remove('active-speed');
-    });
-    btn.classList.add('active-speed');
-}
-
-function formatTime(seconds) {
-    var m = Math.floor(seconds / 60);
-    var s = Math.floor(seconds % 60);
-    if (m < 10) m = "0" + m;
-    if (s < 10) s = "0" + s;
-    return m + ":" + s;
-}
-
-(function() {
-    var legacyCleanup = window.__listening2Cleanup;
-    if (window.__listening2FrontCleanup) {
-        window.__listening2FrontCleanup();
-    }
-    if (window.__listening2BackCleanup) {
-        window.__listening2BackCleanup();
-    }
-    if (!window.__listening2FrontCleanup && !window.__listening2BackCleanup && legacyCleanup) {
-        legacyCleanup();
-    }
-    window.__listening2BackRenderToken = (window.__listening2BackRenderToken || 0) + 1;
-    var renderToken = window.__listening2BackRenderToken;
-
-    var audio = document.getElementById('myAudio');
-    var playBtn = document.getElementById('playBtn');
-    var seekBar = document.getElementById('seekBar');
-    var timeDisplay = document.getElementById('timeDisplay');
-    var toggleSwitch = document.getElementById('audioToggle');
-    var modeLabel = document.getElementById('modeLabel');
-    var autoStopToggle = document.getElementById('autoStopToggle');
-    var autoStopLabel = document.getElementById('autoStopLabel');
-    var container = document.getElementById('sentence-container');
-    var toggleDefaults = {
-        clickToRead: true,
-        autoStop: false
-    };
-
-    var sentenceGroups = [];
-    var currentGroup = { nodes: [], spans: [] };
-    var childNodes = Array.from(container.childNodes);
-    var currentSentenceIndex = 0;
-    var hasAutoStopped = false;
-    var activeWordIndex = -1;
-    var wordEntries = [];
-    var pressedShortcuts = Object.create(null);
-    var seekResumeTimeoutId = null;
-    var hasInitializedPlayer = false;
-
-    function isStaleRender() {
-        return window.__listening2BackRenderToken !== renderToken;
-    }
-
-    function shouldIgnoreShortcut(event) {
-        var target = event.target;
-        return !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable));
-    }
-
-    function setToggleLabel(toggle, labelEl) {
-        if (toggle.checked) {
-            labelEl.innerText = "On";
-            labelEl.style.color = "var(--ls-color-active, #2196F3)";
-        } else {
-            labelEl.innerText = "Off";
-            labelEl.style.color = "var(--ls-color-muted, #999)";
-        }
-    }
-
-    toggleSwitch.checked = toggleDefaults.clickToRead;
-    autoStopToggle.checked = toggleDefaults.autoStop;
-    setToggleLabel(toggleSwitch, modeLabel);
-    setToggleLabel(autoStopToggle, autoStopLabel);
-
-    function buildSentenceGroups() {
-        while (container.firstChild) {
-            container.removeChild(container.firstChild);
-        }
-
-        childNodes.forEach(function(node) {
-            if (node.nodeName === 'BR') {
-                if (currentGroup.spans.length > 0) {
-                    sentenceGroups.push(currentGroup);
-                }
-                currentGroup = { nodes: [], spans: [] };
-            } else if (node.nodeType === 1 && node.tagName === 'SPAN') {
-                currentGroup.nodes.push(node);
-                currentGroup.spans.push(node);
-            } else {
-                currentGroup.nodes.push(node);
-            }
-        });
-
-        if (currentGroup.spans.length > 0) {
-            sentenceGroups.push(currentGroup);
-        }
-
-        sentenceGroups.forEach(function(group, idx) {
-            var div = document.createElement('div');
-            div.className = 'sentence-group';
-            if (idx === 0) {
-                div.classList.add('current-sentence', 'underlined');
-            }
-
-            group.nodes.forEach(function(node) {
-                if (node.nodeType === 1 && node.tagName === 'SPAN') {
-                    node.classList.add('word', 'revealed');
-                    node.classList.remove('blurred');
-                }
-                div.appendChild(node);
-            });
-
-            var starts = [];
-            var ends = [];
-            group.spans.forEach(function(span) {
-                var s = parseFloat(span.getAttribute('data-start'));
-                var e = parseFloat(span.getAttribute('data-end'));
-                if (!isNaN(s)) starts.push(s);
-                if (!isNaN(e)) ends.push(e);
-            });
-
-            group.startTime = starts.length > 0 ? Math.min.apply(null, starts) : 0;
-            group.endTime = ends.length > 0 ? Math.max.apply(null, ends) : Infinity;
-            group.div = div;
-            container.appendChild(div);
-        });
-    }
-
-    function setPlayButtonState(isPlaying) {
-        playBtn.innerText = isPlaying ? "Pause" : "Play";
-    }
-
-    function scrollCurrentSentenceIntoView() {
-        var group = sentenceGroups[currentSentenceIndex];
-        if (!group || !group.div || typeof group.div.scrollIntoView !== 'function') return;
-        try {
-            group.div.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-        } catch (error) {
-            group.div.scrollIntoView();
-        }
-    }
-
-    function updateSentenceHighlight() {
-        sentenceGroups.forEach(function(group, idx) {
-            group.div.classList.remove('current-sentence', 'underlined');
-            if (idx === currentSentenceIndex) {
-                group.div.classList.add('current-sentence', 'underlined');
-            }
-        });
-        scrollCurrentSentenceIntoView();
-    }
-
-    function findSentenceIndexByTime(time) {
-        if (sentenceGroups.length === 0) return 0;
-        for (var i = 0; i < sentenceGroups.length; i++) {
-            if (time < sentenceGroups[i].endTime) {
-                return i;
-            }
-        }
-        return sentenceGroups.length - 1;
-    }
-
-    function findWordIndexByTime(time) {
-        for (var i = 0; i < wordEntries.length; i++) {
-            if (time >= wordEntries[i].start && time < wordEntries[i].end) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    function updateActiveWordByTime(time) {
-        var nextIndex = findWordIndexByTime(time);
-        if (nextIndex === activeWordIndex) return;
-        if (activeWordIndex >= 0 && wordEntries[activeWordIndex]) {
-            wordEntries[activeWordIndex].el.classList.remove('active');
-        }
-        activeWordIndex = nextIndex;
-        if (activeWordIndex >= 0 && wordEntries[activeWordIndex]) {
-            wordEntries[activeWordIndex].el.classList.add('active');
-        }
-    }
-
-    function pauseAtFinalSentenceBoundary(currentTime) {
-        if (hasAutoStopped || sentenceGroups.length === 0) return;
-        var lastSentenceIndex = sentenceGroups.length - 1;
-        var lastGroup = sentenceGroups[lastSentenceIndex];
-        if (!lastGroup || currentTime < lastGroup.endTime) return;
-        audio.pause();
-        setPlayButtonState(false);
-        hasAutoStopped = true;
-        currentSentenceIndex = lastSentenceIndex;
-        updateSentenceHighlight();
-    }
-
-    function playFromCurrentPosition() {
-        if (isStaleRender()) return;
-        hasAutoStopped = false;
-        var p = audio.play();
-        if (p && typeof p.then === 'function') {
-            p.then(function() {
-                if (isStaleRender()) return;
-                setPlayButtonState(true);
-            }).catch(function() {
-                if (isStaleRender()) return;
-                setPlayButtonState(false);
-            });
-            return;
-        }
-        setPlayButtonState(true);
-    }
-
-    function clearPendingPlaybackResumes() {
-        if (seekResumeTimeoutId != null) {
-            clearTimeout(seekResumeTimeoutId);
-            seekResumeTimeoutId = null;
-        }
-    }
-
-    function seekAndPlay(targetTime) {
-        var safeTime = isNaN(targetTime) ? 0 : Math.max(0, targetTime);
-        var hasResumed = false;
-
-        function resumePlayback() {
-            if (hasResumed || isStaleRender()) return;
-            hasResumed = true;
-            clearPendingPlaybackResumes();
-            audio.removeEventListener('seeked', handleSeeked);
-            playFromCurrentPosition();
-        }
-
-        function handleSeeked() {
-            resumePlayback();
-        }
-
-        audio.pause();
-        setPlayButtonState(false);
-
-        if (Math.abs(audio.currentTime - safeTime) < 0.01) {
-            resumePlayback();
-            return;
-        }
-
-        audio.addEventListener('seeked', handleSeeked);
-        audio.currentTime = safeTime;
-        clearPendingPlaybackResumes();
-        seekResumeTimeoutId = setTimeout(resumePlayback, 120);
-    }
-
-    function shouldRestartPlayback() {
-        var lastGroup = sentenceGroups.length > 0 ? sentenceGroups[sentenceGroups.length - 1] : null;
-        var reachedLastSentenceBoundary = !!(lastGroup && audio.currentTime >= Math.max(0, lastGroup.endTime - 0.05));
-        var reachedTrackEnd = !isNaN(audio.duration) &&
-            audio.duration > 0 &&
-            (audio.ended || audio.currentTime >= Math.max(0, audio.duration - 0.05));
-        return reachedLastSentenceBoundary || reachedTrackEnd;
-    }
-
-    function restartFromBeginning() {
-        var restartTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
-        currentSentenceIndex = 0;
-        hasAutoStopped = false;
-        updateSentenceHighlight();
-        updateActiveWordByTime(restartTime);
-        seekAndPlay(restartTime);
-    }
-
-    function initializeWord(wordEl, groupIdx) {
-        var start = parseFloat(wordEl.getAttribute('data-start'));
-        var end = parseFloat(wordEl.getAttribute('data-end'));
-        wordEl.classList.add('word', 'revealed');
-        wordEl.classList.remove('blurred');
-        wordEntries.push({
-            el: wordEl,
-            start: isNaN(start) ? -Infinity : start,
-            end: isNaN(end) ? Infinity : end,
-            groupIdx: groupIdx
-        });
-        wordEl.onclick = function() {
-            if (!toggleSwitch.checked || isNaN(start)) return;
-            currentSentenceIndex = groupIdx;
-            hasAutoStopped = false;
-            updateSentenceHighlight();
-            updateActiveWordByTime(start);
-            seekAndPlay(start);
-        };
-    }
-
-    buildSentenceGroups();
-
-    function initializePlayer() {
-        if (isStaleRender()) return;
-        if (hasInitializedPlayer) return;
-        if (!isNaN(audio.duration) && audio.duration > 0) {
-            hasInitializedPlayer = true;
-            seekBar.max = audio.duration;
-            timeDisplay.innerText = formatTime(audio.currentTime || 0) + " / " + formatTime(audio.duration);
-            if (sentenceGroups.length > 0 && sentenceGroups[0].startTime > 0 && audio.currentTime === 0) {
-                audio.currentTime = sentenceGroups[0].startTime;
-            }
-            playFromCurrentPosition();
-        } else {
-            timeDisplay.innerText = "00:00";
-        }
-    }
-
-    playBtn.onclick = function() {
-        if (isStaleRender()) return;
-        if (audio.paused) {
-            if (shouldRestartPlayback()) {
-                restartFromBeginning();
-                return;
-            }
-            playFromCurrentPosition();
-        } else {
-            audio.pause();
-            setPlayButtonState(false);
-        }
-    };
-
-    toggleSwitch.onchange = function() {
-        setToggleLabel(toggleSwitch, modeLabel);
-    };
-
-    autoStopToggle.onchange = function() {
-        setToggleLabel(autoStopToggle, autoStopLabel);
-    };
-
-    seekBar.oninput = function() {
-        audio.currentTime = seekBar.value;
-        currentSentenceIndex = findSentenceIndexByTime(audio.currentTime);
-        hasAutoStopped = false;
-        updateSentenceHighlight();
-        updateActiveWordByTime(audio.currentTime);
-    };
-
-    audio.onloadedmetadata = initializePlayer;
-
-    sentenceGroups.forEach(function(group, groupIdx) {
-        group.spans.forEach(function(wordEl) {
-            initializeWord(wordEl, groupIdx);
-        });
+    // Reveal all words on the back side
+    var allWords = document.querySelectorAll('.word');
+    allWords.forEach(function(w) {
+        w.classList.remove('blurred');
+        w.classList.add('revealed');
     });
 
-    audio.ontimeupdate = function() {
-        var currentTime = audio.currentTime;
-        seekBar.value = currentTime;
-
-        if (!isNaN(audio.duration)) {
-            timeDisplay.innerText = formatTime(currentTime) + " / " + formatTime(audio.duration);
-        }
-
-        updateActiveWordByTime(currentTime);
-
-        if (autoStopToggle.checked && !hasAutoStopped && sentenceGroups.length > 0) {
-            var group = sentenceGroups[currentSentenceIndex];
-            if (group && currentTime >= group.endTime) {
-                audio.pause();
-                setPlayButtonState(false);
-                hasAutoStopped = true;
-                if (currentSentenceIndex < sentenceGroups.length - 1) {
-                    currentSentenceIndex++;
-                    updateSentenceHighlight();
-                }
-            }
-        }
-
-        if (!autoStopToggle.checked) {
-            var nextSentenceIndex = findSentenceIndexByTime(currentTime);
-            if (currentSentenceIndex !== nextSentenceIndex) {
-                currentSentenceIndex = nextSentenceIndex;
-                updateSentenceHighlight();
-            }
-        }
-
-        pauseAtFinalSentenceBoundary(currentTime);
-
-        if (audio.ended) {
-            setPlayButtonState(false);
-        }
-    };
-
-    var shortcutHandler = function(event) {
-        if (isStaleRender()) return;
-        if (shouldIgnoreShortcut(event)) return;
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        var key = (event.key || '').toLowerCase();
-        if (!key) return;
-        if (pressedShortcuts[key] || event.repeat) {
-            event.preventDefault();
-            return;
-        }
-        if (key === 'k' || key === 'r') {
-            pressedShortcuts[key] = true;
-            event.preventDefault();
-        }
-        if (key === 'k') {
-            playBtn.click();
-        } else if (key === 'r') {
-            restartFromBeginning();
-        }
-    };
-
-    var shortcutReleaseHandler = function(event) {
-        if (isStaleRender()) return;
-        var key = (event.key || '').toLowerCase();
-        if (key) {
-            delete pressedShortcuts[key];
-        }
-    };
-
-    document.addEventListener('keydown', shortcutHandler, true);
-    document.addEventListener('keyup', shortcutReleaseHandler, true);
-
-    window.__listening2BackCleanup = function() {
-        if (window.__listening2BackRenderToken === renderToken) {
-            window.__listening2BackRenderToken++;
-        }
-        document.removeEventListener('keydown', shortcutHandler, true);
-        document.removeEventListener('keyup', shortcutReleaseHandler, true);
-        clearPendingPlaybackResumes();
-        audio.pause();
-        audio.onloadedmetadata = null;
-        audio.ontimeupdate = null;
-        seekBar.oninput = null;
-        playBtn.onclick = null;
-        toggleSwitch.onchange = null;
-        autoStopToggle.onchange = null;
-        if (window.__listening2BackCleanup) {
-            delete window.__listening2BackCleanup;
-        }
-    };
-
-    window.__listening2Cleanup = function() {
-        if (window.__listening2FrontCleanup) {
-            window.__listening2FrontCleanup();
-        }
-        if (window.__listening2BackCleanup) {
-            window.__listening2BackCleanup();
-        }
-    };
-
-    if (audio.readyState >= 1) {
-        initializePlayer();
-    } else if (document.readyState === "complete") {
-        requestAnimationFrame(initializePlayer);
-    } else {
-        document.addEventListener("DOMContentLoaded", function() {
-            requestAnimationFrame(initializePlayer);
-        }, { once: true });
-    }
-
-    setToggleLabel(toggleSwitch, modeLabel);
-    setToggleLabel(autoStopToggle, autoStopLabel);
-})();
+    // Remove the played-sentence dimming on back side so everything is readable
+    var groups = document.querySelectorAll('.sentence-group.played-sentence');
+    groups.forEach(function(g) {
+        g.classList.remove('played-sentence');
+    });
 </script>
 
 <script>
+//Submit
 function autorateAgain() {
 		flipBtn.onclick = null;
 		if (platform === 'desk') {
@@ -535,6 +35,7 @@ function autorateAgain() {
 		} else if (platform === 'android') {
 			buttonAnswerEase1();
 		}
+		console.log("🔴 autorated 'again'");
 }
 function autorateGood() {
 		flipBtn.onclick = null;
@@ -543,20 +44,31 @@ function autorateGood() {
 		} else if (platform === 'android') {
 			buttonAnswerEase3();
 		}
+		console.log("🟢 autorated 'good'");
 }
 </script>
 
 <script>
+//Audio buttons animation
 audioButtons = document.querySelectorAll('.card-content.back a.replay-button');
-audioButtons.forEach(function(a) {
-	a.addEventListener("click", function() {
-		audioButtons.forEach(function(b) {
+audioButtons.forEach((a) => {
+	a.addEventListener("click", () => {
+		audioButtons.forEach((b) => {
 			b.classList.remove('active');
 		});
-        a.classList.add('active');
+    a.classList.add('active');
+
 		a.classList.remove('pulse');
 		void a.offsetHeight;
 		a.classList.add('pulse');
 	});
 });
+</script>
+<!-- End of code by Eltaurus -->
+
+<!-- -------------------⚙️ user posterior scripts ⚙️------------------ -->
+<script>
+  //place your scripts here
+
+
 </script>

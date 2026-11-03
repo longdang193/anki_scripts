@@ -23,20 +23,18 @@
 
   var shared = global.Matching && global.Matching.shared;
   var parseItemsField = shared && shared.parseItemsField;
-  var getCardIdFromCloze = shared && shared.getCardIdFromCloze;
-  var storageKeyFromCardId = shared && shared.storageKeyFromCardId;
-  var el = shared && shared.el;
-  var setupAutoMountPerCard = shared && shared.setupAutoMountPerCard;
 
-  if (
-    typeof parseItemsField !== 'function' ||
-    typeof getCardIdFromCloze !== 'function' ||
-    typeof storageKeyFromCardId !== 'function' ||
-    typeof el !== 'function' ||
-    typeof setupAutoMountPerCard !== 'function'
-  ) {
+  if (typeof parseItemsField !== 'function') {
     // Shared helpers must be loaded before this script.
     return;
+  }
+
+  function getCardIdFromCloze(clozeEl) {
+    return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
+  }
+
+  function storageKeyFromCardId(cardId) {
+    return 'tf_match:v1:' + (cardId || 'unknown');
   }
 
   function loadPlacementOnce(cardId) {
@@ -54,6 +52,22 @@
     } catch (_e) {
       return {};
     }
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
+        if (k === 'class') node.className = attrs[k];
+        else if (k === 'text') node.textContent = attrs[k];
+        else node.setAttribute(k, attrs[k]);
+      }
+    }
+    if (children && children.length) {
+      for (var i = 0; i < children.length; i++) node.appendChild(children[i]);
+    }
+    return node;
   }
 
   function mount(opts) {
@@ -164,17 +178,57 @@
   global.Matching.back.mount = mount;
 
   // Auto-mount on each card (Anki may reuse the same WebView/JS context)
-  setupAutoMountPerCard({
-    requiresRoot: true,
-    getElements: function () {
-      return {
-        clozeEl: document.getElementById('cloze'),
-        rawItemsEl: document.getElementById('tf-items-solution-raw'),
-        rootEl: document.getElementById('tf-match-back')
-      };
-    },
-    mount: function (elements) {
-      mount(elements);
+  (function setupAutoMountPerCard() {
+    var lastCardId = null;
+    var retryTimer = null;
+
+    function getCurrentCardId() {
+      var el = document.getElementById('cloze');
+      return el ? el.getAttribute('data-card') || '' : '';
     }
-  });
+
+    function tryMount() {
+      var clozeEl = document.getElementById('cloze');
+      var rawItemsEl = document.getElementById('tf-items-solution-raw');
+      var root = document.getElementById('tf-match-back');
+      if (!clozeEl || !rawItemsEl || !root) return;
+
+      var cardId = getCurrentCardId();
+      if (!cardId) return;
+
+      if (lastCardId === cardId) return;
+      lastCardId = cardId;
+
+      mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl, rootEl: root });
+    }
+
+    function scheduleRetries() {
+      if (retryTimer) global.clearInterval(retryTimer);
+
+      var attempts = 0;
+      retryTimer = global.setInterval(function () {
+        attempts++;
+        tryMount();
+        if (attempts >= 20) {
+          global.clearInterval(retryTimer);
+          retryTimer = null;
+        }
+      }, 100);
+    }
+
+    function run() {
+      tryMount();
+      scheduleRetries();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run);
+    } else {
+      run();
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) run();
+    });
+  })();
 })(window);

@@ -22,14 +22,10 @@ from aqt.editor import Editor
 from aqt.qt import *
 from aqt.utils import tooltip
 
-from .fitb_syntax import extract_cloze_numbers, normalize_fitb_cloze
-
 # ---- Customization for generic numeric toggle fields ----
 # Any field whose name matches r".*_clozeanything(\d+)$" (case-insensitive) will be treated as a
 # cloze toggle field for that number, in addition to the legacy pattern "<ClozeFieldName><num>".
 CLOZE_TOGGLE_MARKER = "_clozeanything"
-FITB_MODEL_NAME = "Cloze (FITB)"
-FITB_FIELD_NAME = "Text"
 
 
 def _base_numeric_toggle_regex(cloze_field_name: str) -> re.Pattern:
@@ -56,7 +52,16 @@ def get_cloze_nums(content):
 
     This would return {1, 2}.
     """
-    return extract_cloze_numbers(content)
+    # Match both ((c1::content)) and |(c1::content|) formats
+    match1 = re.findall(r"\(\(c(\d+)::.+?\)\)", content)
+    match2 = re.findall(r"\|\(c(\d+)::.+?\|\\)", content)
+    all_matches = match1 + match2
+    if all_matches:
+        cloze_nums = {int(x) for x in all_matches}
+    else:
+        cloze_nums = set()
+
+    return cloze_nums
 
 
 def get_set_fields_command(editor, *, field_overrides=None):
@@ -128,12 +133,11 @@ def update_cloze_fields(self, *, cloze_nums, cloze_field_name, model) -> int:
 def onCloze(editor):
     model = editor.note.model()
     # This should do nothing for the standard cloze note type.
-    if model["name"] == FITB_MODEL_NAME or not re.search('{{(.*:)*cloze:', model['tmpls'][0]['qfmt']):
+    if not re.search('{{(.*:)*cloze:', model['tmpls'][0]['qfmt']):
         # Check if field is non-empty, in which case it can be clozed.
         if editor.note.fields[editor.currentField]:
             current_field_name = model["flds"][editor.currentField]["name"]
-            is_fitb_field = model["name"] == FITB_MODEL_NAME and current_field_name == FITB_FIELD_NAME
-            if current_field_name.endswith("Cloze") or is_fitb_field:
+            if current_field_name.endswith("Cloze"):
                 content = editor.note.fields[editor.currentField]
                 cloze_nums = get_cloze_nums(content)
 
@@ -146,18 +150,12 @@ def onCloze(editor):
                 else:
                     next_cloze_num = 1
 
-                if model["name"] == FITB_MODEL_NAME and current_field_name == FITB_FIELD_NAME:
-                    wrap_command = "wrap('|(c{}::', '|)');".format(next_cloze_num)
-                else:
-                    wrap_command = "wrap('((c{}::', '))');".format(next_cloze_num)
+                wrap_command = "wrap('((c{}::', '))');".format(next_cloze_num)
 
                 cloze_nums.add(next_cloze_num)
 
-                if is_fitb_field:
-                    found_cloze_nums = cloze_nums
-                else:
-                    found_cloze_nums = update_cloze_fields(
-                        editor, cloze_nums=cloze_nums, cloze_field_name=current_field_name, model=model)
+                found_cloze_nums = update_cloze_fields(editor, cloze_nums=cloze_nums, cloze_field_name=current_field_name,
+                                                       model=model)
 
                 if not editor.addMode:
                     editor._save_current_note()
@@ -210,7 +208,6 @@ def onBridgeCmd(*args, **kwargs):
     old = kwargs['_old']
     cmd = args[1]
 
-    forward_cmd = cmd
     try:
         # Update the numeric cloze fields to be consisent with the current state of the clozed expression whenever
         # a blur or key event occurs on the clozed expression field.
@@ -227,21 +224,9 @@ def onBridgeCmd(*args, **kwargs):
             # TODO This doesn't work when adding a note because the new note won't have a note ID.  This means that we can't
             # ensure consistency between the clozed expression and numeric cloze fields when blur or key events occur.
 
-            model = self.note.model()
-            current_field_name = model["flds"][field_idx]["name"]
-
-            if model["name"] == FITB_MODEL_NAME and current_field_name == FITB_FIELD_NAME:
-                normalized_content = normalize_fitb_cloze(content)
-                if normalized_content != content:
-                    self.note.fields[field_idx] = normalized_content
-                    content = normalized_content
-                    forward_cmd = f"{cmd.split(':', 3)[0]}:{field_idx}:{nid or ''}:{content}"
-
-                if cmd.startswith("blur:"):
-                    self.web.eval(get_set_fields_command(
-                        self, field_overrides={current_field_name: content}))
-
             if nid and nid == self.note.id:
+                model = self.note.model()
+                current_field_name = model["flds"][field_idx]["name"]
                 if current_field_name.endswith("Cloze"):
                     cloze_nums = get_cloze_nums(content)
 
@@ -266,7 +251,7 @@ def onBridgeCmd(*args, **kwargs):
         # Suppress any exceptions so we don't break Anki.
         pass
 
-    old(self, forward_cmd)
+    old(self, cmd)
 
 
 def auto_cloze(browser):

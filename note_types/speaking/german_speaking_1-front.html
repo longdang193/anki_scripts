@@ -1,5 +1,5 @@
 {{#speaker1}}
-<script defer src="_cloze_anything_0.5.js"></script>
+<script defer src="_cloze_anything_blur_0.1.js"></script>
 
 <div style='font-size: 20px; font-weight: bold;'>{{edit:topic}}</div>
 SPEAKER 1
@@ -10,12 +10,12 @@ SPEAKER 1
 
 {{#speaker1}}
 <div class="clozed-content">
-  <div id="cloze" data-card="{{Card}}" data-cloze-profile="speaking" data-separators class="transcript linkRender" style="font-size: 20px;">
+  <div id="cloze" data-card="{{Card}}" data-separators class="transcript linkRender" style="font-size: 20px;">
     <div id="transcript">{{edit:transcript}}</div>
   </div>
   
   <button id="hint-button" class="hint-button" type="button">
-    Reveal next (L)
+    Show Hint (L)
   </button>
 </div>
 {{/speaker1}}
@@ -145,6 +145,7 @@ SPEAKER 1
   <div id="controls">
     <button id="skipBackwardButton" type="button">-3s (g)</button>
     <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="nextMarkButton" type="button">Next Mark (j)</button>
     <button id="playPauseButton" type="button">Play/Pause (k)</button>
     <button id="stopButton" type="button">Stop</button>
 
@@ -175,6 +176,20 @@ SPEAKER 1
 
   initPlayer(cfg);
 
+  // On mobile with sticky player, hide global hint button.
+  // Pair-level reveal (tap hint/blur) remains available.
+  const hideHintButtonOnMobile = () => {
+    const btn = document.getElementById("hint-button");
+    if (!btn) return;
+    if (window.matchMedia("(max-width: 768px)").matches) {
+      btn.style.display = "none";
+    } else {
+      btn.style.display = "";
+    }
+  };
+
+  hideHintButtonOnMobile();
+  window.addEventListener("resize", hideHintButtonOnMobile);
 </script>
 
 {{/wave}}

@@ -109,14 +109,9 @@ limitations under the License.
     const charKeepGlobalRegex = /(`[\s\S]+?`)/g;
     const spaceSplitRegex = /\s+/;
     const combiningDiacriticMarksRegex = /[\u0300-\u036f]/g;
-    const unicodeLetterRegex = /\p{L}/u;
-    const unicodeLetterGlobalRegex = /\p{L}/gu;
     const spaceAndKeepCombinedRegex = new RegExp(`(${spaceSplitRegex.source}|${config.keepRegex.source})`);
     // Match both ((c1::content)) and |(c1::content|) formats in one pass
     const clozeExtractionRegex = /(?:\(\(c(\d+)::([\s\S]+?)\)\)|\|\(c(\d+)::([\s\S]+?)\|\))/g;
-    const blurItemSelector = '.cloze-blur-item';
-    const expWordSelector = '.exp-word';
-    const blurItemWordSelector = '.cloze-blur-item .exp-word';
 
     // --- BLUR/REVEAL UTILITIES (simplified from blurReveal.js) ---
 
@@ -209,6 +204,7 @@ limitations under the License.
      */
     function renderRevealableText(fullText, revealedCount, excludeWords = null) {
         const fragment = document.createDocumentFragment();
+        const letterRegex = /\p{L}/u;
         const excludeSet = excludeWords || defaultExcludeWords;
         
         const excludedRanges = buildExcludedRanges(fullText, excludeSet);
@@ -223,7 +219,7 @@ limitations under the License.
                 currentRange = excludedRanges[++rangeIdx] || null;
             }
 
-            if (unicodeLetterRegex.test(char)) {
+            if (letterRegex.test(char)) {
                 const isExcludedLetter = !!(
                     currentRange
                     && charIndex >= currentRange.start
@@ -268,7 +264,7 @@ limitations under the License.
         .replace(/"/g, '&quot;');
 
     /** Counts Unicode letters in a string. */
-    const countLetters = (value) => (value.match(unicodeLetterGlobalRegex) || []).length;
+    const countLetters = (value) => (value.match(/\p{L}/gu) || []).length;
 
     /** Performs string replacement of {token} format. */
     const stringFormat = (format, replacements) => format.replace(/\{([a-z]+)\}/g, (match, key) => replacements[key] || match);
@@ -375,13 +371,11 @@ limitations under the License.
         return html;
     };
 
-    const getBlurWordSpans = (root = clozeEl) => root.querySelectorAll(blurItemWordSelector);
-
     /** Reveals letters for all exp-word spans inside a specific blur item container. */
     const revealWordsInBlurItem = (blurItemEl, excludeWords, step = config.step) => {
         if (!blurItemEl) return;
 
-        blurItemEl.querySelectorAll(expWordSelector).forEach(span => {
+        blurItemEl.querySelectorAll('.exp-word').forEach(span => {
             const fullText = span.getAttribute('data-text') || '';
             let revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
             const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
@@ -393,23 +387,6 @@ limitations under the License.
             span.innerHTML = '';
             span.appendChild(renderRevealableText(fullText, revealed, excludeWords));
         });
-    };
-
-    const areAllBlurItemsRevealed = (root = clozeEl) => Array.from(getBlurWordSpans(root)).every(span => {
-        const revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
-        const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
-        return revealed >= totalLetters;
-    });
-
-    const revealAllBlurItems = (root, excludeWords, button) => {
-        root.querySelectorAll(blurItemSelector).forEach(blurItem => {
-            revealWordsInBlurItem(blurItem, excludeWords, config.step);
-        });
-
-        if (button && areAllBlurItemsRevealed(root)) {
-            button.disabled = true;
-            button.textContent = button.dataset.completeText || 'Complete';
-        }
     };
 
     /** Determines if a non-current cloze should be revealed or blanked. */
@@ -433,7 +410,7 @@ limitations under the License.
      * Sets up progressive reveal handler for blurred cloze items.
      * Attaches click handler to button and keyboard shortcut.
      */
-    const setupBlurReveal = (excludeWordsPromise) => {
+    const setupBlurReveal = () => {
         const button = document.querySelector(config.buttonSelector);
 
         // Button is optional; local hint-click reveal should still work without it.
@@ -441,6 +418,9 @@ limitations under the License.
         if (button && !isButtonHandlerAlreadyAttached) {
         button.dataset.clozeBlurHandlerAttached = 'true';
         }
+
+        // Load exclusion words once and reuse in handlers
+        const excludeWordsPromise = loadExcludeWords('_blur-exclude-words.txt', true);
 
         // Local per-pair hint click handler (delegated so it survives DOM rewrites)
         if (clozeEl.dataset.clozePairHandlerAttached !== 'true') {
@@ -479,7 +459,22 @@ limitations under the License.
         button.addEventListener('click', async () => {
             // Use loaded words if available, otherwise use defaults
             const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
-            revealAllBlurItems(clozeEl, excludeWords, button);
+            
+                document.querySelectorAll('.cloze-blur-item').forEach(blurItem => {
+                    revealWordsInBlurItem(blurItem, excludeWords, config.step);
+            });
+
+            // Update button state
+            const allRevealed = Array.from(document.querySelectorAll('.cloze-blur-item .exp-word')).every(span => {
+                const revealed = parseInt(span.getAttribute('data-revealed') || '0', 10);
+                    const totalLetters = parseInt(span.getAttribute('data-total') || '0', 10);
+                return revealed >= totalLetters;
+            });
+
+            if (allRevealed) {
+                button.disabled = true;
+                button.textContent = button.dataset.completeText || 'Complete';
+            }
         });
         }
 
@@ -496,7 +491,7 @@ limitations under the License.
             
             if ((e.key || '').toLowerCase() === 'l') {
                 // Only handle if there are blurred cloze items to reveal
-                const hasBlurredItems = getBlurWordSpans(clozeEl).length > 0;
+                const hasBlurredItems = document.querySelectorAll('.cloze-blur-item .exp-word').length > 0;
                 if (!hasBlurredItems) {
                     // No blurred items, let other handlers (like player) process the key
                     return;
@@ -596,20 +591,20 @@ limitations under the License.
 
         afterDOMUpdate(async () => {
             // Load exclusion words for initial render
-            const excludeWordsPromise = loadExcludeWords('_blur-exclude-words.txt', true);
-            const excludeWords = await excludeWordsPromise.catch(() => defaultExcludeWords);
+            const excludeWords = await loadExcludeWords('_blur-exclude-words.txt', true).catch(() => defaultExcludeWords);
             
-            getBlurWordSpans(clozeEl).forEach(span => {
+            document.querySelectorAll('.cloze-blur-item .exp-word').forEach(span => {
                 const fullText = span.getAttribute('data-text') || '';
                 span.innerHTML = '';
                 span.appendChild(renderRevealableText(fullText, 0, excludeWords));
             });
 
             // Set up button handler after DOM is updated
-            setupBlurReveal(excludeWordsPromise);
+            setupBlurReveal();
         });
     };
 
     render();
 
 })();
+

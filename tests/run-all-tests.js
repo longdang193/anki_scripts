@@ -18,11 +18,11 @@ const testsDir = path.resolve(__dirname);
 const tests = [
   'test-import-paths.js',
   'test-deployment-config.js',
-  'test-vocab-german-v3-contract.js',
-  'test-audio-replay.js',
-  'test-async-module-exports.js',
+  'test-cloze-anything-block-content.js',
+  'test-context-highlighter-contract.js',
   'test-module-exports.js',
-  'test-cloze-anything-contract.js',
+  'test-separators-contract.js',
+  'test-shared-script-exports.js',
   'test-tf-obsidian-link-contract.js',
   'test-wavesurfer-player-contract.js'
 ];

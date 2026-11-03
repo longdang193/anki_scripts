@@ -143,12 +143,6 @@ def get_templates_from_config(config):
     return config["templates"]
 
 
-def get_styling_from_config(config, package_dir):
-    """Read optional model-level CSS from the note type package."""
-    styling_file = config.get("styling_file")
-    return read_template_file(package_dir / styling_file) if styling_file else ""
-
-
 def create_note_type(config):
     """Create a note type with all fields and templates."""
     script_dir = Path(__file__).parent
@@ -157,7 +151,6 @@ def create_note_type(config):
 
     # Get templates from config
     templates_config = get_templates_from_config(config)
-    styling = get_styling_from_config(config, package_dir)
 
     # Read all template files
     card_templates = []
@@ -185,7 +178,7 @@ def create_note_type(config):
         "createModel",
         modelName=config["name"],
         inOrderFields=[field["name"] for field in config["fields"]],
-        css=styling,
+        css="",  # We use external CSS files
         isCloze=False,
         cardTemplates=card_templates,
     )
@@ -200,7 +193,6 @@ def update_note_type(config):
     script_dir = Path(__file__).parent
     root = script_dir.parent
     package_dir = root / "note_types" / config["package"]
-    styling = get_styling_from_config(config, package_dir)
 
     # Get current field names and add missing fields
     current_field_names = set()
@@ -211,24 +203,6 @@ def update_note_type(config):
     except Exception:
         print(f"  [WARNING] Could not get field names")
         print(f"  Will attempt to add all fields from config (AnkiConnect will ignore duplicates)")
-
-    # Rename explicitly retired fields before adding new fields.
-    for field_def in config["fields"]:
-        old_name = field_def.get("rename_from")
-        new_name = field_def["name"]
-        if old_name and old_name in current_field_names and new_name not in current_field_names:
-            try:
-                invoke(
-                    "modelFieldRename",
-                    modelName=config["name"],
-                    oldFieldName=old_name,
-                    newFieldName=new_name,
-                )
-                current_field_names.remove(old_name)
-                current_field_names.add(new_name)
-                print(f"  [OK] Renamed field '{old_name}' to '{new_name}'")
-            except Exception as e:
-                print(f"  [WARNING] Could not rename field '{old_name}' to '{new_name}': {e}")
 
     # Determine which fields to add
     missing_fields = []
@@ -281,24 +255,6 @@ def update_note_type(config):
 
     # Get existing template names
     existing_template_names = get_template_names(config["name"])
-
-    # Rename explicitly retired templates before updating or adding templates.
-    for template_config in templates_config:
-        old_name = template_config.get("rename_from")
-        new_name = template_config["template_name"]
-        if old_name and old_name in existing_template_names and new_name not in existing_template_names:
-            try:
-                invoke(
-                    "modelTemplateRename",
-                    modelName=config["name"],
-                    oldTemplateName=old_name,
-                    newTemplateName=new_name,
-                )
-                existing_template_names.remove(old_name)
-                existing_template_names.append(new_name)
-                print(f"  [OK] Renamed template '{old_name}' to '{new_name}'")
-            except Exception as e:
-                print(f"  [WARNING] Could not rename template '{old_name}' to '{new_name}': {e}")
 
     # Separate templates into existing (to update) and new (to add)
     templates_to_update = {}
@@ -366,16 +322,6 @@ def update_note_type(config):
                 else:
                     print(
                         f"  [WARNING] Could not add template '{template['Name']}': {e}")
-
-    if config.get("styling_file"):
-        try:
-            invoke(
-                "updateModelStyling",
-                model={"name": config["name"], "css": styling},
-            )
-            print("  [OK] Updated model styling")
-        except Exception as e:
-            print(f"  [WARNING] Could not update model styling: {e}")
 
     total_templates = len(templates_to_update) + len(templates_to_add)
     if total_templates > 0:
