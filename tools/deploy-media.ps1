@@ -76,6 +76,27 @@ foreach ($prop in $sharedScripts) {
     Write-Host "  Copied $(Split-Path -Leaf $src) -> $destName" -ForegroundColor Gray
 }
 
+# Deploy legacy aliases for shared scripts that are still imported by older cards.
+Write-Host "Deploying shared script aliases..." -ForegroundColor Cyan
+$sharedScriptAliases = $config.sharedScriptAliases.PSObject.Properties
+
+foreach ($prop in $sharedScriptAliases) {
+    $relPath = $prop.Name -replace '/', '\'
+    $src = Join-Path $root $relPath
+
+    if (-not (Test-Path $src)) {
+        Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
+        continue
+    }
+
+    $aliases = @($prop.Value)
+    foreach ($alias in $aliases) {
+        $dest = Join-Path $ankiMedia $alias
+        Copy-Item -Path $src -Destination $dest -Force
+        Write-Host "  Copied $(Split-Path -Leaf $src) -> $alias" -ForegroundColor Gray
+    }
+}
+
 # Deploy shared styles (always deployed)
 Write-Host ""
 Write-Host "Deploying shared styles..." -ForegroundColor Cyan
@@ -209,3 +230,4 @@ foreach ($pkgKey in $packagesToDeploy) {
 
 Write-Host ""
 Write-Host "Done. Restart the Anki previewer or sync devices to pick up the changes." -ForegroundColor Green
+

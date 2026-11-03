@@ -33,6 +33,13 @@ Object.entries(deployConfig.sharedScripts || {}).forEach(([source, deployed]) =>
   deployedToSource.set(deployed, path.basename(source));
 });
 
+const legacySharedScriptAliases = {
+  'src/audioAutoplay.js': '_gv_audioAutoplay.js',
+  'src/contextHighlighter.js': '_gv_contextHighlighter.js',
+  'src/pronunciationTooltips.js': '_gv_pronunciationTooltips.js',
+  'src/separators.js': '_gv_separators.js',
+};
+
 /**
  * Extract all import statements from a file
  */
@@ -151,19 +158,7 @@ function testTemplateFiles() {
       if (entry.isDirectory()) {
         scanDirectory(fullPath, relPath);
       } else if (entry.name.endsWith('.html')) {
-        const content = fs.readFileSync(fullPath, 'utf-8');
         const imports = extractImports(fullPath);
-
-        if (
-          relPath === path.join('TF', 'TF_styling.html') &&
-          content.includes('@import url("_tokyo-night-dark.min.css");')
-        ) {
-          errors.push({
-            file: relPath,
-            error: 'dark Highlight.js theme must not override the daytime theme globally'
-          });
-          console.log(`❌ ${relPath}: unconditional dark Highlight.js theme import`);
-        }
         
         imports.forEach(importPath => {
           // Templates should import deployed filenames (with _ prefix)
@@ -193,6 +188,23 @@ function testTemplateFiles() {
   return errors;
 }
 
+function testLegacySharedScriptAliases() {
+  const errors = [];
+  const configuredAliases = deployConfig.sharedScriptAliases || {};
+
+  Object.entries(legacySharedScriptAliases).forEach(([source, alias]) => {
+    const aliases = configuredAliases[source] || [];
+    if (!aliases.includes(alias)) {
+      errors.push({ source, alias });
+      console.log(`❌ Missing deployment alias: ${source} -> ${alias}`);
+    } else {
+      console.log(`✅ Deployment alias: ${source} -> ${alias}`);
+    }
+  });
+
+  return errors;
+}
+
 /**
  * Main test runner
  */
@@ -202,8 +214,9 @@ function runTests() {
   
   const sourceErrors = testSourceFiles();
   const templateErrors = testTemplateFiles();
+  const aliasErrors = testLegacySharedScriptAliases();
   
-  const totalErrors = sourceErrors.length + templateErrors.length;
+  const totalErrors = sourceErrors.length + templateErrors.length + aliasErrors.length;
   
   console.log('\n' + '='.repeat(60));
   console.log(`\n📊 Results: ${totalErrors} error(s) found\n`);

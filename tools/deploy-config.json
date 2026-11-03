@@ -6,11 +6,16 @@
     "src/separators.js": "_separators.js",
     "src/concealWords.js": "_concealWords.js",
     "src/blurReveal.js": "_blurReveal.js",
-    "src/hintReveal.js": "_gv_hintReveal_0.2.js",
+    "src/hintReveal.js": "_gv_hintReveal.js",
     "src/domUtils.js": "_domUtils.js",
     "src/stringUtils.js": "_stringUtils.js",
-    "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js",
-    "packages/cloze_anything/_cloze_anything_0.5.js": "_cloze_anything_0.5.js"
+    "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js"
+  },
+  "sharedScriptAliases": {
+    "src/audioAutoplay.js": ["_gv_audioAutoplay.js"],
+    "src/contextHighlighter.js": ["_gv_contextHighlighter.js"],
+    "src/pronunciationTooltips.js": ["_gv_pronunciationTooltips.js"],
+    "src/separators.js": ["_gv_separators.js"]
   },
   "sharedData": {
     "src/blur-exclude-words.txt": "_gv_blur-exclude-words.txt"
@@ -23,8 +28,8 @@
   "packages": {
     "gv": {
       "styles": {
-        "note_types/VOCAB (German) ver 3/styles/card-base.css": "_gv_card-base.css",
-        "note_types/VOCAB (German) ver 3/styles/card-components.css": "_gv_card-components.css"
+        "note_types/german_vocab/styles/card-base.css": "_gv_card-base.css",
+        "note_types/german_vocab/styles/card-components.css": "_gv_card-components.css"
       }
     },
     "sa2": {

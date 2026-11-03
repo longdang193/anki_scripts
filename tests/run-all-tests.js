@@ -23,7 +23,8 @@ const tests = [
   'test-async-module-exports.js',
   'test-module-exports.js',
   'test-cloze-anything-contract.js',
-  'test-tf-obsidian-link-contract.js'
+  'test-tf-obsidian-link-contract.js',
+  'test-wavesurfer-player-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');

@@ -1,32 +1,47 @@
 import { isProcessed, markProcessed } from "./_domUtils.js";
 
-const BREAK_RUN_RX = /(?:<br\s*\/?>\s*)+/gi;
-const EMPTY_BLOCK_BREAK_RX = /<(div|p)\b[^>]*>\s*(?:&nbsp;|\s|<br\s*\/?>)*<\/\1>/gi;
-const HAS_BREAK_RX = /<br\s*\/?>/i;
-const TRAILING_BREAK_RUN_RX = /(?:<br\s*\/?>\s*)+$/i;
+const BLOCK_TAGS = new Set(["DIV", "LI", "P"]);
 
-function buildSeparatorHtml(itemClass, trailing = false) {
-  return trailing
-    ? `<div class="${itemClass} ${itemClass}--trailing"></div>`
-    : `<div class="${itemClass}"></div>`;
-}
+const createSeparator = (itemClass) => {
+  const separator = document.createElement("div");
+  separator.className = itemClass;
+  return separator;
+};
 
-export function replaceBreakRunsWithSeparators(html, itemClass = "gv-separator-item") {
-  if (!html) return html;
+const replaceBreaks = (container, itemClass) => {
+  Array.from(container.querySelectorAll("br")).forEach((br) => {
+    br.replaceWith(createSeparator(itemClass));
+  });
+};
 
-  const separatorHtml = buildSeparatorHtml(itemClass);
-  const hadTrailingBreakRun = TRAILING_BREAK_RUN_RX.test(html);
-  const normalizedBreakHtml = html.replace(EMPTY_BLOCK_BREAK_RX, "<br>");
-  const normalizedHtml = normalizedBreakHtml.replace(BREAK_RUN_RX, separatorHtml);
+const insertBetweenBlockSiblings = (container, itemClass) => {
+  const parents = [container, ...container.querySelectorAll("*")];
 
-  if (!hadTrailingBreakRun) {
-    return normalizedHtml;
-  }
+  parents.forEach((parent) => {
+    const blockChildren = Array.from(parent.children)
+      .filter(
+        (child) =>
+          BLOCK_TAGS.has(child.tagName) && !child.classList.contains(itemClass)
+      );
 
-  return normalizedHtml.endsWith(separatorHtml)
-    ? `${normalizedHtml.slice(0, -separatorHtml.length)}${buildSeparatorHtml(itemClass, true)}`
-    : normalizedHtml;
-}
+    for (let index = 0; index < blockChildren.length - 1; index += 1) {
+      const current = blockChildren[index];
+      const next = blockChildren[index + 1];
+      let sibling = current.nextElementSibling;
+      let hasSeparator = false;
+
+      while (sibling && sibling !== next) {
+        if (sibling.classList.contains(itemClass)) {
+          hasSeparator = true;
+          break;
+        }
+        sibling = sibling.nextElementSibling;
+      }
+
+      if (!hasSeparator) parent.insertBefore(createSeparator(itemClass), next);
+    }
+  });
+};
 
 export function applySeparators({
   selector = "[data-separators]",
@@ -35,12 +50,8 @@ export function applySeparators({
   document.querySelectorAll(selector).forEach((container) => {
     if (isProcessed(container, "processedSeparators")) return;
 
-    if (!container.innerHTML || !HAS_BREAK_RX.test(container.innerHTML)) {
-      markProcessed(container, "processedSeparators");
-      return;
-    }
-
-    container.innerHTML = replaceBreakRunsWithSeparators(container.innerHTML, itemClass);
+    replaceBreaks(container, itemClass);
+    insertBetweenBlockSiblings(container, itemClass);
     markProcessed(container, "processedSeparators");
   });
 }

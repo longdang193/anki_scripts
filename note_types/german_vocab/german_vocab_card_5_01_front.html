@@ -1,0 +1,140 @@
+{{#de_1_speaking}}
+<link rel="stylesheet" href="_sa2_card-base.css">
+<link rel="stylesheet" href="_sa2_card-components.css">
+{{#de_1_wave}}
+<link rel="stylesheet" href="_player.css">
+{{/de_1_wave}}
+
+<section class="sa2-card">  
+  <div id="de-container" class="sa2-expression-text">
+    {{edit:de_1}}
+  </div>
+
+  <div class="sa2-meaning-text">
+    {{edit:en_1}}
+  </div>
+
+  <button id="hint-button" class="hint-button" type="button">
+    Show Hint (L)
+  </button>
+  
+  <div id="audiomoney" class="sa2-audio-container linkRender">
+    {{de_1_audio}}
+  </div>
+
+  <hr class="sa2-separator" />
+
+  <!-- Hidden field for phrases to hide (semicolon-separated) -->
+  <div id="toHideData" style="display: none;">
+    {{hide_1}}
+  </div>
+</section>
+
+<script type="module">
+  import { initHintReveal } from "./_gv_hintReveal.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { initPronunciationAutoplay } from "./_audioAutoplay.js";
+
+  const hintButton = document.getElementById("hint-button");
+
+  // Unified progressive mode:
+  // - If hide_1 has content: conceal those specific phrases
+  // - If no hide_1: conceal entire content word-by-word (same mechanism)
+  initHintReveal({
+    content: "#de-container",
+    hideTargets: [
+      { field: "hide_1", optional: true }
+    ],
+    mode: "progressive",
+    step: 1,
+    keyboardKey: "l",
+    button: "#hint-button"
+  });
+
+  wrapPronunciations("#de-container", false);
+  initPronunciationAutoplay({ selector: "#audiomoney" });
+
+  // On mobile with sticky player, keep the hint button visible above the player.
+  const positionHintButtonForMobile = () => {
+    const btn = document.getElementById("hint-button");
+    if (!btn) return;
+    if (window.matchMedia("(max-width: 768px)").matches) {
+      btn.style.display = "inline-flex";
+      btn.style.position = "fixed";
+      btn.style.left = "0";
+      btn.style.right = "0";
+      btn.style.bottom = "280px";
+      btn.style.width = "100%";
+      btn.style.margin = "0";
+      btn.style.borderRadius = "0";
+      btn.style.zIndex = "100";
+    } else {
+      btn.style.display = "";
+      btn.style.position = "";
+      btn.style.left = "";
+      btn.style.right = "";
+      btn.style.bottom = "";
+      btn.style.width = "";
+      btn.style.margin = "";
+      btn.style.borderRadius = "";
+      btn.style.zIndex = "";
+    }
+  };
+
+  positionHintButtonForMobile();
+  window.addEventListener("resize", positionHintButtonForMobile);
+</script>
+
+{{#de_1_wave}}
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">0.0</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="nextMarkButton" type="button">Next Mark (j)</button>
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  initPlayer({
+    wave: "{{de_1_wave}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  });
+</script>
+{{/de_1_wave}}
+{{/de_1_speaking}}

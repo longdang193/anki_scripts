@@ -1,0 +1,159 @@
+<link rel="stylesheet" href="_gv_card-base.css">
+<link rel="stylesheet" href="_gv_card-components.css">
+
+<section class="gv-card">
+  <header class="gv-word-header linkRender">
+    {{edit:word}}
+  </header>
+
+  {{#noun_forms}}
+  <section class="gv-section gv-section--forms">
+    <span class="gv-section-title">Noun Forms</span>
+    <span class="gv-forms-value">
+			<div style='font-size: 40px;'>(-?, -?)
+			</div>
+		</span>
+  </section>
+  {{/noun_forms}}
+
+  {{#verb_forms}}
+  <section class="gv-section gv-section--forms">
+    <span class="gv-section-title">Verb Forms</span>
+    <span class="gv-forms-value">???</span>{{type:verb_forms}}
+  </section>
+  {{/verb_forms}}
+
+  <section class="gv-section gv-phonetics linkRender">
+    {{edit:word_ipa}}
+  </section>
+
+  <section class="gv-section gv-pronunciation linkRender" id="audiomoney">
+    {{word_audio}}
+  </section>
+
+  {{#de_1}}
+  <section class="gv-contexts">
+    <div id="contextShuffled" class="gv-context-link linkRender">{{de_1}}</div>
+    <div class="gv-context-line">
+      (1) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_1}}</span>
+    </div>
+  </section>
+  {{/de_1}}
+
+  {{#de_2}}
+  <section class="gv-contexts">
+    <div id="contextShuffled2" class="gv-context-link linkRender">{{de_2}}</div>
+    <div class="gv-context-line">
+      (2) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_2}}</span>
+    </div>
+  </section>
+  {{/de_2}}
+
+  {{#de_3}}
+  <section class="gv-contexts">
+    <div id="contextShuffled3" class="gv-context-link linkRender">{{de_3}}</div>
+    <div class="gv-context-line">
+      (3) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_3}}</span>
+    </div>
+  </section>
+  {{/de_3}}
+
+</section>
+
+<section id="gv-data-cache" class="gv-hidden">
+  <span data-key="word" class="linkRender">{{edit:word}}</span>
+  <span data-key="base" class="linkRender">{{word_inf}}</span>
+  <span data-key="variants" class="linkRender">{{word_variants}}</span>
+</section>
+
+<script type="module">
+  import { boldMatchingContext } from "./_gv_contextHighlighter.js";
+  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+  import { initPronunciationAutoplay } from "./_gv_audioAutoplay.js";
+  import { initHintReveal } from "./_gv_hintReveal.js";
+
+  const cache = document.querySelector("#gv-data-cache");
+  const readValue = (key) =>
+    cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+
+  const data = {
+    word: readValue("word"),
+    baseForm: readValue("base"),
+    variants: readValue("variants")
+  };
+
+  boldMatchingContext(data);
+  wrapPronunciations();
+  initPronunciationAutoplay({ selector: "#audiomoney" });
+
+  // Show-all mode: reveal all hidden context on keyboard press
+  initHintReveal({
+    content: [".hide_context"],
+
+    mode: "show-all",
+    keyboardKey: "l"
+  });
+</script>
+
+
+<hr>
+
+{{#word_wave}}
+<!-- Load player styles (you can also @import this in the Styling tab) -->
+<link rel="stylesheet" href="_player.css">
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">Current Time: 0.00s</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="nextMarkButton" type="button">Next Mark (j)</button>
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<!-- Inline initialization (Anki substitutes here) -->
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  // Create plain JS values after substitution
+  const cfg = {
+    wave: "{{word_wave}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  };
+
+  initPlayer(cfg);
+</script>
+{{/word_wave}}

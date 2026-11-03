@@ -1,25 +1,28 @@
 import { escapeRegExp, markProcessed, isProcessed } from "./_domUtils.js";
 
-const VARIANT_SPLIT_RX = /[\n;,/]+/;
-const SKIP_TAGS = new Set(["SCRIPT", "STYLE"]);
+export const normalizeMatchTerm = (value) => String(value ?? "")
+  .replace(/\s+/gu, " ")
+  .replace(/\s*(?:\.{3}|…)\s*$/u, "")
+  .trim();
 
-const buildWordsList = ({ word = "", baseForm = "", variants = "" }) => {
+export const buildWordsList = ({ word = "", baseForm = "", variants = "" }) => {
   const words = new Set();
   const add = (value) => {
-    const trimmed = value?.trim();
-    if (trimmed) {
-      words.add(trimmed);
-    }
+    const normalized = normalizeMatchTerm(value);
+    if (normalized) words.add(normalized);
   };
-
+  
   add(word);
-  add(baseForm);
-
-  for (const variant of (variants || "").split(VARIANT_SPLIT_RX)) {
-    add(variant);
-  }
-
+  if (baseForm) add(baseForm);
+  
+  (variants || "")
+    .split(/[\n;,/]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .forEach(add);
+  
   return Array.from(words)
+    .filter(Boolean)
     .sort((a, b) => b.length - a.length);
 };
 
@@ -32,22 +35,17 @@ const createWholeWordRegex = (words) => {
 const applyBoldToNode = (node, regex) => {
   if (!node || !regex) return;
   const text = node.nodeValue;
-  if (!text) {
-    return;
-  }
-
-  regex.lastIndex = 0;
-  const firstMatch = regex.exec(text);
-  if (!firstMatch) {
+  if (!text || !regex.test(text)) {
     regex.lastIndex = 0;
     return;
   }
 
+  regex.lastIndex = 0;
   const fragment = document.createDocumentFragment();
   let lastIndex = 0;
-  let match = firstMatch;
+  let match;
 
-  do {
+  while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) {
       fragment.append(text.slice(lastIndex, match.index));
     }
@@ -55,7 +53,7 @@ const applyBoldToNode = (node, regex) => {
     bold.textContent = match[0];
     fragment.append(bold);
     lastIndex = match.index + match[0].length;
-  } while ((match = regex.exec(text)) !== null);
+  }
 
   if (lastIndex < text.length) {
     fragment.append(text.slice(lastIndex));
@@ -82,7 +80,7 @@ export function boldMatchingContext(data = {}) {
     let node;
     while ((node = walker.nextNode())) {
       const parent = node.parentNode;
-      if (parent && !SKIP_TAGS.has(parent.tagName)) {
+      if (parent && parent.tagName !== "SCRIPT" && parent.tagName !== "STYLE") {
         applyBoldToNode(node, regex);
       }
     }
@@ -90,3 +88,4 @@ export function boldMatchingContext(data = {}) {
     markProcessed(element, "processedBold");
   });
 }
+
