@@ -9,14 +9,15 @@ const __dirname = path.dirname(__filename);
 const scriptPath = path.resolve(__dirname, '..', 'packages', 'cloze_anything', '_cloze_anything_0.4.js');
 const script = fs.readFileSync(scriptPath, 'utf8');
 
-function renderBack(html) {
+function renderBack(html, attributes = {}) {
   const cloze = {
     innerHTML: html,
     getAttribute(name) {
+      if (Object.hasOwn(attributes, name)) return attributes[name];
       return name === 'data-card' ? 'Card 1' : null;
     },
-    hasAttribute() {
-      return false;
+    hasAttribute(name) {
+      return Object.hasOwn(attributes, name);
     },
     classList: {
       add() {}
@@ -31,7 +32,7 @@ function renderBack(html) {
     }
   };
 
-  vm.runInNewContext(script, { document });
+  vm.runInNewContext(script, { document, console: { warn() {} } });
   return cloze.innerHTML;
 }
 
@@ -45,5 +46,10 @@ const inlineContent = 'C. Its worst case is |(c1::<code>O(n²)</code>|), not O(l
 const renderedInlineContent = renderBack(inlineContent);
 
 assert.match(renderedInlineContent, /<span class="current-cloze"><code>O\(n²\)<\/code><\/span>/);
+
+assert.doesNotThrow(
+  () => renderBack('D. |(c1::keep `this`|).', { 'data-cloze-keep-regex': '[' }),
+  "an invalid custom keep regex must fall back instead of aborting render"
+);
 
 console.log('✅ Cloze block-content wrapper regression test passed');

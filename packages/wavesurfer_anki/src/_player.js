@@ -77,25 +77,18 @@ const isLikelyAudio = (url) => /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)$/i.test(ur
 // Maintain a registry of any player instances so a new side can nuke the old ones.
 window.__ankiWaveRegistry ??= new Set();
 function killAllOtherPlayers(currentToken = null) {
-  // 1) Stop/detach every WaveSurfer we know about
+  // Stop/detach every WaveSurfer we know about.
   for (const item of Array.from(window.__ankiWaveRegistry)) {
     if (currentToken && item.token === currentToken) continue;
-    try { item.ws?.unAll(); item.ws?.destroy(); } catch {}
     try {
-      if (item.audio) { item.audio.pause(); item.audio.src = ""; item.audio.load?.(); }
+      item.cleanup?.();
     } catch {}
-    window.__ankiWaveRegistry.delete(item);
+    if (window.__ankiWaveRegistry.has(item)) {
+      try { item.ws?.unAll(); item.ws?.destroy(); } catch {}
+      try { item.audio?.pause?.(); } catch {}
+      window.__ankiWaveRegistry.delete(item);
+    }
   }
-  // 2) As a belt-and-suspenders: pause/detach any stray <audio>/<video> in the DOM
-  try {
-    document.querySelectorAll("audio,video").forEach((m) => {
-      try { m.pause?.(); } catch {}
-      // Do not blank <video> sources in Anki; just pause. For <audio> we blank to prevent auto-replay.
-      if (m.tagName === "AUDIO") {
-        try { m.src = ""; m.load?.(); } catch {}
-      }
-    });
-  } catch {}
 }
 
 /* ------------------------------ Main ------------------------------ */
@@ -483,7 +476,7 @@ export default function initPlayer(userCfg = {}) {
     ws.on("error", (e) => { if (isActive()) console.error("[player] WaveSurfer error:", e); });
 
     // Register this instance in the global registry (so the next side can kill us)
-    const registryEntry = { token, ws, audio };
+    const registryEntry = { token, ws, audio, cleanup: null };
     window.__ankiWaveRegistry.add(registryEntry);
 
     // Load after listeners are ready
@@ -659,7 +652,10 @@ export default function initPlayer(userCfg = {}) {
     ws.on("pause", clearTimer);
 
     // Instance-local killer for safety (used on pagehide)
+    let killed = false;
     function killSelf() {
+      if (killed) return;
+      killed = true;
       while (S.cleanups.length) {
         const cleanup = S.cleanups.pop();
         try { cleanup?.(); } catch {}
@@ -667,7 +663,9 @@ export default function initPlayer(userCfg = {}) {
       try { ws.unAll(); ws.destroy(); } catch {}
       try { if (S.audio) { S.audio.pause(); S.audio.src = ""; S.audio.load?.(); } } catch {}
       window.__ankiWaveRegistry.delete(registryEntry);
+      if (S._kill === killSelf) S._kill = null;
     }
+    registryEntry.cleanup = killSelf;
 
     // Attach lifecycle killers
     const handleVisibilityChange = () => {
@@ -761,8 +759,15 @@ export default function initPlayer(userCfg = {}) {
   function loadNewAudio(newUrl) {
     const cleaned = cleanAudioUrl(newUrl);
     if (!cleaned) { console.error("[player] loadNewAudio got empty URL from:", newUrl); return; }
-    // Kill any other instances and rebuild
-    killAllOtherPlayers(token);
+    activeGen = (window.__ankiWaveGen || 0) + 1;
+    window.__ankiWaveGen = activeGen;
+    S._kill?.();
+    S.ws = null;
+    S.regions = null;
+    S.region = null;
+    S.audio = null;
+    S.duration = 0;
+    clearTimer();
     createWaveSurfer(cleaned);
   }
 

@@ -5,6 +5,7 @@ const clickPronunciation = (selector) => {
 };
 
 const replayKeyboardRegistry = new Map();
+const pronunciationAutoplayRegistry = new Map();
 
 export function initAudioReplay({ selector = "#audiomoney", key = "9" } = {}) {
   const keyLower = String(key).toLowerCase();
@@ -33,20 +34,56 @@ export function initAudioReplay({ selector = "#audiomoney", key = "9" } = {}) {
 }
 
 const schedulePlay = (fn) => {
-  if (document.readyState === "complete") {
-    requestAnimationFrame(fn);
+  let frameId = 0;
+  let cancelled = false;
+
+  const run = () => {
+    if (cancelled) return;
+    frameId = requestAnimationFrame(() => {
+      frameId = 0;
+      if (!cancelled) fn();
+    });
+  };
+
+  const onReady = () => {
+    document.removeEventListener("DOMContentLoaded", onReady);
+    run();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", onReady, { once: true });
   } else {
-    document.addEventListener("DOMContentLoaded", () => requestAnimationFrame(fn), { once: true });
+    run();
   }
+
+  return () => {
+    cancelled = true;
+    document.removeEventListener("DOMContentLoaded", onReady);
+    if (frameId) cancelAnimationFrame(frameId);
+  };
 };
 
 export function initPronunciationAutoplay({ selector = "#audiomoney" } = {}) {
-  const play = () => clickPronunciation(selector);
+  pronunciationAutoplayRegistry.get(selector)?.();
 
-  if (globalThis.onShownHook?.push) {
-    globalThis.onShownHook.push(play);
+  const play = () => clickPronunciation(selector);
+  const hookList = globalThis.onShownHook?.push ? globalThis.onShownHook : null;
+  const cancelScheduledPlay = schedulePlay(play);
+
+  if (hookList) {
+    hookList.push(play);
   }
 
-  schedulePlay(play);
+  const cleanup = () => {
+    cancelScheduledPlay();
+    const index = hookList?.indexOf?.(play) ?? -1;
+    if (index >= 0) hookList.splice(index, 1);
+    if (pronunciationAutoplayRegistry.get(selector) === cleanup) {
+      pronunciationAutoplayRegistry.delete(selector);
+    }
+  };
+
+  pronunciationAutoplayRegistry.set(selector, cleanup);
+  return cleanup;
 }
 

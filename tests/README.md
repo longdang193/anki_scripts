@@ -38,6 +38,26 @@ Verifies that imported functions/values are actually exported from their modules
 - Default imports match default exports
 - No runtime errors from missing exports
 
+### Focused optimization contracts
+
+These tests protect the reviewed lifecycle and DOM behavior without adding a browser or DOM dependency:
+
+- `test-audio-autoplay-contract.js` — verifies autoplay registration deduplication, ready-state handling, and cleanup.
+- `test-context-highlighter-contract.js` — verifies stable text-node traversal for context highlighting.
+- `test-pronunciation-tooltips-contract.js` — verifies targeted tooltip replacement without subtree reparsing.
+- `test-wavesurfer-lifecycle-contract.js` — verifies centralized player teardown and owned-media boundaries.
+- `test-cloze-anything-block-content.js` — verifies block-content rendering and malformed regex fallback.
+
+Run an individual focused check with:
+
+```bash
+node tests/test-audio-autoplay-contract.js
+node tests/test-context-highlighter-contract.js
+node tests/test-pronunciation-tooltips-contract.js
+node tests/test-wavesurfer-lifecycle-contract.js
+node tests/test-cloze-anything-block-content.js
+```
+
 **Run:**
 ```bash
 node tests/test-module-exports.js

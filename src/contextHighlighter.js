@@ -1,4 +1,4 @@
-import { escapeRegExp, markProcessed, isProcessed } from "./_domUtils.js";
+import { escapeRegExp, getTextNodes, markProcessed, isProcessed } from "./_domUtils.js";
 
 export const normalizeMatchTerm = (value) => String(value ?? "")
   .replace(/\s+/gu, " ")
@@ -70,20 +70,12 @@ export function boldMatchingContext(data = {}) {
   document.querySelectorAll(".hide_context").forEach((element) => {
     if (isProcessed(element, "processedBold")) return;
 
-    const walker = document.createTreeWalker(
-      element,
-      NodeFilter.SHOW_TEXT,
-      null,
-      false
-    );
-
-    let node;
-    while ((node = walker.nextNode())) {
+    getTextNodes(element).forEach((node) => {
       const parent = node.parentNode;
       if (parent && parent.tagName !== "SCRIPT" && parent.tagName !== "STYLE") {
         applyBoldToNode(node, regex);
       }
-    }
+    });
 
     markProcessed(element, "processedBold");
   });

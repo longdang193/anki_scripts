@@ -34,6 +34,18 @@ limitations under the License.
         keepRegex: /[!,.:;?—–…]/,
     };
 
+    const rawKeepRegex = clozeEl.hasAttribute("data-cloze-keep-regex")
+        ? clozeEl.getAttribute("data-cloze-keep-regex")
+        : null;
+    let keepRegex = defaults.keepRegex;
+    if (rawKeepRegex !== null) {
+        try {
+            keepRegex = new RegExp(rawKeepRegex);
+        } catch {
+            console.warn("[cloze-anything] Invalid data-cloze-keep-regex; using the default matcher.");
+        }
+    }
+
     // Consolidate all settings into a single config object, reading from data attributes once.
     const config = {
         card: clozeEl.getAttribute("data-card"),
@@ -45,9 +57,7 @@ limitations under the License.
         blanksFormat: clozeEl.getAttribute("data-cloze-blanks-format") || defaults.blanksFormat,
         hintFormat: clozeEl.getAttribute("data-cloze-hint-format") || defaults.hintFormat,
         blanksAndHintFormat: clozeEl.getAttribute("data-cloze-blanks-and-hint-format") || defaults.blanksAndHintFormat,
-        keepRegex: clozeEl.hasAttribute("data-cloze-keep-regex")
-            ? new RegExp(clozeEl.getAttribute("data-cloze-keep-regex"))
-            : defaults.keepRegex,
+        keepRegex,
     };
 
     // --- REGEX CONSTANTS (defined once) ---

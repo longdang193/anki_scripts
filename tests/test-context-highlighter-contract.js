@@ -24,4 +24,9 @@ assert.deepEqual(
   "trailing Unicode ellipsis must not prevent phrase matching"
 );
 
+assert.match(source, /getTextNodes\(element\)\.forEach\(/,
+  "context highlighting must snapshot text nodes before replacing them");
+assert.doesNotMatch(source, /document\.createTreeWalker\(/,
+  "context highlighting must not mutate a live TreeWalker traversal");
+
 console.log("Context highlighter contract tests passed");

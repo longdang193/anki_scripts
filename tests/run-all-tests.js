@@ -19,12 +19,15 @@ const tests = [
   'test-import-paths.js',
   'test-deployment-config.js',
   'test-cloze-anything-block-content.js',
+  'test-audio-autoplay-contract.js',
   'test-context-highlighter-contract.js',
+  'test-pronunciation-tooltips-contract.js',
   'test-module-exports.js',
   'test-separators-contract.js',
   'test-shared-script-exports.js',
   'test-tf-obsidian-link-contract.js',
-  'test-wavesurfer-player-contract.js'
+  'test-wavesurfer-player-contract.js',
+  'test-wavesurfer-lifecycle-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');
