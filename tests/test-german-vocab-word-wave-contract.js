@@ -12,10 +12,12 @@ const templates = [
 for (const relativePath of templates) {
   const template = fs.readFileSync(path.join(rootDir, relativePath), "utf8");
 
-  assert.match(template, /\{\{#word_audio\}\}/,
-    `${relativePath} must render the player when word_audio exists`);
-  assert.match(template, /wave:\s*"\{\{word_wave\}\}"\.trim\(\)\s*\|\|\s*"\{\{word_audio\}\}"\.trim\(\)/,
-    `${relativePath} must fall back to word_audio when word_wave is empty`);
+  assert.match(template, /\{\{#word_wave\}\}/,
+    `${relativePath} must render the player only when a raw waveform filename exists`);
+  assert.match(template, /\{\{word_audio\}\}/,
+    `${relativePath} must retain Anki's native word audio block`);
+  assert.match(template, /wave:\s*"\{\{word_wave\}\}"\.trim\(\),/,
+    `${relativePath} must pass the raw word_wave filename to WaveSurfer`);
   assert.doesNotMatch(template, /id="nextMarkButton"/,
     `${relativePath} must omit the removed Next Mark media-bar button`);
 }

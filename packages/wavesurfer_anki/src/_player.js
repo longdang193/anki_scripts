@@ -9,6 +9,13 @@ import RegionsPlugin from "./_7.10.1-regions.esm.min.js";
 
 const $ = (id) => document.getElementById(id);
 
+function findActivePlayerRoot() {
+  const candidates = [...document.querySelectorAll("#waveform")]
+    .filter((el) => el.isConnected);
+  const waveform = candidates[candidates.length - 1];
+  return waveform?.closest("#playerContainer") || null;
+}
+
 function rafThrottle(fn) {
   let rafId = 0;
   return function throttled(...args) {
@@ -199,14 +206,16 @@ export default function initPlayer(userCfg = {}) {
   const ENABLE_PAUSE_MARKS = stopMarksRequested.length > 0;
 
   /* ---------- DOM ---------- */
-  const playerContainer = $("playerContainer");
-  const wfContainer     = $("waveform");
-  const timestampEl     = $("timestamp");
-  const playPauseBtn    = $("playPauseButton");
-  const prevMarkBtn     = $("prevMarkButton");
-  const stopBtn         = $("stopButton");
-  const skipBackwardBtn = $("skipBackwardButton");
-  const resetRegionBtn  = $("resetRegionButton");
+  const playerRoot      = findActivePlayerRoot();
+  const queryPlayerEl   = (id) => playerRoot?.querySelector(`#${id}`) || null;
+  const playerContainer = playerRoot;
+  const wfContainer     = playerRoot?.querySelector("#waveform") || null;
+  const timestampEl     = queryPlayerEl("timestamp");
+  const playPauseBtn    = queryPlayerEl("playPauseButton");
+  const prevMarkBtn     = queryPlayerEl("prevMarkButton");
+  const stopBtn         = queryPlayerEl("stopButton");
+  const skipBackwardBtn = queryPlayerEl("skipBackwardButton");
+  const resetRegionBtn  = queryPlayerEl("resetRegionButton");
 
   // Anki can invoke the new card script while the previous card's DOM is still
   // present. Let the replacement settle before binding WaveSurfer to elements.
@@ -225,7 +234,7 @@ export default function initPlayer(userCfg = {}) {
     let attempts = 0;
     const retryInit = () => {
       if (!isActive()) return;
-      if ($("waveform")) {
+      if (findActivePlayerRoot()) {
         initPlayer(userCfg);
         return;
       }
@@ -882,7 +891,7 @@ export default function initPlayer(userCfg = {}) {
   /* ---------- Sticky sizing ---------- */
 
   const sizeStickyPlayer = rafThrottle(() => {
-    const el = $("playerContainer");
+    const el = playerContainer;
     if (!el) return;
     document.documentElement.style.setProperty("--player-height", (el.offsetHeight || 0) + "px");
   });

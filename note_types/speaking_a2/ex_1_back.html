@@ -102,7 +102,7 @@ lifecycle:
   // Initialize pronunciation tooltips
   wrapPronunciations(".sa2-expression-text", false);
   wrapPronunciations(".sa2-meaning-text", false);
-  
+
   // Initialize audio autoplay
   initPronunciationAutoplay({ selector: "#audiomoney" });
 </script>
@@ -111,7 +111,7 @@ lifecycle:
 <script type="module">
   import initPlayer from "./_player.js";
   initPlayer({
-    wave: "{{de_1_wave}}",
+    wave: "{{de_1_wave}}".trim(),
     start01: "",
     end01: "",
     start02: "",

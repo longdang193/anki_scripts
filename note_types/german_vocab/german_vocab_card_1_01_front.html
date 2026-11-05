@@ -98,7 +98,7 @@
 
 <hr>
 
-{{#word_audio}}
+{{#word_wave}}
 <!-- Load player styles (you can also @import this in the Styling tab) -->
 <link rel="stylesheet" href="_player.css">
 
@@ -146,7 +146,7 @@
 
   // Create plain JS values after substitution
   const cfg = {
-    wave: "{{word_wave}}".trim() || "{{word_audio}}".trim(),
+    wave: "{{word_wave}}".trim(),
     start01: "".trim(),
     end01: "".trim(),
     start02: "".trim(),
@@ -155,4 +155,4 @@
 
   initPlayer(cfg);
 </script>
-{{/word_audio}}
+{{/word_wave}}

@@ -17,7 +17,7 @@ assert.match(player, /const boot = \(\) => \{\s*if \(!isActive\(\)\) return;\s*c
   "a deferred boot must ignore a stale card initialization");
 assert.match(player, /__ankiWaveDomReady[\s\S]*requestAnimationFrame[\s\S]*initPlayer\(\{\s*\.\.\.userCfg, __ankiWaveDomReady: true\s*\}\s*\)/,
   "card transitions must settle the replacement DOM before querying the player elements");
-assert.match(player, /if \(!wfContainer\)[\s\S]*if \(\$\("waveform"\)\)[\s\S]*initPlayer\(userCfg\)[\s\S]*requestAnimationFrame\(retryInit\)/,
+assert.match(player, /if \(!wfContainer\)[\s\S]*if \(findActivePlayerRoot\(\)\)[\s\S]*initPlayer\(userCfg\)[\s\S]*requestAnimationFrame\(retryInit\)/,
   "card transitions must defer initialization until the later waveform markup exists");
 
 console.log("WaveSurfer reinitialization contract tests passed");
