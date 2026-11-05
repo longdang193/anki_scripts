@@ -22,6 +22,8 @@ assert.match(player, /isAndroid.*isFileBackedPage|isFileBackedPage.*isAndroid/s,
 
 assert.match(css, /grid-template-columns:repeat\(2,1fr\)/,
   "mobile controls must use two equal columns");
+assert.match(css, /"speed\s+speed"[\s\S]*"wave\s+wave"[\s\S]*"time\s+time"[\s\S]*"play\s+prev"/,
+  "all mobile grid rows must match the two-column layout");
 assert.match(css, /"play\s+prev"/,
   "mobile controls must allocate half to Play/Pause and half to Prev Mark");
 assert.doesNotMatch(css, /#nextMarkButton|player--without-next-mark/,

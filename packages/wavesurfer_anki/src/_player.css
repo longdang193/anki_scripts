@@ -61,9 +61,9 @@
     display:grid;
     grid-template-columns:repeat(2,1fr);
     grid-template-areas:
-      "speed speed speed speed"
-      "wave  wave  wave  wave"
-      "time  time  time  time"
+      "speed speed"
+      "wave  wave"
+      "time  time"
       "play  prev";
     grid-auto-rows:auto;
     align-items:stretch;
