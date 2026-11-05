@@ -74,7 +74,7 @@ const cleanAudioUrl = (raw) =>
 
 const isLikelyAudio = (url) => /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)$/i.test(url);
 
-function loadWaveformSource(ws, url) {
+function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } = {}) {
   if (!useLocalMediaLoader) return ws.load(url);
 
   let resolvedUrl;
@@ -86,6 +86,9 @@ function loadWaveformSource(ws, url) {
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    registerCancel?.(() => {
+      if (xhr.readyState !== XMLHttpRequest.DONE) xhr.abort();
+    });
     xhr.open("GET", resolvedUrl, true);
     xhr.responseType = "blob";
     xhr.onload = () => {
@@ -98,10 +101,15 @@ function loadWaveformSource(ws, url) {
       }
     };
     xhr.onerror = () => reject(new Error(`Failed to load local audio: ${resolvedUrl}`));
+    xhr.onabort = () => reject(Object.assign(new Error(`Aborted local audio load: ${resolvedUrl}`), { name: "AbortError" }));
     xhr.send();
   })
-    .then((blob) => ws.loadBlob(blob))
+    .then((blob) => {
+      if (!isActive()) return;
+      return ws.loadBlob(blob);
+    })
     .catch((error) => {
+      if (!isActive() || error?.name === "AbortError") return;
       console.warn("[player] Local waveform load failed; retrying WaveSurfer URL loader", error);
       return ws.load(url);
     });
@@ -520,7 +528,7 @@ export default function initPlayer(userCfg = {}) {
     const initialMinPx = 14;
 
     const ws = WaveSurfer.create({
-      container: "#waveform",
+      container: wfContainer,
       backend: "MediaElement",
       media: audio,
       url: undefined,
@@ -539,11 +547,14 @@ export default function initPlayer(userCfg = {}) {
     ws.on("error", (e) => { if (isActive()) console.error("[player] WaveSurfer error:", e); });
 
     // Register this instance in the global registry (so the next side can kill us)
-    const registryEntry = { token, ws, audio, cleanup: null };
+    const registryEntry = { token, ws, audio, container: wfContainer, cleanup: null };
     window.__ankiWaveRegistry.add(registryEntry);
 
     // Android/file-backed WebViews can reject WaveSurfer's internal fetch for local media.
-    void loadWaveformSource(ws, url).catch((error) => {
+    void loadWaveformSource(ws, url, {
+      isActive,
+      registerCancel: (cancel) => addCleanup(cancel),
+    }).catch((error) => {
       if (isActive()) console.error("[player] Waveform load failed:", error);
     });
 
@@ -720,6 +731,7 @@ export default function initPlayer(userCfg = {}) {
     let killed = false;
     function killSelf() {
       if (killed) return;
+      const mediaSrc = S.audio?.currentSrc || S.audio?.src || "";
       killed = true;
       while (S.cleanups.length) {
         const cleanup = S.cleanups.pop();
@@ -727,6 +739,9 @@ export default function initPlayer(userCfg = {}) {
       }
       try { ws.unAll(); ws.destroy(); } catch {}
       try { if (S.audio) { S.audio.pause(); S.audio.src = ""; S.audio.load?.(); } } catch {}
+      if (mediaSrc.startsWith("blob:")) {
+        try { URL.revokeObjectURL(mediaSrc); } catch {}
+      }
       window.__ankiWaveRegistry.delete(registryEntry);
       if (S._kill === killSelf) S._kill = null;
     }
@@ -749,6 +764,7 @@ export default function initPlayer(userCfg = {}) {
       clearTimer();
     };
     addEventListener("pagehide", handlePageHide, { once: true });
+    addCleanup(() => removeEventListener("pagehide", handlePageHide));
 
     // Also return a local cleanup in case your template calls it
     S._kill = killSelf;
