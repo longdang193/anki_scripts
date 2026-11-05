@@ -18,7 +18,7 @@
     Show Hint (L)
   </button>
   
-  <div id="audiomoney" class="sa2-audio-container linkRender">
+  <div class="sa2-audio-container linkRender">
     {{de_1_audio}}
   </div>
 
@@ -52,7 +52,7 @@
   });
 
   wrapPronunciations("#de-container", false);
-  initPronunciationAutoplay({ selector: "#audiomoney" });
+  initPronunciationAutoplay({ selector: ".sa2-audio-container" });
 
   // On mobile with sticky player, keep the hint button visible above the player.
   const positionHintButtonForMobile = () => {

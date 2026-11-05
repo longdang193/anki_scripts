@@ -72,7 +72,7 @@
         <span class="hide_context linkRender">{{edit:de_1}}</span>
       </div>
       {{#de_1_audio}}
-      <div class="gv-context-audio linkRender" id="audiomoney">{{de_1_audio}}</div>
+      <div class="gv-context-audio linkRender">{{de_1_audio}}</div>
       {{/de_1_audio}}
     </div>
     {{/de_1}}
@@ -250,7 +250,7 @@
   boldMatchingContext(data);
   wrapPronunciations();
   wrapPronunciations(".gv-forms-value");
-  initPronunciationAutoplay({ selector: "#audiomoney" });
+  initPronunciationAutoplay({ selector: ".gv-pronunciation" });
   applySeparators({
     selector: "[data-separators]",
     itemClass: "gv-separator-item"

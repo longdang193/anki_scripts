@@ -31,6 +31,7 @@ const tests = [
   'test-wavesurfer-lifecycle-contract.js',
   'test-wavesurfer-reinit-contract.js',
   'test-german-vocab-word-wave-contract.js',
+  'test-german-vocab-audio-contract.js',
   'test-german-vocab-listening-gate-contract.js',
   'test-wavesurfer-active-dom-contract.js'
 ];

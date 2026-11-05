@@ -27,7 +27,7 @@
     {{edit:word_ipa}}
   </section>
 
-  <section class="gv-section gv-pronunciation linkRender" id="audiomoney">
+  <section class="gv-section gv-pronunciation linkRender">
     {{word_audio}}
   </section>
 
@@ -84,7 +84,7 @@
 
   boldMatchingContext(data);
   wrapPronunciations();
-  initPronunciationAutoplay({ selector: "#audiomoney" });
+  initPronunciationAutoplay({ selector: ".gv-pronunciation" });
 
   // Show-all mode: reveal all hidden context on keyboard press
   initHintReveal({
