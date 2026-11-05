@@ -60,6 +60,8 @@ const HIDDEN_REGION_COLOR = "hsla(400,100%,30%,0.18)";
 const isAndroid = /Android/i.test(navigator.userAgent);
 const isMobile  = matchMedia("(pointer:coarse)").matches;
 const isNarrow  = matchMedia("(max-width: 768px)").matches;
+const isFileBackedPage = typeof location !== "undefined" && location.protocol === "file:";
+const useLocalMediaLoader = isAndroid || isFileBackedPage;
 
 /* ------------------------------ URL cleaning ------------------------------ */
 
@@ -71,6 +73,39 @@ const cleanAudioUrl = (raw) =>
     .trim();
 
 const isLikelyAudio = (url) => /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)$/i.test(url);
+
+function loadWaveformSource(ws, url) {
+  if (!useLocalMediaLoader) return ws.load(url);
+
+  let resolvedUrl;
+  try {
+    resolvedUrl = new URL(url, document.baseURI).href;
+  } catch {
+    return ws.load(url);
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", resolvedUrl, true);
+    xhr.responseType = "blob";
+    xhr.onload = () => {
+      const response = xhr.response;
+      const localFileLoaded = xhr.status === 0 && response instanceof Blob && response.size > 0;
+      if ((xhr.status >= 200 && xhr.status < 300) || localFileLoaded) {
+        resolve(response);
+      } else {
+        reject(new Error(`Failed to load local audio: ${xhr.status} ${resolvedUrl}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error(`Failed to load local audio: ${resolvedUrl}`));
+    xhr.send();
+  })
+    .then((blob) => ws.loadBlob(blob))
+    .catch((error) => {
+      console.warn("[player] Local waveform load failed; retrying WaveSurfer URL loader", error);
+      return ws.load(url);
+    });
+}
 
 /* ------------------------------ Global kill switch ------------------------------ */
 
@@ -97,24 +132,22 @@ export default function initPlayer(userCfg = {}) {
   // Token to identify this instance
   const token = Math.random().toString(36).slice(2);
 
-  // On any init, first kill everything else immediately (front/back flip case)
-  killAllOtherPlayers(token);
-
-  // Guard against accidental double init during template reflows
-  if (window.__ankiWaveBooting) return;
-  window.__ankiWaveBooting = true;
-
   // Generation marker to ignore late async events from older inits
   let activeGen = (window.__ankiWaveGen || 0) + 1;
   window.__ankiWaveGen = activeGen;
   const isActive = () => activeGen === window.__ankiWaveGen;
 
+  // On any init, first kill everything else immediately (front/back flip case).
+  // Do not suppress this init: Anki can replace card DOM while an earlier boot is
+  // still waiting for DOMContentLoaded.
+  killAllOtherPlayers(token);
+
   /* ---------- Inputs ---------- */
   const audioUrlRaw = norm(userCfg.wave);
-  if (!audioUrlRaw) { console.warn("[player] Missing {{wave}} value"); window.__ankiWaveBooting = false; return; }
+  if (!audioUrlRaw) { console.warn("[player] Missing {{wave}} value"); return; }
 
   const audioUrl = cleanAudioUrl(audioUrlRaw);
-  if (!audioUrl)  { console.error("[player] Cleaned audio URL is empty. Raw:", audioUrlRaw); window.__ankiWaveBooting = false; return; }
+  if (!audioUrl)  { console.error("[player] Cleaned audio URL is empty. Raw:", audioUrlRaw); return; }
   if (!isLikelyAudio(audioUrl)) { console.warn("[player] URL may not be audio:", audioUrl); }
 
   const tStart01 = parseTime(userCfg.start01);
@@ -143,15 +176,45 @@ export default function initPlayer(userCfg = {}) {
   const ENABLE_PAUSE_MARKS = stopMarksRequested.length > 0;
 
   /* ---------- DOM ---------- */
+  const playerContainer = $("playerContainer");
   const wfContainer     = $("waveform");
   const timestampEl     = $("timestamp");
   const playPauseBtn    = $("playPauseButton");
   const prevMarkBtn     = $("prevMarkButton");
-  const nextMarkBtn     = $("nextMarkButton");
   const stopBtn         = $("stopButton");
   const skipBackwardBtn = $("skipBackwardButton");
   const resetRegionBtn  = $("resetRegionButton");
-  if (!wfContainer) { console.warn("[player] #waveform not found"); window.__ankiWaveBooting = false; return; }
+
+  // Anki can invoke the new card script while the previous card's DOM is still
+  // present. Let the replacement settle before binding WaveSurfer to elements.
+  if (!userCfg.__ankiWaveDomReady) {
+    requestAnimationFrame(() => {
+      if (!isActive()) return;
+      requestAnimationFrame(() => {
+        if (!isActive()) return;
+        initPlayer({ ...userCfg, __ankiWaveDomReady: true });
+      });
+    });
+    return;
+  }
+
+  if (!wfContainer) {
+    let attempts = 0;
+    const retryInit = () => {
+      if (!isActive()) return;
+      if ($("waveform")) {
+        initPlayer(userCfg);
+        return;
+      }
+      if (++attempts < 120) {
+        requestAnimationFrame(retryInit);
+      } else {
+        console.warn("[player] #waveform not found after deferred card initialization");
+      }
+    };
+    requestAnimationFrame(retryInit);
+    return;
+  }
 
   /* ---------- Tunables ---------- */
   const CLICK_GRACE_SEC     = 0.03;
@@ -443,7 +506,7 @@ export default function initPlayer(userCfg = {}) {
     // Create owned <audio> element
     const audio = document.createElement("audio");
     audio.preload = "auto";
-    audio.crossOrigin = "anonymous";
+    if (!useLocalMediaLoader) audio.crossOrigin = "anonymous";
     audio.playsInline = true;
     audio.setAttribute("playsinline", "playsinline");
     audio.setAttribute("webkit-playsinline", "webkit-playsinline");
@@ -479,8 +542,10 @@ export default function initPlayer(userCfg = {}) {
     const registryEntry = { token, ws, audio, cleanup: null };
     window.__ankiWaveRegistry.add(registryEntry);
 
-    // Load after listeners are ready
-    ws.load(url);
+    // Android/file-backed WebViews can reject WaveSurfer's internal fetch for local media.
+    void loadWaveformSource(ws, url).catch((error) => {
+      if (isActive()) console.error("[player] Waveform load failed:", error);
+    });
 
     const regions = ws.registerPlugin(RegionsPlugin.create({ dragSelection: Boolean(userCfg.dragSelection) }));
     S.ws = ws; S.regions = regions; window.currentWaveSurfer = ws;
@@ -793,9 +858,8 @@ export default function initPlayer(userCfg = {}) {
   /* ---------- Init ---------- */
 
   const boot = () => {
+    if (!isActive()) return;
     createWaveSurfer(audioUrl);
-    // allow other inits now that WS is created
-    window.__ankiWaveBooting = false;
   };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", boot, { once: true });
@@ -832,7 +896,6 @@ export default function initPlayer(userCfg = {}) {
   };
   on(playPauseBtn,    "click", playPause);
   on(prevMarkBtn,     "click", jumpPrevAndPlay);
-  on(nextMarkBtn,     "click", jumpNextMark);
   on(stopBtn,         "click", stopPlayback);
   on(skipBackwardBtn, "click", jumpBack);
   on(resetRegionBtn,  "click", resetRegion);

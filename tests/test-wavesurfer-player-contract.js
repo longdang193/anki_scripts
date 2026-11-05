@@ -27,10 +27,8 @@ assert.doesNotMatch(player, /if \(!S\.timeMarks\.length\) \{ skipBy\(\+0\.5\); r
   "empty time_marks must not degrade to arbitrary half-second jumps");
 assert.match(player, /function jumpNextMark\(\)/,
   "the player must expose forward timestamp navigation");
-assert.match(player, /const nextMarkBtn\s*=\s*\$\("nextMarkButton"\)/,
-  "the player must bind a forward-mark button");
-assert.match(player, /on\(nextMarkBtn,\s*"click",\s*jumpNextMark\)/,
-  "the forward-mark button must trigger timestamp navigation");
+assert.doesNotMatch(player, /nextMarkButton/,
+  "the player must not own a removed Next Mark media-bar button");
 assert.match(player, /playPause: "k"/,
   "Play\/Pause must remain bound to K");
 assert.match(player, /else if \(key === keyboard\.skipForward\) \{ e\.preventDefault\(\); jumpNextMark\(\); \}/,
@@ -55,8 +53,8 @@ assert.ok(sharedPlayerTemplates.length > 0, "expected shared player templates");
 for (const [templatePath, template] of sharedPlayerTemplates) {
   assert.doesNotMatch(template, /Play\/Pause \(j\)/,
     `${path.relative(rootDir, templatePath)} must advertise K for Play/Pause`);
-  assert.match(template, /id="nextMarkButton"/,
-    `${path.relative(rootDir, templatePath)} must expose forward mark navigation`);
+  assert.doesNotMatch(template, /id="nextMarkButton"/,
+    `${path.relative(rootDir, templatePath)} must omit the removed Next Mark media-bar button`);
   if (templatePath.includes(`${path.sep}note_types${path.sep}TF${path.sep}`)) {
     assert.match(template, /timeMarks:\s*'\{\{time_marks\}\}'/,
       `${path.relative(rootDir, templatePath)} must pass time_marks to initPlayer`);

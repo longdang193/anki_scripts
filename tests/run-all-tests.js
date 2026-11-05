@@ -27,7 +27,10 @@ const tests = [
   'test-shared-script-exports.js',
   'test-tf-obsidian-link-contract.js',
   'test-wavesurfer-player-contract.js',
-  'test-wavesurfer-lifecycle-contract.js'
+  'test-wavesurfer-mobile-contract.js',
+  'test-wavesurfer-lifecycle-contract.js',
+  'test-wavesurfer-reinit-contract.js',
+  'test-german-vocab-word-wave-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');

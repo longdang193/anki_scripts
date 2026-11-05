@@ -156,6 +156,7 @@ The unified script:
 * **Works on desktop but not on phone**
   * Sync your media to AnkiDroid.
   * Avoid importing from subfolders—Anki serves only the root.
+   * The player uses an XHR/blob path on Android and file-backed cards because WaveSurfer's fetch-based decoder may be blocked by the WebView's local-media policy.
 * **Audio distorts at end / won’t restart**
   * The code “parks” a few ms before the end to avoid ended-state glitches. Press play or click the waveform; it will snap to the region start if parked.
 * **CSS not applying**

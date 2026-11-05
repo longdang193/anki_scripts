@@ -23,7 +23,6 @@
 /* ===== Desktop / base (unchanged look) ===== */
 #playerContainer{
   display:flex; flex-direction:column; align-items:flex-start; gap:6px;
-  content-visibility:auto; contain:layout paint style;
 }
 
 #waveform{ width:100%; }
@@ -60,16 +59,14 @@
     padding:10px max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     z-index:9999; gap:var(--gap);
     display:grid;
-    grid-template-columns:repeat(6,1fr);
+    grid-template-columns:repeat(2,1fr);
     grid-template-areas:
-      "speed speed speed speed speed speed"
-      "util  util  util  util  util  util"
-      "wave  wave  wave  wave  wave  wave"
-      "time  time  time  time  time  time"
-      "play  play  play  prev  prev  prev";
+      "speed speed speed speed"
+      "wave  wave  wave  wave"
+      "time  time  time  time"
+      "play  prev";
     grid-auto-rows:auto;
     align-items:stretch;
-    content-visibility:auto; contain:layout paint style;
   }
 
   #controls{ display:contents; }
@@ -103,28 +100,21 @@
     border-radius:var(--btn-r);
     background:transparent; color:#3B82F6; border:2px solid #3B82F6;
   }
-
-  /* Utility row ABOVE wave — smaller */
+  /* Utility controls remain available on desktop only. */
   #skipBackwardButton,
   #stopButton,
   #resetRegionButton{
-    grid-area:util; margin:0;
-    padding:var(--m-util-btn-pad);
-    min-height:var(--m-util-btn-h);
-    font-size:var(--m-util-btn-fs);
-    border-radius:var(--btn-r);
+    display:none !important;
   }
-  #skipBackwardButton{ background:#3b3b3b; color:#fff; grid-column:1 / span 2; }
-  #stopButton{ background:#F44336; color:#fff; grid-column:3 / span 2; }
-  #resetRegionButton{ background:#f59e0b; color:#111; grid-column:5 / span 2; }
 
   #controls .btn-speed{ display:none !important; }
 
-  :where(#playPauseButton,#prevMarkButton,#stopButton,#resetRegionButton,#skipBackwardButton){ margin:0; }
+  :where(#playPauseButton,#prevMarkButton){ margin:0; }
 
   #playerSafetySpacer{
     display:block;
     height:calc(var(--player-height) + env(safe-area-inset-bottom));
     width:100%;
   }
+
 }
