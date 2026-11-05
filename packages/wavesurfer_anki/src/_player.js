@@ -119,6 +119,21 @@ function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } =
 
 // Maintain a registry of any player instances so a new side can nuke the old ones.
 window.__ankiWaveRegistry ??= new Set();
+window.__ankiWaveRegistryObserver ??= null;
+function ensureWaveRegistryObserver() {
+  if (window.__ankiWaveRegistryObserver || typeof MutationObserver === "undefined" || !document.body) return;
+  const observer = new MutationObserver(() => {
+    for (const item of Array.from(window.__ankiWaveRegistry)) {
+      if (!item.container?.isConnected) item.cleanup?.();
+    }
+    if (!window.__ankiWaveRegistry.size) {
+      observer.disconnect();
+      window.__ankiWaveRegistryObserver = null;
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  window.__ankiWaveRegistryObserver = observer;
+}
 function killAllOtherPlayers(currentToken = null) {
   // Stop/detach every WaveSurfer we know about.
   for (const item of Array.from(window.__ankiWaveRegistry)) {
@@ -549,6 +564,7 @@ export default function initPlayer(userCfg = {}) {
     // Register this instance in the global registry (so the next side can kill us)
     const registryEntry = { token, ws, audio, container: wfContainer, cleanup: null };
     window.__ankiWaveRegistry.add(registryEntry);
+    ensureWaveRegistryObserver();
 
     // Android/file-backed WebViews can reject WaveSurfer's internal fetch for local media.
     void loadWaveformSource(ws, url, {
@@ -743,6 +759,10 @@ export default function initPlayer(userCfg = {}) {
         try { URL.revokeObjectURL(mediaSrc); } catch {}
       }
       window.__ankiWaveRegistry.delete(registryEntry);
+      if (!window.__ankiWaveRegistry.size && window.__ankiWaveRegistryObserver) {
+        window.__ankiWaveRegistryObserver.disconnect();
+        window.__ankiWaveRegistryObserver = null;
+      }
       if (S._kill === killSelf) S._kill = null;
     }
     registryEntry.cleanup = killSelf;

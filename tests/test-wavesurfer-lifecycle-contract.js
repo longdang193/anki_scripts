@@ -13,6 +13,10 @@ assert.match(player, /registryEntry\.cleanup = killSelf;/,
   "the global registry must use the instance-local teardown path");
 assert.match(player, /container: wfContainer/,
   "WaveSurfer must bind to the captured current waveform element");
+assert.match(player, /new MutationObserver\(\(\) => \{/,
+  "the registry must observe card DOM replacement when the next card has no player");
+assert.match(player, /if \(!item\.container\?\.isConnected\) item\.cleanup\?\.\(\);/,
+  "disconnected player containers must be torn down");
 assert.match(player, /let killed = false;\s*function killSelf\(\) \{\s*if \(killed\) return;/s,
   "instance teardown must be idempotent");
 assert.match(player, /while \(S\.cleanups\.length\)/,
