@@ -30,8 +30,10 @@ const tests = [
   'test-wavesurfer-mobile-contract.js',
   'test-wavesurfer-lifecycle-contract.js',
   'test-wavesurfer-reinit-contract.js',
+  'test-wavesurfer-first-render-contract.js',
   'test-german-vocab-word-wave-contract.js',
   'test-german-vocab-audio-contract.js',
+  'test-hint-reveal-keyboard-contract.js',
   'test-german-vocab-listening-gate-contract.js',
   'test-wavesurfer-active-dom-contract.js'
 ];

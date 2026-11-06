@@ -195,6 +195,7 @@
 
 .gv-context-audio {
   margin-top: var(--gv-space-xs);
+  text-align: center;
 }
 
 .gv-meaning-translation {

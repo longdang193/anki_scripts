@@ -13,6 +13,16 @@ assert.match(listeningTemplate, /^\{\{#de_1_wave\}\}/,
   "VOCAB German LISTENING must be gated by de_1_wave");
 assert.match(listeningTemplate, /\{\{\/de_1_wave\}\}\s*$/,
   "VOCAB German LISTENING must close the de_1_wave gate");
+assert.equal(
+  (listeningTemplate.match(/\{\{#de_1_wave\}\}/g) || []).length,
+  1,
+  "VOCAB German LISTENING must use one waveform gate"
+);
+assert.doesNotMatch(
+  listeningTemplate,
+  /initPronunciationAutoplay\(/,
+  "VOCAB German LISTENING must not autoplay a second native audio stream beside WaveSurfer"
+);
 assert.doesNotMatch(listeningTemplate, /\{\{#de_1_speaking\}\}/,
   "VOCAB German LISTENING must not use the SPEAKING field as its card gate");
 

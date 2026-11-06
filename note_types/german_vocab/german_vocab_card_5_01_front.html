@@ -1,9 +1,7 @@
 {{#de_1_wave}}
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
-{{#de_1_wave}}
 <link rel="stylesheet" href="_player.css">
-{{/de_1_wave}}
 
 <section class="sa2-card">  
   <div id="de-container" class="sa2-expression-text">
@@ -15,7 +13,7 @@
   </div>
 
   <button id="hint-button" class="hint-button" type="button">
-    Show Hint (L)
+    Show Hint (8)
   </button>
   
   <div class="sa2-audio-container linkRender">
@@ -33,7 +31,7 @@
 <script type="module">
   import { initHintReveal } from "./_gv_hintReveal.js";
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
-  import { initPronunciationAutoplay } from "./_audioAutoplay.js";
+  import { initAudioReplay } from "./_audioAutoplay.js";
 
   const hintButton = document.getElementById("hint-button");
 
@@ -47,12 +45,12 @@
     ],
     mode: "progressive",
     step: 1,
-    keyboardKey: "l",
+    keyboardKey: "8",
     button: "#hint-button"
   });
 
   wrapPronunciations("#de-container", false);
-  initPronunciationAutoplay({ selector: ".sa2-audio-container" });
+  initAudioReplay({ selector: ".sa2-audio-container", key: "9" });
 
   // On mobile with sticky player, keep the hint button visible above the player.
   const positionHintButtonForMobile = () => {
@@ -85,7 +83,6 @@
   window.addEventListener("resize", positionHintButtonForMobile);
 </script>
 
-{{#de_1_wave}}
 <!-- Keeps last content visible above the sticky player on mobile -->
 <div id="playerSafetySpacer" aria-hidden="true"></div>
 
@@ -135,5 +132,4 @@
     pauseMarks: "".trim()
   });
 </script>
-{{/de_1_wave}}
 {{/de_1_wave}}

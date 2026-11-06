@@ -902,9 +902,38 @@ export default function initPlayer(userCfg = {}) {
 
   /* ---------- Init ---------- */
 
+  function waitForWaveformLayout() {
+    let attempts = 0;
+    const check = () => {
+      if (!isActive()) return;
+
+      const activeRoot = findActivePlayerRoot();
+      if (activeRoot && activeRoot !== playerRoot) {
+        initPlayer({ ...userCfg, __ankiWaveDomReady: true });
+        return;
+      }
+
+      const rect = wfContainer?.getBoundingClientRect?.();
+      if (rect?.width > 0) {
+        createWaveSurfer(audioUrl);
+        return;
+      }
+
+      if (++attempts < 120) {
+        requestAnimationFrame(check);
+        return;
+      }
+
+      console.warn("[player] Waveform layout did not become measurable; creating player anyway");
+      createWaveSurfer(audioUrl);
+    };
+
+    check();
+  }
+
   const boot = () => {
     if (!isActive()) return;
-    createWaveSurfer(audioUrl);
+    waitForWaveformLayout();
   };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", boot, { once: true });

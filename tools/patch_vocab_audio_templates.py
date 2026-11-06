@@ -49,7 +49,7 @@ def patch_template(template: str) -> str:
 def invoke(action: str, **params: Any) -> Any:
     payload = {"action": action, "version": 6, "params": params}
     response = None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             response = requests.post(
                 ANKICONNECT_URL,
@@ -58,10 +58,10 @@ def invoke(action: str, **params: Any) -> Any:
                 timeout=10,
             )
             break
-        except requests.exceptions.ConnectionError:
-            if attempt == 2:
+        except requests.exceptions.RequestException:
+            if attempt == 4:
                 raise
-            time.sleep(0.25)
+            time.sleep(0.25 * (attempt + 1))
     assert response is not None
     response.raise_for_status()
     payload = response.json()

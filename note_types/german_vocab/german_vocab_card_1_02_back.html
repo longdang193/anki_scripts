@@ -234,7 +234,7 @@
 <script type="module">
   import { boldMatchingContext } from "./_gv_contextHighlighter.js";
   import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
-  import { initPronunciationAutoplay } from "./_gv_audioAutoplay.js";
+  import { initAudioReplay, initPronunciationAutoplay } from "./_gv_audioAutoplay.js";
   import { applySeparators } from "./_gv_separators.js";
 
   const cache = document.querySelector("#gv-data-cache");
@@ -251,6 +251,7 @@
   wrapPronunciations();
   wrapPronunciations(".gv-forms-value");
   initPronunciationAutoplay({ selector: ".gv-pronunciation" });
+  initAudioReplay({ selector: ".gv-context-audio, .gv-pronunciation", key: "9" });
   applySeparators({
     selector: "[data-separators]",
     itemClass: "gv-separator-item"

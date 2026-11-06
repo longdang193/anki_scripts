@@ -83,6 +83,15 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
   let lastTriggerTime = 0;
   const DEBOUNCE_MS = 150;
 
+  const matchesShortcutKey = (event) => {
+    const eventKey = String(event.key || "").toLowerCase();
+    if (eventKey === keyLower) return true;
+    if (!/^\d$/.test(keyLower)) return false;
+
+    const eventCode = String(event.code || "").toLowerCase();
+    return eventCode === `digit${keyLower}` || eventCode === `numpad${keyLower}`;
+  };
+
   function keyHandler(e) {
     const registryEntry = keyShortcutRegistry.get(keyLower);
     if (!registryEntry || registryEntry.id !== handlerId) return;
@@ -92,7 +101,7 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
       return;
     }
 
-    if ((e.key || "").toLowerCase() === keyLower) {
+    if (matchesShortcutKey(e)) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
@@ -553,6 +562,17 @@ export async function initHintReveal({
     return;
   }
 
+  // Card templates do not await this async initializer. Queue progressive-mode
+  // key presses so a slow media-file fetch cannot drop the first shortcut.
+  const pendingKeyboardPresses = { count: 0 };
+  const cachedButton = button ? document.querySelector(button) : null;
+  const earlyKeyboardCleanup =
+    mode !== "show-all" && cachedButton && keyboardKey
+      ? setupKeyboardShortcut(() => {
+          pendingKeyboardPresses.count += 1;
+        }, keyboardKey)
+      : null;
+
   // Load exclusion words (reuse from blurReveal.js)
   let finalExcludeWords = excludeWords;
   if (!finalExcludeWords) {
@@ -598,6 +618,13 @@ export async function initHintReveal({
     // Progressive mode (default)
     cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
   }
+
+  if (cachedButton) {
+    for (let index = 0; index < pendingKeyboardPresses.count; index++) {
+      cachedButton.click();
+    }
+  }
+  earlyKeyboardCleanup?.();
 
   // Return cleanup function for external callers
   return cleanup;
