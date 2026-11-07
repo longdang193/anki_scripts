@@ -33,14 +33,20 @@ assert.match(player, /playPause: "k"/,
   "Play\/Pause must remain bound to K");
 assert.match(player, /const playPauseKeys = new Set\(\[keyboard\.playPause, "7"\]\)/,
   "Play\/Pause must retain K as primary and include 7 as an alias");
-assert.match(player, /else if \(playPauseKeys\.has\(key\) \|\| playPauseKeyCodes\.has\(code\)\) \{/,
+assert.match(player, /else if \(playPauseKeys\.has\(key\) \|\| isNumericPlayPause\) \{/,
   "Play\/Pause must respond to configured keys and physical 7 key codes");
 assert.match(player, /e\.stopImmediatePropagation\(\);\s+playPause\(\);/,
   "Play\/Pause must stop competing handlers after claiming its shortcut");
 assert.match(player, /const playPauseKeyCodes = new Set\(\["Digit7", "Numpad7"\]\)/,
   "Play/Pause must recognize top-row and numpad 7 key codes");
-assert.match(player, /document\.addEventListener\("keydown", keyHandler, \{ passive: false, capture: true \}\)/,
-  "WaveSurfer shortcuts must run during capture to avoid bubble-phase conflicts");
+assert.match(player, /const playPauseKeyNumbers = new Set\(\[55, 103\]\)/,
+  "Play/Pause must recognize legacy top-row and numpad 7 key codes");
+assert.match(player, /playPauseKeyNumbers\.has\(e\.keyCode\) \|\| playPauseKeyNumbers\.has\(e\.which\)/,
+  "Play/Pause must recognize numeric keyCode and which values from embedded reviewers");
+assert.match(player, /window\.addEventListener\("keydown", keyHandler, \{ passive: false, capture: true \}\)/,
+  "WaveSurfer shortcuts must run at window capture to avoid reviewer conflicts");
+assert.match(player, /window\.addEventListener\("keyup", keyHandler, \{ passive: false, capture: true \}\)/,
+  "WaveSurfer must recover numeric shortcuts when reviewer code consumes keydown");
 assert.match(player, /else if \(key === keyboard\.skipForward\) \{ e\.preventDefault\(\); jumpNextMark\(\); \}/,
   "the forward navigation key must use timestamp marks");
 

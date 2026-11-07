@@ -196,6 +196,7 @@ export default function initPlayer(userCfg = {}) {
   };
   const playPauseKeys = new Set([keyboard.playPause, "7"]);
   const playPauseKeyCodes = new Set(["Digit7", "Numpad7"]);
+  const playPauseKeyNumbers = new Set([55, 103]);
   const longBackKeys = new Set(Array.isArray(keyboard.longBack) ? keyboard.longBack : [keyboard.longBack]);
 
   const timeStart  = Number.isNaN(tStart01) ? 0 : Math.max(0, tStart01);
@@ -947,16 +948,26 @@ export default function initPlayer(userCfg = {}) {
 
   if (window._waveDetachKeys) { try { window._waveDetachKeys(); } catch {} window._waveDetachKeys = null; }
 
+  let numericPlayPauseKeyDownHandled = false;
   function keyHandler(e) {
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     const ws = S.ws; if (!ws) return;
     const key = (e.key || "").toLowerCase();
     const code = e.code || "";
+    const isNumericPlayPause = key === "7" || playPauseKeyCodes.has(code) ||
+      playPauseKeyNumbers.has(e.keyCode) || playPauseKeyNumbers.has(e.which);
     if (key === keyboard.skipBackward) { e.preventDefault(); jumpBack(); }
     else if (key === keyboard.prevMark) { e.preventDefault(); jumpPrevAndPlay(); }
     else if (key === keyboard.skipForward) { e.preventDefault(); jumpNextMark(); }
-    else if (playPauseKeys.has(key) || playPauseKeyCodes.has(code)) {
+    else if (playPauseKeys.has(key) || isNumericPlayPause) {
+      if (e.type === "keyup") {
+        const keydownWasHandled = numericPlayPauseKeyDownHandled;
+        numericPlayPauseKeyDownHandled = false;
+        if (!isNumericPlayPause || keydownWasHandled) return;
+      } else if (isNumericPlayPause) {
+        numericPlayPauseKeyDownHandled = true;
+      }
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
@@ -965,9 +976,11 @@ export default function initPlayer(userCfg = {}) {
     else if (longBackKeys.has(key)) { e.preventDefault(); skipBy(-100); }
   }
 
-  document.addEventListener("keydown", keyHandler, { passive: false, capture: true });
+  window.addEventListener("keydown", keyHandler, { passive: false, capture: true });
+  window.addEventListener("keyup", keyHandler, { passive: false, capture: true });
   window._waveDetachKeys = () => {
-    document.removeEventListener("keydown", keyHandler, { passive: false, capture: true });
+    window.removeEventListener("keydown", keyHandler, { passive: false, capture: true });
+    window.removeEventListener("keyup", keyHandler, { passive: false, capture: true });
   };
   addCleanup(window._waveDetachKeys);
 
