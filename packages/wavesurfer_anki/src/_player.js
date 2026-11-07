@@ -194,6 +194,8 @@ export default function initPlayer(userCfg = {}) {
     longBack: ["p"],
     ...(userCfg.keyboard || {}),
   };
+  const playPauseKeys = new Set([keyboard.playPause, "7"]);
+  const playPauseKeyCodes = new Set(["Digit7", "Numpad7"]);
   const longBackKeys = new Set(Array.isArray(keyboard.longBack) ? keyboard.longBack : [keyboard.longBack]);
 
   const timeStart  = Number.isNaN(tStart01) ? 0 : Math.max(0, tStart01);
@@ -950,15 +952,23 @@ export default function initPlayer(userCfg = {}) {
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     const ws = S.ws; if (!ws) return;
     const key = (e.key || "").toLowerCase();
+    const code = e.code || "";
     if (key === keyboard.skipBackward) { e.preventDefault(); jumpBack(); }
     else if (key === keyboard.prevMark) { e.preventDefault(); jumpPrevAndPlay(); }
     else if (key === keyboard.skipForward) { e.preventDefault(); jumpNextMark(); }
-    else if (key === keyboard.playPause) { e.preventDefault(); playPause(); }
+    else if (playPauseKeys.has(key) || playPauseKeyCodes.has(code)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      playPause();
+    }
     else if (longBackKeys.has(key)) { e.preventDefault(); skipBy(-100); }
   }
 
-  document.addEventListener("keydown", keyHandler, { passive: false });
-  window._waveDetachKeys = () => { document.removeEventListener("keydown", keyHandler); };
+  document.addEventListener("keydown", keyHandler, { passive: false, capture: true });
+  window._waveDetachKeys = () => {
+    document.removeEventListener("keydown", keyHandler, { passive: false, capture: true });
+  };
   addCleanup(window._waveDetachKeys);
 
   /* ---------- Buttons ---------- */

@@ -31,6 +31,16 @@ assert.doesNotMatch(player, /nextMarkButton/,
   "the player must not own a removed Next Mark media-bar button");
 assert.match(player, /playPause: "k"/,
   "Play\/Pause must remain bound to K");
+assert.match(player, /const playPauseKeys = new Set\(\[keyboard\.playPause, "7"\]\)/,
+  "Play\/Pause must retain K as primary and include 7 as an alias");
+assert.match(player, /else if \(playPauseKeys\.has\(key\) \|\| playPauseKeyCodes\.has\(code\)\) \{/,
+  "Play\/Pause must respond to configured keys and physical 7 key codes");
+assert.match(player, /e\.stopImmediatePropagation\(\);\s+playPause\(\);/,
+  "Play\/Pause must stop competing handlers after claiming its shortcut");
+assert.match(player, /const playPauseKeyCodes = new Set\(\["Digit7", "Numpad7"\]\)/,
+  "Play/Pause must recognize top-row and numpad 7 key codes");
+assert.match(player, /document\.addEventListener\("keydown", keyHandler, \{ passive: false, capture: true \}\)/,
+  "WaveSurfer shortcuts must run during capture to avoid bubble-phase conflicts");
 assert.match(player, /else if \(key === keyboard\.skipForward\) \{ e\.preventDefault\(\); jumpNextMark\(\); \}/,
   "the forward navigation key must use timestamp marks");
 
