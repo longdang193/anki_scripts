@@ -2,6 +2,7 @@ import unittest
 
 from tools.patch_vocab_shortcuts import (
     has_vocab_native_audio,
+    patch_front_hint_shortcut,
     patch_listening_front,
     patch_vocab_back,
 )
@@ -22,6 +23,23 @@ class VocabShortcutPatchTests(unittest.TestCase):
         self.assertIn('keyboardKey: "8"', patched)
         self.assertIn('initAudioReplay, initPronunciationAutoplay', patched)
         self.assertIn('initAudioReplay({ selector: ".sa2-audio-container", key: "9" });', patched)
+
+    def test_patches_any_hint_reveal_front_to_key_8(self):
+        template = (
+            '<button>Show Hint (L)</button>\n'
+            'import { initHintReveal } from "./_gv_hintReveal.js";\n'
+            'keyboardKey: "l"\n'
+        )
+
+        patched = patch_front_hint_shortcut(template)
+
+        self.assertIn('Show Hint (8)', patched)
+        self.assertIn('keyboardKey: "8"', patched)
+
+    def test_leaves_front_without_hint_reveal_unchanged(self):
+        template = 'import initPlayer from "./_player.js";\n'
+
+        self.assertEqual(patch_front_hint_shortcut(template), template)
 
     def test_patches_back_replay_to_first_native_audio_container(self):
         template = (

@@ -30,6 +30,15 @@ def has_vocab_native_audio(template: str) -> bool:
     )
 
 
+def patch_front_hint_shortcut(template: str) -> str:
+    """Bind every VOCAB front hint reveal to the shared key 8 contract."""
+    if "initHintReveal" not in template:
+        return template
+
+    patched = template.replace("Show Hint (L)", "Show Hint (8)", 1)
+    return patched.replace('keyboardKey: "l"', 'keyboardKey: "8"', 1)
+
+
 def patch_listening_front(template: str) -> str:
     """Bind LISTENING hint reveal to 8 and native audio replay to 9."""
     patched = template.replace("Show Hint (L)", "Show Hint (8)", 1)
@@ -64,7 +73,9 @@ def patch_model(model_name: str = MODEL_NAME) -> list[str]:
     templates = invoke("modelTemplates", modelName=model_name)
     updated: dict[str, dict[str, str]] = {}
     for name, template in templates.items():
-        front = patch_listening_front(template["Front"]) if name == "LISTENING" else template["Front"]
+        front = patch_front_hint_shortcut(template["Front"])
+        if name == "LISTENING":
+            front = patch_listening_front(front)
         back = patch_vocab_back(template["Back"]) if has_vocab_native_audio(template["Back"]) else template["Back"]
         if front != template["Front"] or back != template["Back"]:
             updated[name] = {"Front": front, "Back": back}
@@ -76,9 +87,12 @@ def patch_model(model_name: str = MODEL_NAME) -> list[str]:
 
 def verify_model(model_name: str = MODEL_NAME) -> None:
     templates = invoke("modelTemplates", modelName=model_name)
+    for name, template in templates.items():
+        front = template["Front"]
+        if "initHintReveal" in front and 'keyboardKey: "8"' not in front:
+            raise RuntimeError(f"{model_name}/{name} front is not bound to key 8")
+
     listening = templates["LISTENING"]["Front"]
-    if 'keyboardKey: "8"' not in listening:
-        raise RuntimeError("LISTENING front is not bound to key 8")
     if 'initAudioReplay({ selector: ".sa2-audio-container", key: "9" });' not in listening:
         raise RuntimeError("LISTENING front is not bound to key 9")
 

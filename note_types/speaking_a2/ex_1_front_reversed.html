@@ -54,7 +54,7 @@ lifecycle:
   </div>
 
   <button id="hint-button" class="hint-button" type="button">
-    Show Hint (L)
+    Show Hint (8)
   </button>
 
   <hr class="sa2-separator" />
@@ -91,14 +91,16 @@ lifecycle:
       expressionSelector: "#de-container",
       exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#de-container"],
       button: "#hint-button",
-      step: 1
+      step: 1,
+      keyboardKey: "8"
     });
 
     if (!hasHide1Content) {
       await initWordByWordBlur({
         container: "#de-container",
         button: "#hint-button",
-        step: 1
+        step: 1,
+        keyboardKey: "8"
       });
     }
     wrapPronunciations("#de-container", false);
