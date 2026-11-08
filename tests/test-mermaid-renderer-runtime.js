@@ -11,8 +11,11 @@ const renderer = fs.readFileSync(
 );
 
 const mermaidStub = `
+  globalThis.__mermaidInitializeOptions = [];
   globalThis.mermaid = {
-    initialize() {},
+    initialize(options) {
+      globalThis.__mermaidInitializeOptions.push(options);
+    },
     render() {
       return Promise.resolve({
       svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>ANKI_CLOZE_1_</text></g></g></svg>'
@@ -89,6 +92,23 @@ async function run() {
       0
     );
     await retryPage.close();
+
+    const narrowPage = await browser.newPage({ viewport: { width: 360, height: 640 } });
+    await narrowPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
+    });
+    await setCard(narrowPage, '<pre><code class="mermaid">graph LR; A--&gt;B[Readable node]</code></pre>');
+    await narrowPage.addScriptTag({ content: renderer });
+    await narrowPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await narrowPage.evaluate(() => globalThis.__mermaidInitializeOptions.at(-1).flowchart.useMaxWidth),
+      false,
+      "narrow cards should preserve Mermaid intrinsic width"
+    );
+    assert.equal(await narrowPage.locator(".mermaid").evaluate((element) => element.style.overflowX), "auto");
+    assert.equal(await narrowPage.locator(".mermaid svg").evaluate((element) => element.style.maxWidth), "none");
+    assert.equal(await narrowPage.locator(".mermaid svg").evaluate((element) => element.style.width), "auto");
+    await narrowPage.close();
   } finally {
     await browser.close();
   }

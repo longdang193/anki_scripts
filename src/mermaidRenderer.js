@@ -219,12 +219,15 @@
     if (!codeBlocks.length) return;
 
     const darkMode = isDarkMode();
+    const isNarrowViewport = typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 640px)").matches;
     const mermaid = getMermaidRuntime() || await loadMermaid();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
       theme: darkMode ? "dark" : "base",
-      flowchart: { useMaxWidth: true }
+      flowchart: { useMaxWidth: !isNarrowViewport }
     });
 
     for (const codeBlock of codeBlocks) {
@@ -257,7 +260,8 @@
 
       const svg = container.querySelector("svg");
       if (!svg) continue;
-      svg.style.maxWidth = "100%";
+      svg.style.maxWidth = isNarrowViewport ? "none" : "100%";
+      svg.style.width = isNarrowViewport ? "auto" : "100%";
       svg.style.height = "auto";
     }
   }
