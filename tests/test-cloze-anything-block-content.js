@@ -60,10 +60,13 @@ assert.doesNotThrow(
   "an invalid custom keep regex must fall back instead of aborting render"
 );
 
-const renderedAliasBack = renderBack('E. INSTARTc1::NodeINEND.');
+const renderedAliasBack = renderBack('E. INSTARTc1::Node::INEND.');
 assert.match(renderedAliasBack, /<span class="current-cloze">Node<\/span>/);
 
-const renderedAliasFront = renderFront('F. INSTARTc1::NodeINEND.');
+const renderedLegacyAliasBack = renderBack('E2. INSTARTc1::NodeINEND.');
+assert.match(renderedLegacyAliasBack, /<span class="current-cloze">Node<\/span>/);
+
+const renderedAliasFront = renderFront('F. INSTARTc1::Node::INEND.');
 assert.match(renderedAliasFront, /<span class="current-cloze">\[\.\.\.\]<\/span>/);
 assert.doesNotMatch(renderedAliasFront, /INSTARTc1|INEND/);
 

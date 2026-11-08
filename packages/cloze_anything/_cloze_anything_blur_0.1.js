@@ -110,8 +110,8 @@ limitations under the License.
     const spaceSplitRegex = /\s+/;
     const combiningDiacriticMarksRegex = /[\u0300-\u036f]/g;
     const spaceAndKeepCombinedRegex = new RegExp(`(${spaceSplitRegex.source}|${config.keepRegex.source})`);
-    // Match ((c1::content)), |(c1::content|), and INSTARTc1::contentINEND formats in one pass
-    const clozeExtractionRegex = /(?:\(\(c(\d+)::([\s\S]+?)\)\)|\|\(c(\d+)::([\s\S]+?)\|\)|INSTARTc(\d+)::([\s\S]+?)INEND)/g;
+    // Match the canonical INSTARTc1::content::INEND format and retain legacy aliases.
+    const clozeExtractionRegex = /(?:\(\(c(\d+)::([\s\S]+?)\)\)|\|\(c(\d+)::([\s\S]+?)\|\)|INSTARTc(\d+)::([\s\S]+?)::INEND|INSTARTc(\d+)::([\s\S]+?)INEND)/g;
 
     // --- BLUR/REVEAL UTILITIES (simplified from blurReveal.js) ---
 
@@ -538,9 +538,9 @@ limitations under the License.
         let processedHTML = clozeEl.innerHTML;
 
         // Helper function to process a cloze match
-        const processClozeMatch = (_match, n1, c1, n2, c2, n3, c3) => {
-            const clozeNumStr = n1 || n2 || n3;
-            const rawContent = c1 || c2 || c3;
+        const processClozeMatch = (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
+            const clozeNumStr = n1 || n2 || n3 || n4;
+            const rawContent = c1 || c2 || c3 || c4;
             const clozeNum = parseInt(clozeNumStr, 10);
             const parts = rawContent.split("::", 2);
             const content = parts[0];

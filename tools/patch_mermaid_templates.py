@@ -20,7 +20,7 @@ from tools.anki_connect_template_patch import transactional_update, validate_mod
 
 ANKICONNECT_URL = "http://localhost:8765"
 MODEL_NAME = "T-F_Obsidian-v2"
-MERMAID_MARKUP = '<script src="_mermaidRenderer_v2.js"></script>'
+MERMAID_MARKUP = '<script defer src="_mermaidRenderer_v2.js"></script>'
 
 
 def invoke(action: str, **params: Any) -> Any:

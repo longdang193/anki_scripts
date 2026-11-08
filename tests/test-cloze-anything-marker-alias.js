@@ -49,12 +49,14 @@ function render(script, html, back) {
 for (const scriptPath of scriptPaths) {
   const script = fs.readFileSync(scriptPath, 'utf8');
   const label = path.basename(scriptPath);
-  const back = render(script, 'INSTARTc1::NodeINEND', true);
-  assert.match(back, /<span class="current-cloze">Node<\/span>/, `${label} back alias`);
+  for (const marker of ['INSTARTc1::Node::INEND', 'INSTARTc1::NodeINEND']) {
+    const back = render(script, marker, true);
+    assert.match(back, /<span class="current-cloze">Node<\/span>/, `${label} back alias`);
 
-  const front = render(script, 'INSTARTc1::NodeINEND', false);
-  assert.match(front, /current-cloze/, `${label} front alias`);
-  assert.doesNotMatch(front, /INSTARTc1|INEND/, `${label} removes alias delimiters`);
+    const front = render(script, marker, false);
+    assert.match(front, /current-cloze/, `${label} front alias`);
+    assert.doesNotMatch(front, /INSTARTc1|INEND/, `${label} removes alias delimiters`);
+  }
 }
 
 console.log('✅ ClozeAnything marker alias tests passed');

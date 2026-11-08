@@ -1,7 +1,7 @@
 (() => {
   const selector = "pre > code.mermaid, pre > code.language-mermaid";
-  const rawClozePattern = /\(\(c\d+::[\s\S]*?\)\)|\|\(c\d+::[\s\S]*?\|\)/;
-  const rawClozeGlobalPattern = /\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)/g;
+  const rawClozePattern = /\(\(c\d+::[\s\S]*?\)\)|\|\(c\d+::[\s\S]*?\|\)|INSTARTc\d+::[\s\S]*?::INEND|INSTARTc\d+::[\s\S]*?INEND/;
+  const rawClozeGlobalPattern = /\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)::INEND|INSTARTc(\d+)::([\s\S]*?)INEND/g;
   const darkModeSelector = [
     "html.nightMode",
     "body.nightMode",
@@ -23,25 +23,67 @@
     return document.querySelector(darkModeSelector) !== null;
   }
 
+  function getMermaidClozeContext() {
+    const cloze = document.getElementById("cloze");
+    const cardName = cloze?.getAttribute("data-card") || "";
+    const cardMatch = cardName.match(/(?:^|[-_])clozeanything(\d+)$/i);
+
+    return {
+      isBack: Boolean(document.getElementById("back")),
+      currentClozeNum: cardMatch ? Number.parseInt(cardMatch[1], 10) : null,
+    };
+  }
+
   function normalizeRawClozes(source) {
-    const isBack = Boolean(document.getElementById("back"));
+    const context = getMermaidClozeContext();
     const clozeReplacements = [];
     let clozeIndex = 0;
 
     const normalizedSource = source.replace(
       rawClozeGlobalPattern,
-      (_match, number1, content1, number2, content2) => {
-        const content = (content1 || content2 || "").trim();
-        if (!isBack) return "...";
+      (_match, number1, content1, number2, content2, number3, content3, number4, content4) => {
+        const clozeNum = Number.parseInt(number1 ?? number2 ?? number3 ?? number4, 10);
+        const rawContent = (content1 ?? content2 ?? content3 ?? content4 ?? "").trim();
+        const content = rawContent.split("::", 2)[0].trim();
+        const hasCardOwner = Number.isInteger(context.currentClozeNum);
+        const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
+
+        if (!context.isBack) {
+          if (!isOwnedByCard) return content;
+
+          clozeIndex += 1;
+          const token = `ANKI_CLOZE_${clozeIndex}_P`;
+          clozeReplacements.push({ token, text: "...", kind: "placeholder" });
+          return token;
+        }
+        if (!isOwnedByCard) return content;
 
         clozeIndex += 1;
-        const token = `ANKI_CLOZE_${clozeIndex}_${"X".repeat(Math.max(0, content.length - 12))}`;
-        clozeReplacements.push({ token, text: content });
+        const token = `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
+        clozeReplacements.push({ token, text: content, highlight: true });
         return token;
       }
     );
 
     return { source: normalizedSource, clozeReplacements };
+  }
+
+  function normalizeProcessedClozes(codeBlock) {
+    const sourceClone = codeBlock.cloneNode(true);
+    const clozeReplacements = [];
+    let clozeIndex = 0;
+
+    for (const element of sourceClone.querySelectorAll(".current-cloze")) {
+      const content = element.textContent.trim();
+      if (!content) continue;
+
+      clozeIndex += 1;
+      const token = `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
+      element.textContent = token;
+      clozeReplacements.push({ token, text: content, highlight: true });
+    }
+
+    return { source: sourceClone.textContent.trim(), clozeReplacements };
   }
 
   function getMermaidSource(codeBlock) {
@@ -51,10 +93,13 @@
     const source = codeBlock.textContent.trim();
 
     if (!rawClozePattern.test(source)) {
+      const processedClozes = currentClozeTexts.length
+        ? normalizeProcessedClozes(codeBlock)
+        : { source, clozeReplacements: [] };
       const normalizedSource = document.getElementById("back")
-        ? source
-        : source.replace(/\[\.\.\.\]/g, "...");
-      return { source: normalizedSource, clozeReplacements: [], clozeTexts: currentClozeTexts };
+        ? processedClozes.source
+        : processedClozes.source.replace(/\[\.\.\.\]/g, "...");
+      return { ...processedClozes, source: normalizedSource, clozeTexts: [] };
     }
 
     return {
@@ -122,6 +167,7 @@
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");
       element.style.setProperty("font-weight", "700", "important");
+      element.style.setProperty("white-space", "nowrap", "important");
       return;
     }
 
@@ -131,12 +177,38 @@
     element.style.setProperty("text-decoration-color", underline, "important");
     element.style.setProperty("text-decoration-thickness", "2px", "important");
     element.style.setProperty("text-underline-offset", "3px", "important");
+    element.style.setProperty("white-space", "nowrap", "important");
+  }
+
+  function setPlaceholderStyle(element, darkMode) {
+    const color = darkMode ? "#ffab7a" : "#ff5722";
+
+    if (element.namespaceURI === "http://www.w3.org/2000/svg") {
+      element.style.setProperty("fill", color, "important");
+      element.style.setProperty("font-weight", "700", "important");
+      element.style.setProperty("white-space", "nowrap", "important");
+      return;
+    }
+
+    element.style.setProperty("color", color, "important");
+    element.style.setProperty("font-weight", "700", "important");
+    element.style.setProperty("white-space", "nowrap", "important");
   }
 
   function cleanupMermaidArtifacts() {
-    for (const element of document.querySelectorAll('[id^="danki-mermaid-"]')) {
+    for (const element of document.querySelectorAll('[id^="anki-mermaid-"]')) {
       element.remove();
     }
+  }
+
+  function centerClozeLabel(mark) {
+    const foreignObject = mark.closest("foreignObject");
+    const labelContent = foreignObject?.firstElementChild;
+    if (!labelContent) return;
+
+    labelContent.style.setProperty("width", "100%", "important");
+    labelContent.style.setProperty("max-width", "none", "important");
+    labelContent.style.setProperty("text-align", "center", "important");
   }
 
   function highlightTextInLabel(label, text, darkMode) {
@@ -169,6 +241,7 @@
       }
       if (cursor < value.length) fragment.appendChild(document.createTextNode(value.slice(cursor)));
       textNode.parentNode.replaceChild(fragment, textNode);
+      for (const mark of label.querySelectorAll(".anki-mermaid-cloze-text")) centerClozeLabel(mark);
     }
     return highlighted;
   }
@@ -191,13 +264,19 @@
           ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
           : document.createElement("span");
         mark.textContent = replacement.text;
-        mark.setAttribute("class", "anki-mermaid-cloze-text");
-        setHighlightStyle(mark, darkMode);
+        if (replacement.kind === "placeholder") {
+          mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
+          setPlaceholderStyle(mark, darkMode);
+        } else if (replacement.highlight !== false) {
+          mark.setAttribute("class", "anki-mermaid-cloze-text");
+          setHighlightStyle(mark, darkMode);
+        }
         fragment.appendChild(mark);
         if (index + replacement.token.length < value.length) {
           fragment.appendChild(document.createTextNode(value.slice(index + replacement.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
+        centerClozeLabel(mark);
       }
     }
   }
@@ -206,11 +285,26 @@
     const uniqueTexts = [...new Set(clozeTexts)].filter(Boolean);
     if (!uniqueTexts.length) return;
 
-    for (const node of container.querySelectorAll(".node")) {
-      const label = node.querySelector(".nodeLabel") || node.querySelector(".label");
-      if (!label) continue;
+    const labels = [...container.querySelectorAll(".nodeLabel, .cluster-label, .label")]
+      .filter((label) => label.matches(".nodeLabel") || !label.querySelector(".nodeLabel"));
+
+    for (const label of labels) {
       for (const text of uniqueTexts) highlightTextInLabel(label, text, darkMode);
     }
+  }
+
+  function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {
+    const viewBox = (svg.getAttribute("viewBox") || "")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    const intrinsicWidth = viewBox.length === 4 && Number.isFinite(viewBox[2]) && viewBox[2] > 0
+      ? viewBox[2]
+      : null;
+
+    svg.style.maxWidth = isNarrowViewport ? "none" : "100%";
+    svg.style.width = intrinsicWidth ? `${intrinsicWidth}px` : "auto";
+    svg.style.height = "auto";
   }
 
   async function renderMermaidBlocks() {
@@ -260,9 +354,7 @@
 
       const svg = container.querySelector("svg");
       if (!svg) continue;
-      svg.style.maxWidth = isNarrowViewport ? "none" : "100%";
-      svg.style.width = isNarrowViewport ? "auto" : "100%";
-      svg.style.height = "auto";
+      sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
     }
   }
 
