@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const sharedScript = fs.readFileSync(path.join(rootDir, 'packages', 'matching', '_matching_shared.js'), 'utf8');
+const frontScript = fs.readFileSync(path.join(rootDir, 'packages', 'matching', '_matching_front.js'), 'utf8');
+const backScript = fs.readFileSync(path.join(rootDir, 'packages', 'matching', '_matching_back.js'), 'utf8');
+
+class FakeNode {
+  constructor(document, tagName) {
+    this.document = document;
+    this.tagName = tagName;
+    this.children = [];
+    this.parentNode = null;
+    this.attributes = Object.create(null);
+    this.listeners = Object.create(null);
+    this.className = '';
+    this.textContent = '';
+    this.draggable = false;
+    this.innerHTML = '';
+    this.innerHTMLWrites = 0;
+    this.classList = {
+      add: () => {},
+      remove: () => {},
+    };
+  }
+
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+    if (name === 'id') this.document.nodes[String(value)] = this;
+  }
+
+  getAttribute(name) {
+    return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null;
+  }
+
+  addEventListener(type, listener) {
+    (this.listeners[type] ||= []).push(listener);
+  }
+
+  removeEventListener(type, listener) {
+    this.listeners[type] = (this.listeners[type] || []).filter((item) => item !== listener);
+  }
+
+  appendChild(child) {
+    if (child.parentNode) child.parentNode.removeChild(child);
+    this.children.push(child);
+    child.parentNode = this;
+    return child;
+  }
+
+  insertBefore(child, before) {
+    if (child.parentNode) child.parentNode.removeChild(child);
+    const index = before ? this.children.indexOf(before) : -1;
+    if (index < 0) this.children.push(child);
+    else this.children.splice(index, 0, child);
+    child.parentNode = this;
+    return child;
+  }
+
+  removeChild(child) {
+    const index = this.children.indexOf(child);
+    if (index >= 0) this.children.splice(index, 1);
+    child.parentNode = null;
+    if (child.attributes.id && this.document.nodes[child.attributes.id] === child) {
+      delete this.document.nodes[child.attributes.id];
+    }
+    return child;
+  }
+
+  get nextSibling() {
+    if (!this.parentNode) return null;
+    const index = this.parentNode.children.indexOf(this);
+    return this.parentNode.children[index + 1] || null;
+  }
+
+  set innerHTML(value) {
+    this._innerHTML = String(value);
+    this.children = [];
+    this.innerHTMLWrites = (this.innerHTMLWrites || 0) + 1;
+  }
+
+  get innerHTML() {
+    return this._innerHTML || '';
+  }
+}
+
+class FakeDocument {
+  constructor() {
+    this.nodes = Object.create(null);
+    this.listeners = Object.create(null);
+    this.readyState = 'complete';
+    this.hidden = false;
+    this.body = this.createElement('body');
+  }
+
+  createElement(tagName) {
+    return new FakeNode(this, tagName);
+  }
+
+  getElementById(id) {
+    return this.nodes[id] || null;
+  }
+
+  addEventListener(type, listener) {
+    (this.listeners[type] ||= []).push(listener);
+  }
+
+  removeEventListener(type, listener) {
+    this.listeners[type] = (this.listeners[type] || []).filter((item) => item !== listener);
+  }
+
+  dispatch(type) {
+    for (const listener of [...(this.listeners[type] || [])]) listener();
+  }
+}
+
+function makeContext() {
+  const document = new FakeDocument();
+  const intervals = new Set();
+  const storage = new Map();
+  const context = {
+    document,
+    console,
+    CSS: { escape: (value) => String(value) },
+    sessionStorage: {
+      getItem: (key) => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
+    },
+    setInterval: (callback) => {
+      const id = { callback };
+      intervals.add(id);
+      return id;
+    },
+    clearInterval: (id) => intervals.delete(id),
+    window: null,
+  };
+  context.window = context;
+  return { context, document, storage, intervals };
+}
+
+function addNode(document, id, attributes = {}) {
+  const node = document.createElement('div');
+  node.setAttribute('id', id);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  document.body.appendChild(node);
+  return node;
+}
+
+function runMatching(script, fixture) {
+  vm.runInNewContext(sharedScript, fixture.context);
+  vm.runInNewContext(script, fixture.context);
+}
+
+function frontFixture(cardId = 'card-1') {
+  const fixture = makeContext();
+  const cloze = addNode(fixture.document, 'cloze', { 'data-card': cardId });
+  cloze.innerHTML = 'Question';
+  const items = addNode(fixture.document, 'tf-items-raw');
+  items.innerHTML = 'Category::One,,Two';
+  addNode(fixture.document, 'at-field-question');
+  addNode(fixture.document, 'at-field-items');
+  return fixture;
+}
+
+function backFixture(cardId = 'card-1') {
+  const fixture = makeContext();
+  const cloze = addNode(fixture.document, 'cloze', { 'data-card': cardId });
+  cloze.innerHTML = 'Question';
+  const items = addNode(fixture.document, 'tf-items-solution-raw');
+  items.innerHTML = 'Category::One,,Two';
+  const root = addNode(fixture.document, 'tf-match-back');
+  return { ...fixture, cloze, items, root };
+}
+
+const front = frontFixture();
+runMatching(frontScript, front);
+assert.equal(front.document.listeners.visibilitychange.length, 1);
+assert.equal(front.intervals.size, 0, 'successful front mount must stop without polling');
+assert.ok(front.document.getElementById('tf-match-root'));
+
+runMatching(frontScript, front);
+assert.equal(front.document.listeners.visibilitychange.length, 1, 'double evaluation must leave one listener');
+assert.equal(front.intervals.size, 0, 'double evaluation must not create a retry timer');
+
+const oldFrontCloze = front.document.getElementById('cloze');
+const oldFrontItems = front.document.getElementById('tf-items-raw');
+front.document.body.removeChild(oldFrontCloze);
+front.document.body.removeChild(oldFrontItems);
+const newFrontCloze = addNode(front.document, 'cloze', { 'data-card': 'card-1' });
+newFrontCloze.innerHTML = 'Question replaced';
+const newFrontItems = addNode(front.document, 'tf-items-raw');
+newFrontItems.innerHTML = 'Category::One,,Two';
+front.document.dispatch('visibilitychange');
+assert.equal(front.intervals.size, 0, 'same-card DOM replacement should mount immediately');
+assert.equal(front.context.Matching.front.autoMountController.state.lastClozeEl, newFrontCloze);
+
+const back = backFixture();
+back.storage.set('tf_match:v1:card-1', JSON.stringify({ 'Category::One': 'Category' }));
+runMatching(backScript, back);
+assert.equal(back.storage.has('tf_match:v1:card-1'), false, 'back placement must be consumed once');
+const firstBackWriteCount = back.root.innerHTMLWrites;
+runMatching(backScript, back);
+assert.equal(back.root.innerHTMLWrites, firstBackWriteCount, 'double evaluation must not consume placement twice');
+assert.equal(back.document.listeners.visibilitychange.length, 1);
+assert.equal(back.intervals.size, 0);
+
+const oldBackRoot = back.root;
+back.document.body.removeChild(oldBackRoot);
+const newBackRoot = addNode(back.document, 'tf-match-back');
+back.document.dispatch('visibilitychange');
+assert.ok(newBackRoot.innerHTMLWrites > 0, 'same-card root replacement must remount');
+
+console.log('Matching auto-mount lifecycle tests passed');

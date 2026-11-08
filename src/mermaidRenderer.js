@@ -74,7 +74,11 @@
     if (runtime) return Promise.resolve(runtime);
     if (mermaidRuntimePromise) return mermaidRuntimePromise;
 
-    const existing = document.querySelector("script[data-anki-mermaid-runtime]");
+    let existing = document.querySelector("script[data-anki-mermaid-runtime]");
+    if (existing?.dataset.ankiMermaidRuntimeState === "failed") {
+      existing.remove();
+      existing = null;
+    }
     const script = existing || document.createElement("script");
 
     mermaidRuntimePromise = new Promise((resolve, reject) => {
@@ -88,10 +92,6 @@
         }
       };
 
-      if (existing && existing.dataset.ankiMermaidRuntimeState === "failed") {
-        reject(new Error("Unable to load _mermaid.min.js"));
-        return;
-      }
 
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => {
@@ -160,7 +160,7 @@
           ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
           : document.createElement("span");
         mark.textContent = text;
-        mark.className = "anki-mermaid-cloze-text";
+        mark.setAttribute("class", "anki-mermaid-cloze-text");
         setHighlightStyle(mark, darkMode);
         fragment.appendChild(mark);
         highlighted = true;
@@ -191,7 +191,7 @@
           ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
           : document.createElement("span");
         mark.textContent = replacement.text;
-        mark.className = "anki-mermaid-cloze-text";
+        mark.setAttribute("class", "anki-mermaid-cloze-text");
         setHighlightStyle(mark, darkMode);
         fragment.appendChild(mark);
         if (index + replacement.token.length < value.length) {

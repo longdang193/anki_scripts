@@ -16,6 +16,7 @@ assert.match(renderer, /pre > code\.mermaid/);
 assert.match(renderer, /codeBlock\.textContent\.trim\(\)/);
 assert.match(renderer, /function loadMermaid\(\)/);
 assert.match(renderer, /script\.src = "_mermaid\.min\.js"/);
+assert.match(renderer, /existing\.remove\(\)/);
 assert.match(renderer, /globalThis\.mermaid/);
 assert.match(renderer, /mermaid\.initialize/);
 assert.match(renderer, /mermaid\.render\(renderId, source\)/);

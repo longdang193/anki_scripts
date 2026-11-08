@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
-"""Enable Mermaid rendering in the live T-F_Obsidian-v2 Q templates."""
+"""Enable conditional Mermaid rendering in live T-F_Obsidian-v2 Q templates."""
 
 from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+import sys
 import time
 from typing import Any
 
 import requests
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.anki_connect_template_patch import transactional_update, validate_model_candidate
+
 
 ANKICONNECT_URL = "http://localhost:8765"
 MODEL_NAME = "T-F_Obsidian-v2"
-MERMAID_MARKUP = '\n'.join([
-    '<script src="_mermaid.min.js"></script>',
-    '<script src="_mermaidRenderer_v2.js"></script>',
-])
+MERMAID_MARKUP = '<script src="_mermaidRenderer_v2.js"></script>'
 
 
 def invoke(action: str, **params: Any) -> Any:
@@ -51,32 +55,26 @@ def patch_template(template: str) -> str:
     )
     for renderer_name in ("_mermaidRenderer.js", "_mermaidRenderer_v2.js"):
         cleaned = cleaned.replace(f'<script src="{renderer_name}"></script>', '')
-    if "_mermaidRenderer_v2.js" in cleaned:
-        return cleaned
     return f"{cleaned.rstrip()}\n\n{MERMAID_MARKUP}\n"
 
 
-def patch_model(model_name: str = MODEL_NAME) -> list[str]:
-    templates = invoke("modelTemplates", modelName=model_name)
+def build_candidate_templates(
+    templates: dict[str, dict[str, str]],
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     updated: dict[str, dict[str, str]] = {}
+    candidate = {name: dict(template) for name, template in templates.items()}
 
     for name, template in templates.items():
         front = patch_template(template["Front"])
         back = patch_template(template["Back"])
         if front != template["Front"] or back != template["Back"]:
             updated[name] = {"Front": front, "Back": back}
+            candidate[name] = {"Front": front, "Back": back}
 
-    if updated:
-        invoke(
-            "updateModelTemplates",
-            model={"name": model_name, "templates": updated},
-        )
-
-    return sorted(updated)
+    return candidate, sorted(updated)
 
 
-def verify_model(model_name: str = MODEL_NAME) -> None:
-    templates = invoke("modelTemplates", modelName=model_name)
+def verify_templates(model_name: str, templates: dict[str, dict[str, str]]) -> None:
     q_templates = [
         template
         for template in templates.values()
@@ -88,20 +86,60 @@ def verify_model(model_name: str = MODEL_NAME) -> None:
 
     for template in q_templates:
         combined = template["Front"] + template["Back"]
-        if combined.count("_mermaid.min.js") != 2:
-            raise RuntimeError("Expected Mermaid runtime once on each Q side")
+        if combined.count("_mermaid.min.js") != 0:
+            raise RuntimeError("Expected Mermaid runtime to load conditionally")
         if combined.count("_mermaidRenderer_v2.js") != 2:
             raise RuntimeError("Expected Mermaid renderer once on each Q side")
+
+
+def patch_model(
+    model_name: str = MODEL_NAME,
+    apply: bool = False,
+    snapshot_path: Path | None = None,
+    snapshot_dir: Path | None = None,
+) -> list[str]:
+    templates = invoke("modelTemplates", modelName=model_name)
+    candidate, changed = build_candidate_templates(templates)
+    verify_templates(model_name, candidate)
+
+    if apply:
+        changed, _ = transactional_update(
+            invoke,
+            model_name,
+            templates,
+            candidate,
+            snapshot_path=snapshot_path,
+            snapshot_dir=snapshot_dir,
+        )
+        verify_model(model_name)
+    else:
+        validate_model_candidate(invoke, model_name, templates, candidate)
+
+    return changed
+
+
+def verify_model(model_name: str = MODEL_NAME) -> None:
+    templates = invoke("modelTemplates", modelName=model_name)
+    verify_templates(model_name, templates)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=MODEL_NAME)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="validate the candidate without writing")
+    mode.add_argument("--apply", action="store_true", help="update AnkiConnect after validation")
+    parser.add_argument("--snapshot", type=Path)
+    parser.add_argument("--snapshot-dir", type=Path)
     args = parser.parse_args()
 
-    changed = patch_model(args.model)
-    verify_model(args.model)
-    print(json.dumps({"model": args.model, "updatedTemplates": changed}))
+    changed = patch_model(
+        args.model,
+        apply=args.apply,
+        snapshot_path=args.snapshot,
+        snapshot_dir=args.snapshot_dir,
+    )
+    print(json.dumps({"model": args.model, "updatedTemplates": changed, "applied": args.apply}))
     return 0
 
 

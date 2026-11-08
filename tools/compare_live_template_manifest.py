@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Compare two live Anki template manifests without changing Anki."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+
+def side_map(manifest: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    return {(side["template"], side["side"]): side for side in manifest["sides"]}
+
+
+def compare_model(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    before_sides = side_map(before)
+    after_sides = side_map(after)
+    hash_drift: list[str] = []
+    reference_drift: list[str] = []
+    field_drift: list[str] = []
+
+    for key in sorted(set(before_sides) | set(after_sides)):
+        old = before_sides.get(key)
+        new = after_sides.get(key)
+        label = f"{key[0]}/{key[1]}"
+        if old is None or new is None:
+            field_drift.append(f"{label}: side set changed")
+            continue
+        if old["sha256"] != new["sha256"]:
+            hash_drift.append(label)
+        if old["references"] != new["references"]:
+            reference_drift.append(label)
+    if before.get("fieldNames") != after.get("fieldNames"):
+        field_drift.append("model field inventory")
+
+    return {
+        "hashDrift": hash_drift,
+        "referenceDrift": reference_drift,
+        "fieldDrift": sorted(set(field_drift)),
+    }
+
+
+def compare(before_path: Path, after_path: Path) -> dict[str, Any]:
+    before = json.loads(before_path.read_text(encoding="utf-8"))["models"]
+    after = json.loads(after_path.read_text(encoding="utf-8"))["models"]
+    models = sorted(set(before) | set(after))
+    result = {model: compare_model(before[model], after[model]) for model in models}
+    result["fieldDriftFree"] = all(not item["fieldDrift"] for item in result.values())
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--before", required=True, type=Path)
+    parser.add_argument("--after", required=True, type=Path)
+    args = parser.parse_args()
+    result = compare(args.before, args.after)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["fieldDriftFree"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

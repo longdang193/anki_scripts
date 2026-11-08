@@ -294,55 +294,94 @@
 
   // Auto-mount on each card (Anki may reuse the same WebView/JS context)
   (function setupAutoMountPerCard() {
-    var lastCardId = null;
-    var retryTimer = null;
+    var previous = global.Matching.front.autoMountController;
+    if (previous && typeof previous.dispose === 'function') previous.dispose();
+    var previousState = previous && previous.state ? previous.state : {};
 
-    function getCurrentCardId() {
-      var el = document.getElementById('cloze');
-      return el ? el.getAttribute('data-card') || '' : '';
+    var lastCardId = previousState.lastCardId || null;
+    var lastClozeEl = previousState.lastClozeEl || null;
+    var lastRawItemsEl = previousState.lastRawItemsEl || null;
+    var lastRootEl = previousState.lastRootEl || null;
+    var retryTimer = null;
+    var disposed = false;
+    var readyListener = null;
+    var visibilityListener = null;
+
+    function stopRetries() {
+      if (retryTimer) global.clearInterval(retryTimer);
+      retryTimer = null;
     }
 
     function tryMount() {
+      if (disposed) return true;
+
       var clozeEl = document.getElementById('cloze');
       var rawItemsEl = document.getElementById('tf-items-raw');
-      if (!clozeEl || !rawItemsEl) return;
+      if (!clozeEl || !rawItemsEl) return false;
 
-      var cardId = getCurrentCardId();
-      if (!cardId) return;
-      if (lastCardId === cardId) return;
+      var cardId = clozeEl.getAttribute('data-card') || '';
+      if (!cardId) return false;
 
-      lastCardId = cardId;
+      var rootEl = document.getElementById('tf-match-root');
+      if (
+        lastCardId === cardId &&
+        lastClozeEl === clozeEl &&
+        lastRawItemsEl === rawItemsEl &&
+        lastRootEl === rootEl
+      ) return true;
+
       mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl });
+      lastCardId = cardId;
+      lastClozeEl = clozeEl;
+      lastRawItemsEl = rawItemsEl;
+      lastRootEl = document.getElementById('tf-match-root');
+      return true;
     }
 
     function scheduleRetries() {
-      if (retryTimer) global.clearInterval(retryTimer);
+      stopRetries();
 
       var attempts = 0;
       var maxAttempts = 20; // ~2s
       retryTimer = global.setInterval(function () {
         attempts++;
-        tryMount();
-        if (attempts >= maxAttempts) {
-          global.clearInterval(retryTimer);
-          retryTimer = null;
-        }
+        if (tryMount() || attempts >= maxAttempts) stopRetries();
       }, 100);
     }
 
     function run() {
-      tryMount();
-      scheduleRetries();
+      if (tryMount()) stopRetries();
+      else scheduleRetries();
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      stopRetries();
+      if (readyListener) document.removeEventListener('DOMContentLoaded', readyListener);
+      if (visibilityListener) document.removeEventListener('visibilitychange', visibilityListener);
     }
 
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', run);
+      readyListener = run;
+      document.addEventListener('DOMContentLoaded', readyListener);
     } else {
       run();
     }
 
-    document.addEventListener('visibilitychange', function () {
+    visibilityListener = function () {
       if (!document.hidden) run();
-    });
+    };
+    document.addEventListener('visibilitychange', visibilityListener);
+
+    global.Matching.front.autoMountController = {
+      dispose: dispose,
+      state: {
+        get lastCardId() { return lastCardId; },
+        get lastClozeEl() { return lastClozeEl; },
+        get lastRawItemsEl() { return lastRawItemsEl; },
+        get lastRootEl() { return lastRootEl; }
+      }
+    };
   })();
 })(window);

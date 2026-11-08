@@ -66,6 +66,19 @@ function extractCSSLinks(filePath) {
   return links;
 }
 
+function extractScriptSources(filePath) {
+  const content = fs.readFileSync(filePath, 'utf-8');
+  const scriptRegex = /<script\s+[^>]*src=['"]([^'"]+)['"]/gi;
+  const scripts = [];
+  let match;
+
+  while ((match = scriptRegex.exec(content)) !== null) {
+    scripts.push(match[1]);
+  }
+
+  return scripts;
+}
+
 /**
  * Test all template files
  */
@@ -87,10 +100,11 @@ function testTemplates() {
         scanDirectory(fullPath, relPath);
       } else if (entry.name.endsWith('.html')) {
         const imports = extractImports(fullPath);
+        const scriptSources = extractScriptSources(fullPath);
         const cssLinks = extractCSSLinks(fullPath);
         
-        // Check JavaScript imports
-        imports.forEach(importPath => {
+        // Check JavaScript imports and ordinary script sources
+        [...imports, ...scriptSources].forEach(importPath => {
           if (importPath.startsWith('./') || importPath.startsWith('../')) {
             const importedFile = path.basename(importPath);
             

@@ -25,6 +25,9 @@ const tests = [
   'test-module-exports.js',
   'test-separators-contract.js',
   'test-shared-script-exports.js',
+  'test-mermaid-renderer-contract.js',
+  'test-mermaid-renderer-runtime.js',
+  'test-matching-auto-mount-contract.js',
   'test-tf-obsidian-link-contract.js',
   'test-wavesurfer-player-contract.js',
   'test-wavesurfer-mobile-contract.js',
@@ -78,12 +81,29 @@ async function runAllTests() {
   for (const test of tests) {
     await runTest(test);
   }
+
+  await new Promise((resolve) => {
+    console.log('\n📋 Running Python unittest discovery...\n');
+    const proc = spawn(process.env.PYTHON || 'python', [
+      '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'
+    ], { stdio: 'inherit', windowsHide: true });
+    proc.on('close', (code) => {
+      if (code === 0) passed++;
+      else failed++;
+      resolve();
+    });
+    proc.on('error', (err) => {
+      console.error('Error running Python unittest discovery:', err);
+      failed++;
+      resolve();
+    });
+  });
   
   console.log('\n' + '='.repeat(60));
   console.log('\n📊 Final Results:');
   console.log(`   ✅ Passed: ${passed}`);
   console.log(`   ❌ Failed: ${failed}`);
-  console.log(`   📝 Total:  ${tests.length}\n`);
+  console.log(`   📝 Total:  ${tests.length + 1}\n`);
   
   if (failed > 0) {
     console.log('❌ Some tests FAILED\n');

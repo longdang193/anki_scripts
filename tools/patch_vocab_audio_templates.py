@@ -5,11 +5,22 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import re
+import sys
 import time
 from typing import Any
 
 import requests
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.anki_connect_template_patch import (
+    clone_templates,
+    transactional_update,
+    validate_model_candidate,
+)
 
 
 ANKICONNECT_URL = "http://localhost:8765"
@@ -70,21 +81,32 @@ def invoke(action: str, **params: Any) -> Any:
     return payload.get("result")
 
 
-def patch_model(model_name: str = MODEL_NAME) -> list[str]:
+def patch_model(
+    model_name: str = MODEL_NAME,
+    apply: bool = False,
+    snapshot_path: Path | None = None,
+    snapshot_dir: Path | None = None,
+) -> list[str]:
     templates = invoke("modelTemplates", modelName=model_name)
-    updated: dict[str, dict[str, str]] = {}
+    candidate = clone_templates(templates)
     for name, template in templates.items():
         front = patch_template(template["Front"])
         back = patch_template(template["Back"])
-        if front != template["Front"] or back != template["Back"]:
-            updated[name] = {"Front": front, "Back": back}
+        candidate[name] = {"Front": front, "Back": back}
 
-    if updated:
-        invoke(
-            "updateModelTemplates",
-            model={"name": model_name, "templates": updated},
+    if apply:
+        changed, _ = transactional_update(
+            invoke,
+            model_name,
+            templates,
+            candidate,
+            snapshot_path=snapshot_path,
+            snapshot_dir=snapshot_dir,
         )
-    return sorted(updated)
+        verify_model(model_name)
+    else:
+        changed = validate_model_candidate(invoke, model_name, templates, candidate)
+    return changed
 
 
 def verify_model(model_name: str = MODEL_NAME) -> None:
@@ -100,11 +122,20 @@ def verify_model(model_name: str = MODEL_NAME) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=MODEL_NAME)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--apply", action="store_true")
+    parser.add_argument("--snapshot", type=Path)
+    parser.add_argument("--snapshot-dir", type=Path)
     args = parser.parse_args()
 
-    changed = patch_model(args.model)
-    verify_model(args.model)
-    print(json.dumps({"model": args.model, "updatedTemplates": changed}))
+    changed = patch_model(
+        args.model,
+        apply=args.apply,
+        snapshot_path=args.snapshot,
+        snapshot_dir=args.snapshot_dir,
+    )
+    print(json.dumps({"model": args.model, "updatedTemplates": changed, "applied": args.apply}))
     return 0
 
 
