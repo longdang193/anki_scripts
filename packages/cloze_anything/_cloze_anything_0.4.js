@@ -66,10 +66,11 @@ limitations under the License.
     const spaceSplitRegex = /\s+/;
     const combiningDiacriticMarksRegex = /[\u0300-\u036f]/g;
     const spaceAndKeepCombinedRegex = new RegExp(`(${spaceSplitRegex.source}|${config.keepRegex.source})`);
-    // Match both ((c1::content)) and |(c1::content|) formats
+    // Match ((c1::content)), |(c1::content|), and INSTARTc1::contentINEND formats
     // Use two separate patterns to ensure start/end markers match correctly
     const clozeExtractionRegex1 = /\(\(c(\d+)::([\s\S]+?)\)\)/g;
     const clozeExtractionRegex2 = /\|\(c(\d+)::([\s\S]+?)\|\)/g;
+    const clozeExtractionRegex3 = /INSTARTc(\d+)::([\s\S]+?)INEND/g;
 
     // --- HELPER FUNCTIONS ---
 
@@ -197,9 +198,10 @@ limitations under the License.
             }
         };
 
-        // Process both ((c1::content)) and |(c1::content|) formats
+        // Process all supported cloze formats
         processedHTML = processedHTML.replace(clozeExtractionRegex1, processClozeMatch);
         processedHTML = processedHTML.replace(clozeExtractionRegex2, processClozeMatch);
+        processedHTML = processedHTML.replace(clozeExtractionRegex3, processClozeMatch);
 
         clozeEl.innerHTML = processedHTML;
         clozeEl.classList.add("show"); // Make the processed content visible

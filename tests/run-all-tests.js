@@ -19,6 +19,7 @@ const tests = [
   'test-import-paths.js',
   'test-deployment-config.js',
   'test-cloze-anything-block-content.js',
+  'test-cloze-anything-marker-alias.js',
   'test-audio-autoplay-contract.js',
   'test-context-highlighter-contract.js',
   'test-pronunciation-tooltips-contract.js',

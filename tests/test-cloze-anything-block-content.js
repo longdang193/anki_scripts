@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 const scriptPath = path.resolve(__dirname, '..', 'packages', 'cloze_anything', '_cloze_anything_0.4.js');
 const script = fs.readFileSync(scriptPath, 'utf8');
 
-function renderBack(html, attributes = {}) {
+function renderCard(html, { back = false, attributes = {} } = {}) {
   const cloze = {
     innerHTML: html,
     getAttribute(name) {
@@ -27,13 +27,21 @@ function renderBack(html, attributes = {}) {
   const document = {
     getElementById(id) {
       if (id === 'cloze') return cloze;
-      if (id === 'back') return {};
+      if (id === 'back') return back ? {} : null;
       return null;
     }
   };
 
   vm.runInNewContext(script, { document, console: { warn() {} } });
   return cloze.innerHTML;
+}
+
+function renderBack(html, attributes = {}) {
+  return renderCard(html, { back: true, attributes });
+}
+
+function renderFront(html, attributes = {}) {
+  return renderCard(html, { attributes });
 }
 
 const blockContent = '🔴 A. |(c1::<p>Insertion sort must still inspect the data.</p><p>Its best-case time is O(n).</p>|)<p>🟢 B. On nearly sorted input, few shifts may be needed.</p>';
@@ -51,5 +59,12 @@ assert.doesNotThrow(
   () => renderBack('D. |(c1::keep `this`|).', { 'data-cloze-keep-regex': '[' }),
   "an invalid custom keep regex must fall back instead of aborting render"
 );
+
+const renderedAliasBack = renderBack('E. INSTARTc1::NodeINEND.');
+assert.match(renderedAliasBack, /<span class="current-cloze">Node<\/span>/);
+
+const renderedAliasFront = renderFront('F. INSTARTc1::NodeINEND.');
+assert.match(renderedAliasFront, /<span class="current-cloze">\[\.\.\.\]<\/span>/);
+assert.doesNotMatch(renderedAliasFront, /INSTARTc1|INEND/);
 
 console.log('✅ Cloze block-content wrapper regression test passed');

@@ -21,6 +21,8 @@ cloze_anything/
 
 ```
 ((c1::content::hint))
+
+INSTARTc1::content::hintINEND
 ```
 
 **Example:**
@@ -251,7 +253,8 @@ See `note_types/german_vocab/styles/card-components.css` for a complete example.
 
 - Check `data-cloze-blur-hint-display` attribute value
 - Verify CSS for `.cloze-hint` is loaded
-- Ensure hint format is correct: `((c1::content::hint))`
+- Ensure hint format is correct: `((c1::content::hint))` or `INSTARTc1::content::hintINEND`.
+- `INSTARTcN::...INEND` is Mermaid-safe shorthand; reserve `INEND` so it does not appear unescaped inside cloze content.
 
 ### Exclusion Words Not Working
 
