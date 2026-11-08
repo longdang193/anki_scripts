@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const renderer = fs.readFileSync(
+  path.join(rootDir, "src", "mermaidRenderer.js"),
+  "utf8"
+);
+const deployment = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "tools", "deploy-config.json"), "utf8")
+);
+
+assert.match(renderer, /pre > code\.mermaid/);
+assert.match(renderer, /codeBlock\.textContent\.trim\(\)/);
+assert.match(renderer, /function loadMermaid\(\)/);
+assert.match(renderer, /script\.src = "_mermaid\.min\.js"/);
+assert.match(renderer, /globalThis\.mermaid/);
+assert.match(renderer, /mermaid\.initialize/);
+assert.match(renderer, /mermaid\.render\(renderId, source\)/);
+assert.doesNotMatch(renderer, /window\.mermaid\.run\(\{ nodes \}\)/);
+assert.match(renderer, /securityLevel: "strict"/);
+assert.match(renderer, /nightMode/);
+assert.match(renderer, /theme: darkMode \? "dark" : "base"/);
+assert.match(renderer, /current-cloze/);
+assert.match(renderer, /function highlightClozeText\(container, clozeTexts, darkMode\)/);
+assert.match(renderer, /function replaceTextTokens\(container, replacements, darkMode\)/);
+assert.match(renderer, /function cleanupMermaidArtifacts\(\)/);
+assert.match(renderer, /anki-mermaid-cloze-text/);
+assert.doesNotMatch(renderer, /waitForClozeReady/);
+assert.match(renderer, /Mermaid block rendering failed/);
+assert.doesNotMatch(renderer, /classDef ankiCurrentCloze/);
+assert.equal(deployment.sharedScripts["src/mermaidRenderer.js"], "_mermaidRenderer_v2.js");
+assert.equal(
+  deployment.packages.mermaid.scripts[
+    "packages/mermaid_anki/src/_mermaid.min.js"
+  ],
+  "_mermaid.min.js"
+);
+
+console.log("Mermaid renderer contract tests passed");

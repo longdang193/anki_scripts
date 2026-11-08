@@ -9,6 +9,7 @@
     "src/hintReveal.js": "_gv_hintReveal.js",
     "src/domUtils.js": "_domUtils.js",
     "src/stringUtils.js": "_stringUtils.js",
+    "src/mermaidRenderer.js": "_mermaidRenderer_v2.js",
     "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js"
   },
   "sharedScriptAliases": {
@@ -57,6 +58,11 @@
         "packages/matching/_matching_shared.js": "_matching_shared.js",
         "packages/matching/_matching_front.js": "_matching_front.js",
         "packages/matching/_matching_back.js": "_matching_back.js"
+      }
+    },
+    "mermaid": {
+      "scripts": {
+        "packages/mermaid_anki/src/_mermaid.min.js": "_mermaid.min.js"
       }
     }
   },
