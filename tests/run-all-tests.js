@@ -21,6 +21,7 @@ const tests = [
   'test-cloze-anything-block-content.js',
   'test-cloze-anything-marker-alias.js',
   'test-audio-autoplay-contract.js',
+  'test-tf-obsidian-audio-contract.js',
   'test-context-highlighter-contract.js',
   'test-pronunciation-tooltips-contract.js',
   'test-module-exports.js',
