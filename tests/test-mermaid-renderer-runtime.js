@@ -33,6 +33,18 @@ const mermaidStub = `
   };
 `;
 
+const cleanupRegressionMermaidStub = `
+  globalThis.mermaid = {
+    initialize() {},
+    render(id, source) {
+      if (source.includes("FAIL")) return Promise.reject(new Error("synthetic render failure"));
+      return Promise.resolve({
+        svg: '<svg id="' + id + '" xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>Stable diagram</text></g></g></svg>'
+      });
+    }
+  };
+`;
+
 const clippingMermaidStub = `
   globalThis.mermaid = {
     initialize() {},
@@ -221,6 +233,40 @@ async function run() {
       "clozeanything3 must own only c3 on the back"
     );
     await ownershipBackPage.close();
+
+    const mixedSuccessPage = await browser.newPage();
+    await mixedSuccessPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: cleanupRegressionMermaidStub });
+    });
+    await setCard(
+      mixedSuccessPage,
+      '<pre><code class="mermaid">flowchart LR; A[Stable]</code></pre>' +
+        '<pre><code class="mermaid">flowchart LR; A[FAIL]</code></pre>'
+    );
+    await mixedSuccessPage.addScriptTag({ content: renderer });
+    await mixedSuccessPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await mixedSuccessPage.locator(".mermaid svg").count(),
+      1,
+      "a later failed block must not remove an earlier successful diagram"
+    );
+    await mixedSuccessPage.close();
+
+    const repeatedRenderPage = await browser.newPage();
+    await repeatedRenderPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: cleanupRegressionMermaidStub });
+    });
+    await setCard(repeatedRenderPage, '<pre><code class="mermaid">flowchart LR; A[Stable]</code></pre>');
+    await repeatedRenderPage.addScriptTag({ content: renderer });
+    await repeatedRenderPage.waitForSelector(".mermaid svg");
+    await repeatedRenderPage.addScriptTag({ content: renderer });
+    await repeatedRenderPage.waitForTimeout(50);
+    assert.equal(
+      await repeatedRenderPage.locator(".mermaid svg").count(),
+      1,
+      "re-running the renderer must preserve an already-rendered diagram"
+    );
+    await repeatedRenderPage.close();
 
     const retryPage = await browser.newPage();
     let retryRequests = 0;

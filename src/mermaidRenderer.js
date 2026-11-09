@@ -195,10 +195,8 @@
     element.style.setProperty("white-space", "nowrap", "important");
   }
 
-  function cleanupMermaidArtifacts() {
-    for (const element of document.querySelectorAll('[id^="anki-mermaid-"]')) {
-      element.remove();
-    }
+  function cleanupMermaidArtifacts(container) {
+    if (container?.isConnected) container.remove();
   }
 
   function centerClozeLabel(mark) {
@@ -308,7 +306,6 @@
   }
 
   async function renderMermaidBlocks() {
-    cleanupMermaidArtifacts();
     const codeBlocks = [...document.querySelectorAll(selector)];
     if (!codeBlocks.length) return;
 
@@ -349,7 +346,7 @@
         codeBlock.dataset.mermaidRendered = "true";
       } catch (error) {
         console.error("Mermaid block rendering failed", error);
-        cleanupMermaidArtifacts();
+        cleanupMermaidArtifacts(container);
       }
 
       const svg = container.querySelector("svg");

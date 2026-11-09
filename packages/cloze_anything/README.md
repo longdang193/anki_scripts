@@ -11,6 +11,7 @@ The `_cloze_anything_blur_0.1.js` script processes cloze deletion patterns and a
 ```
 cloze_anything/
   _cloze_anything_0.4.js          # Original version (dots/blanks)
+  _cloze_anything_0.5.js          # Profile-aware runtime used by TF ClozeAnything templates
   _cloze_anything_blur_0.1.js     # Blur/reveal version
   README.md                        # This file
 ```
@@ -147,6 +148,8 @@ The script is deployed as part of shared scripts using the unified deployment sc
 ```
 
 **Deployment path:**
+- Source: `packages/cloze_anything/_cloze_anything_0.5.js`
+- Destination: `collection.media/_cloze_anything_0.5.js`
 - Source: `packages/cloze_anything/_cloze_anything_blur_0.1.js`
 - Destination: `collection.media/_cloze_anything_blur_0.1.js`
 

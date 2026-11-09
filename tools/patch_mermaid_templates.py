@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 import time
 from typing import Any
@@ -50,11 +51,16 @@ def patch_template(template: str) -> str:
     if "{{edit:Q}}" not in template:
         return template
 
-    cleaned = template.replace('<script src="_mermaid.min.js"></script>\n', '').replace(
-        '<script src="_mermaid.min.js"></script>', ''
+    cleaned = re.sub(
+        r'<script\b[^>]*src=["\']_mermaid\.min\.js["\'][^>]*></script>\s*',
+        '',
+        template,
     )
-    for renderer_name in ("_mermaidRenderer.js", "_mermaidRenderer_v2.js"):
-        cleaned = cleaned.replace(f'<script src="{renderer_name}"></script>', '')
+    cleaned = re.sub(
+        r'<script\b[^>]*src=["\']_mermaidRenderer(?:_v2)?\.js["\'][^>]*></script>\s*',
+        '',
+        cleaned,
+    )
     return f"{cleaned.rstrip()}\n\n{MERMAID_MARKUP}\n"
 
 
