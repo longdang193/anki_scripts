@@ -213,6 +213,11 @@ newFrontCloze.innerHTML = 'Question changed in place';
 front.document.dispatch('visibilitychange');
 assert.notEqual(front.context.Matching.front.autoMountController.state.lastMountSignature, null,
   'same-node content changes must update the mount signature');
+const frontRootBeforeReveal = front.document.getElementById('tf-match-root');
+newFrontCloze.innerHTML = 'Question with a revealed cloze';
+front.document.dispatch('visibilitychange');
+assert.equal(front.document.getElementById('tf-match-root'), frontRootBeforeReveal,
+  'cloze visibility changes must not start a new matching session');
 
 const back = backFixture();
 const backSessionId = 'test-session';
@@ -228,6 +233,10 @@ runMatching(backScript, back);
 assert.equal(back.root.innerHTMLWrites, firstBackWriteCount, 'double evaluation must not consume placement twice');
 assert.equal(back.document.listeners.visibilitychange.length, 1);
 assert.equal(back.intervals.size, 0);
+back.cloze.innerHTML = 'Question with a revealed cloze';
+back.document.dispatch('visibilitychange');
+assert.equal(back.root.innerHTMLWrites, firstBackWriteCount,
+  'back-side cloze visibility changes must preserve the consumed placement result');
 
 const oldBackRoot = back.root;
 back.document.body.removeChild(oldBackRoot);

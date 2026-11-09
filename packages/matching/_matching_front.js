@@ -125,8 +125,7 @@
   }
 
   function getMountSignature(clozeEl, rawItemsEl) {
-    var content = clozeEl ? clozeEl.innerHTML || '' : '';
-    return getPayloadSignature(clozeEl, rawItemsEl) + ':' + hashString(content);
+    return getPayloadSignature(clozeEl, rawItemsEl);
   }
 
   function storageKeyFromSessionId(sessionId) {

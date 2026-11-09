@@ -70,15 +70,15 @@ lifecycle:
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
   
   async function initializeAll() {
-    const deContainer = document.getElementById("de-container");
+    const enContainer = document.getElementById("en-container");
     const toHideData = document.getElementById("toHideData");
     const note1 = document.getElementById("example1");
     
-    if (deContainer) {
-      deContainer.dataset.originalText = deContainer.textContent.trim();
+    if (enContainer) {
+      enContainer.dataset.originalText = enContainer.textContent.trim();
     }
     
-    const selectors = ["#de-container"];
+    const selectors = ["#en-container"];
     if (note1) {
       selectors.push("#example1");
     }

@@ -35,6 +35,13 @@ for (const index of [2, 3, 4, 5]) {
     assert.match(read(relativePath), new RegExp(`name: ex_${index}_${suffix}`),
       `${relativePath} must retain generated metadata ownership`);
   }
+  const reversed = read(`note_types/speaking_a2/ex_${index}_front_reversed.html`);
+  assert.match(reversed, new RegExp(`id="en-container"[\\s\\S]*\\{\\{edit:en_${index}\\}\\}`),
+    `reversed speaking template ${index} must render its English expression in en-container`);
+  assert.match(reversed, /const enContainer = document\.getElementById\("en-container"\)/,
+    `reversed speaking template ${index} must initialize the English container`);
+  assert.match(reversed, /const selectors = \["#en-container"\]/,
+    `reversed speaking template ${index} must reveal the English container`);
 }
 
 console.log("Template ownership contract tests passed");

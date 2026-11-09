@@ -25,6 +25,7 @@ class FakeAnki:
         }
         self.fail_update = fail_update
         self.update_attempts = 0
+        self.on_update_failure = None
 
     def invoke(self, action, **params):
         if action == "modelFieldNames":
@@ -40,6 +41,9 @@ class FakeAnki:
         if action == "updateModelTemplates":
             self.update_attempts += 1
             if self.fail_update and self.update_attempts == 1:
+                self.templates.update(copy.deepcopy(params["model"]["templates"]))
+                if self.on_update_failure:
+                    self.on_update_failure()
                 raise RuntimeError("simulated template update failure")
             self.templates.update(copy.deepcopy(params["model"]["templates"]))
             return None
@@ -77,6 +81,36 @@ class SetupNoteTypesTests(unittest.TestCase):
 
         self.assertEqual(fake.fields, before["fields"])
         self.assertEqual(fake.templates, before["templates"])
+
+    def test_rollback_preserves_concurrent_changes_and_reports_conflict(self):
+        fake = FakeAnki(fail_update=True)
+
+        def inject_concurrent_changes():
+            fake.fields.append("ConcurrentField")
+            fake.templates["ConcurrentTemplate"] = {
+                "Front": "concurrent front",
+                "Back": "concurrent back",
+            }
+            fake.templates["Expression_1"] = {
+                "Front": "concurrent front update",
+                "Back": "concurrent back update",
+            }
+
+        fake.on_update_failure = inject_concurrent_changes
+
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            with self.assertRaisesRegex(RuntimeError, "rollback failed"):
+                setup_note_types.update_note_type(CONFIG)
+
+        self.assertIn("ConcurrentField", fake.fields)
+        self.assertIn("ConcurrentTemplate", fake.templates)
+        self.assertEqual(
+            fake.templates["Expression_1"],
+            {
+                "Front": "concurrent front update",
+                "Back": "concurrent back update",
+            },
+        )
 
 
 if __name__ == "__main__":

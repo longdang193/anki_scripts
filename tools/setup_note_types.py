@@ -208,48 +208,54 @@ def validate_model_state(invoke_fn, model_name, expected_fields, expected_templa
     return actual_fields, actual_templates
 
 
-def rollback_model(invoke_fn, model_name, before):
+def rollback_model(invoke_fn, model_name, before, mutations):
     current = get_model_snapshot(invoke_fn, model_name)
     before_templates = before["templates"]
     current_templates = current["templates"]
+    conflicts = []
 
-    common_templates = {
-        name: before_templates[name]
-        for name in before_templates.keys() & current_templates.keys()
-        if before_templates[name] != current_templates[name]
-    }
+    common_templates = {}
+    for name, candidate in mutations["updated_templates"].items():
+        current_template = current_templates.get(name)
+        if current_template == candidate:
+            common_templates[name] = before_templates[name]
+        elif current_template != before_templates.get(name):
+            conflicts.append(f"template '{name}' changed concurrently")
     if common_templates:
         invoke_fn(
             "updateModelTemplates",
             model={"name": model_name, "templates": common_templates},
         )
 
-    for template_name in sorted(current_templates.keys() - before_templates.keys()):
-        invoke_fn(
-            "modelTemplateRemove",
-            modelName=model_name,
-            templateName=template_name,
-        )
+    for template_name, candidate in mutations["added_templates"].items():
+        current_template = current_templates.get(template_name)
+        if current_template == candidate:
+            invoke_fn(
+                "modelTemplateRemove",
+                modelName=model_name,
+                templateName=template_name,
+            )
+        elif current_template is not None:
+            conflicts.append(f"template '{template_name}' changed concurrently")
 
-    added_fields = sorted(set(current["fields"]) - set(before["fields"]))
-    for field_name in reversed(added_fields):
+    for field_name in reversed(mutations["added_fields"]):
+        if field_name not in current["fields"]:
+            continue
         invoke_fn(
             "modelFieldRemove",
             modelName=model_name,
             fieldName=field_name,
         )
 
-    validate_model_state(
-        invoke_fn,
-        model_name,
-        before["fields"],
-        before["templates"],
-    )
+    if conflicts:
+        raise RuntimeError("concurrent changes preserved: " + "; ".join(conflicts))
+
+    validate_model_state(invoke_fn, model_name, before["fields"], before["templates"])
 
 
-def raise_with_rollback(invoke_fn, model_name, before, error):
+def raise_with_rollback(invoke_fn, model_name, before, mutations, error):
     try:
-        rollback_model(invoke_fn, model_name, before)
+        rollback_model(invoke_fn, model_name, before, mutations)
     except Exception as rollback_error:
         raise RuntimeError(
             f"note type update failed and rollback failed: {rollback_error}"
@@ -312,8 +318,19 @@ def update_note_type(config):
                 "Back": template["Back"]
             })
 
+    mutations = {
+        "added_fields": [],
+        "added_templates": {},
+        "updated_templates": {
+            name: template
+            for name, template in templates_to_update.items()
+            if before["templates"].get(name) != template
+        },
+    }
+
     try:
         for field_def in sorted(missing_fields, key=lambda f: f.get("ord", 999)):
+            mutations["added_fields"].append(field_def["name"])
             invoke(
                 "modelFieldAdd",
                 modelName=config["name"],
@@ -332,6 +349,10 @@ def update_note_type(config):
             print(
                 f"  [OK] Updated {len(templates_to_update)} existing template(s)")
         for template in templates_to_add:
+            mutations["added_templates"][template["Name"]] = {
+                "Front": template["Front"],
+                "Back": template["Back"],
+            }
             invoke(
                 "modelTemplateAdd",
                 modelName=config["name"],
@@ -343,7 +364,7 @@ def update_note_type(config):
         expected_fields.extend(field["name"] for field in missing_fields)
         validate_model_state(invoke, config["name"], expected_fields, template_map)
     except Exception as error:
-        raise_with_rollback(invoke, config["name"], before, error)
+        raise_with_rollback(invoke, config["name"], before, mutations, error)
 
     total_templates = len(templates_to_update) + len(templates_to_add)
     if total_templates > 0:
