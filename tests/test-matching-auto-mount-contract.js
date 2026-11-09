@@ -9,6 +9,16 @@ const sharedScript = fs.readFileSync(path.join(rootDir, 'packages', 'matching', 
 const frontScript = fs.readFileSync(path.join(rootDir, 'packages', 'matching', '_matching_front.js'), 'utf8');
 const backScript = fs.readFileSync(path.join(rootDir, 'packages', 'matching', '_matching_back.js'), 'utf8');
 
+function payloadSignature(cardId, items) {
+  let hash = 2166136261;
+  const value = `${cardId}\u001f${items}`;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
 class FakeNode {
   constructor(document, tagName) {
     this.document = document;
@@ -199,10 +209,20 @@ front.document.dispatch('visibilitychange');
 assert.equal(front.intervals.size, 0, 'same-card DOM replacement should mount immediately');
 assert.equal(front.context.Matching.front.autoMountController.state.lastClozeEl, newFrontCloze);
 
+newFrontCloze.innerHTML = 'Question changed in place';
+front.document.dispatch('visibilitychange');
+assert.notEqual(front.context.Matching.front.autoMountController.state.lastMountSignature, null,
+  'same-node content changes must update the mount signature');
+
 const back = backFixture();
-back.storage.set('tf_match:v1:card-1', JSON.stringify({ 'Category::One': 'Category' }));
+const backSessionId = 'test-session';
+back.storage.set('tf_match:index:v2:card-1', JSON.stringify({
+  id: backSessionId,
+  signature: payloadSignature('card-1', 'Category::One,,Two')
+}));
+back.storage.set(`tf_match:v2:${backSessionId}`, JSON.stringify({ 'Category::One': 'Category' }));
 runMatching(backScript, back);
-assert.equal(back.storage.has('tf_match:v1:card-1'), false, 'back placement must be consumed once');
+assert.equal(back.storage.size, 0, 'back placement must be consumed once');
 const firstBackWriteCount = back.root.innerHTMLWrites;
 runMatching(backScript, back);
 assert.equal(back.root.innerHTMLWrites, firstBackWriteCount, 'double evaluation must not consume placement twice');

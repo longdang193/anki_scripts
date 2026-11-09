@@ -39,8 +39,10 @@ const tests = [
   'test-german-vocab-audio-contract.js',
   'test-front-hint-shortcuts.js',
   'test-hint-reveal-keyboard-contract.js',
+  'test-shared-lifecycle-contract.js',
   'test-german-vocab-listening-gate-contract.js',
-  'test-wavesurfer-active-dom-contract.js'
+  'test-wavesurfer-active-dom-contract.js',
+  'test-template-ownership-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');

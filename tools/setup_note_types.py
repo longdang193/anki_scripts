@@ -143,34 +143,126 @@ def get_templates_from_config(config):
     return config["templates"]
 
 
-def create_note_type(config):
-    """Create a note type with all fields and templates."""
-    script_dir = Path(__file__).parent
-    root = script_dir.parent
-    package_dir = root / "note_types" / config["package"]
+def get_package_dir(config):
+    return Path(__file__).parent.parent / "note_types" / config["package"]
 
-    # Get templates from config
+
+def prepare_templates(config):
+    package_dir = get_package_dir(config)
     templates_config = get_templates_from_config(config)
+    template_names = [template["template_name"] for template in templates_config]
+    if len(template_names) != len(set(template_names)):
+        raise ValueError(f"Duplicate template names in configuration: {template_names}")
 
-    # Read all template files
     card_templates = []
-    print(f"Reading templates:")
+    template_map = {}
     for template_config in templates_config:
         front_template_path = package_dir / template_config["front_template"]
         back_template_path = package_dir / template_config["back_template"]
-
-        print(f"  Template '{template_config['template_name']}':")
-        print(f"    Front: {front_template_path}")
-        print(f"    Back: {back_template_path}")
-
         front_template = read_template_file(front_template_path)
         back_template = read_template_file(back_template_path)
-
-        card_templates.append({
+        template = {
             "Name": template_config["template_name"],
             "Front": front_template,
             "Back": back_template,
-        })
+        }
+        card_templates.append(template)
+        template_map[template["Name"]] = {
+            "Front": front_template,
+            "Back": back_template,
+        }
+    return card_templates, template_map
+
+
+def validate_config(config):
+    fields = config.get("fields")
+    if not isinstance(fields, list) or not fields:
+        raise ValueError("Configuration must define a non-empty 'fields' array")
+    field_names = [field["name"] for field in fields]
+    if len(field_names) != len(set(field_names)):
+        raise ValueError(f"Duplicate field names in configuration: {field_names}")
+    return prepare_templates(config)
+
+
+def get_model_snapshot(invoke_fn, model_name):
+    return {
+        "fields": list(invoke_fn("modelFieldNames", modelName=model_name) or []),
+        "templates": invoke_fn("modelTemplates", modelName=model_name) or {},
+    }
+
+
+def validate_model_state(invoke_fn, model_name, expected_fields, expected_templates):
+    actual_fields = list(invoke_fn("modelFieldNames", modelName=model_name) or [])
+    missing_fields = sorted(set(expected_fields) - set(actual_fields))
+    if missing_fields:
+        raise RuntimeError(
+            f"{model_name} read-back is missing field(s): {', '.join(missing_fields)}"
+        )
+
+    actual_templates = invoke_fn("modelTemplates", modelName=model_name) or {}
+    for template_name, expected in expected_templates.items():
+        if actual_templates.get(template_name) != expected:
+            raise RuntimeError(
+                f"{model_name} read-back does not match template '{template_name}'"
+            )
+    return actual_fields, actual_templates
+
+
+def rollback_model(invoke_fn, model_name, before):
+    current = get_model_snapshot(invoke_fn, model_name)
+    before_templates = before["templates"]
+    current_templates = current["templates"]
+
+    common_templates = {
+        name: before_templates[name]
+        for name in before_templates.keys() & current_templates.keys()
+        if before_templates[name] != current_templates[name]
+    }
+    if common_templates:
+        invoke_fn(
+            "updateModelTemplates",
+            model={"name": model_name, "templates": common_templates},
+        )
+
+    for template_name in sorted(current_templates.keys() - before_templates.keys()):
+        invoke_fn(
+            "modelTemplateRemove",
+            modelName=model_name,
+            templateName=template_name,
+        )
+
+    added_fields = sorted(set(current["fields"]) - set(before["fields"]))
+    for field_name in reversed(added_fields):
+        invoke_fn(
+            "modelFieldRemove",
+            modelName=model_name,
+            fieldName=field_name,
+        )
+
+    validate_model_state(
+        invoke_fn,
+        model_name,
+        before["fields"],
+        before["templates"],
+    )
+
+
+def raise_with_rollback(invoke_fn, model_name, before, error):
+    try:
+        rollback_model(invoke_fn, model_name, before)
+    except Exception as rollback_error:
+        raise RuntimeError(
+            f"note type update failed and rollback failed: {rollback_error}"
+        ) from rollback_error
+    raise RuntimeError(f"note type update failed and was rolled back: {error}") from error
+
+
+def create_note_type(config):
+    """Create a note type with all fields and templates."""
+    card_templates, _ = validate_config(config)
+    print(f"Reading templates:")
+    for template in card_templates:
+        print(f"  Template '{template['Name']}' is ready")
 
     # Create model
     print(f"\nCreating note type '{config['name']}'...")
@@ -190,108 +282,46 @@ def create_note_type(config):
 
 def update_note_type(config):
     """Update existing note type with latest templates and ensure all fields exist."""
-    script_dir = Path(__file__).parent
-    root = script_dir.parent
-    package_dir = root / "note_types" / config["package"]
+    _, template_map = validate_config(config)
+    before = get_model_snapshot(invoke, config["name"])
+    current_field_names = set(before["fields"])
+    print(f"  [INFO] Found {len(current_field_names)} existing field(s)")
 
-    # Get current field names and add missing fields
-    current_field_names = set()
-    try:
-        current_field_names = set(
-            invoke("modelFieldNames", modelName=config["name"]))
-        print(f"  [INFO] Found {len(current_field_names)} existing field(s)")
-    except Exception:
-        print(f"  [WARNING] Could not get field names")
-        print(f"  Will attempt to add all fields from config (AnkiConnect will ignore duplicates)")
-
-    # Determine which fields to add
-    missing_fields = []
-    if current_field_names:
-        # Only add fields that don't exist
-        for field_def in config["fields"]:
-            if field_def["name"] not in current_field_names:
-                missing_fields.append(field_def)
-    else:
-        # If we couldn't get field names, try to add all fields
-        # AnkiConnect will ignore duplicates gracefully
-        missing_fields = config["fields"]
-
-    # Always attempt to add missing fields (this must happen BEFORE template updates)
-    # Use modelFieldAdd (correct AnkiConnect action name)
-    if missing_fields:
-        print(f"\nAdding {len(missing_fields)} field(s) from config...")
-        # Sort missing fields by ord to maintain order when adding
-        missing_fields_sorted = sorted(
-            missing_fields, key=lambda f: f.get("ord", 999))
-
-        for field_def in missing_fields_sorted:
-            try:
-                invoke(
-                    "modelFieldAdd",
-                    modelName=config["name"],
-                    fieldName=field_def["name"],
-                )
-                print(f"  [OK] Added field: {field_def['name']}")
-            except Exception as e:
-                # If field already exists, that's okay - just continue
-                error_msg = str(e).lower()
-                if "already exists" in error_msg or "duplicate" in error_msg or "field name already exists" in error_msg:
-                    print(
-                        f"  [INFO] Field '{field_def['name']}' already exists, skipping")
-                else:
-                    print(
-                        f"  [WARNING] Could not add field '{field_def['name']}': {e}")
-    else:
-        print(f"\n[INFO] All fields from config already exist")
-
-    # Update templates
-    print(f"\nUpdating templates...")
-    # Strategy:
-    # - For existing templates: use updateModelTemplates to update them
-    # - For new templates: use modelTemplateAdd to add them
-
-    # Get templates from config
-    templates_config = get_templates_from_config(config)
-
-    # Get existing template names
-    existing_template_names = get_template_names(config["name"])
+    missing_fields = [
+        field for field in config["fields"]
+        if field["name"] not in current_field_names
+    ]
+    existing_template_names = set(before["templates"])
 
     # Separate templates into existing (to update) and new (to add)
     templates_to_update = {}
     templates_to_add = []
 
     print(f"Reading templates:")
-    for template_config in templates_config:
-        template_name = template_config["template_name"]
-        front_template_path = package_dir / template_config["front_template"]
-        back_template_path = package_dir / template_config["back_template"]
-
-        print(f"  Template '{template_name}':")
-        print(f"    Front: {front_template_path}")
-        print(f"    Back: {back_template_path}")
-
-        front_template = read_template_file(front_template_path)
-        back_template = read_template_file(back_template_path)
-
+    for template_name, template in template_map.items():
         if template_name in existing_template_names:
             # Template exists - add to update dict
             print(f"    [INFO] Template exists, will update")
-            templates_to_update[template_name] = {
-                "Front": front_template,
-                "Back": back_template
-            }
+            templates_to_update[template_name] = template
         else:
             # Template doesn't exist - add to add list
             print(f"    [INFO] Template doesn't exist, will add new")
             templates_to_add.append({
                 "Name": template_name,
-                "Front": front_template,
-                "Back": back_template
+                "Front": template["Front"],
+                "Back": template["Back"]
             })
 
-    # Update existing templates
-    if templates_to_update:
-        try:
+    try:
+        for field_def in sorted(missing_fields, key=lambda f: f.get("ord", 999)):
+            invoke(
+                "modelFieldAdd",
+                modelName=config["name"],
+                fieldName=field_def["name"],
+            )
+            print(f"  [OK] Added field: {field_def['name']}")
+
+        if templates_to_update:
             invoke(
                 "updateModelTemplates",
                 model={
@@ -301,27 +331,19 @@ def update_note_type(config):
             )
             print(
                 f"  [OK] Updated {len(templates_to_update)} existing template(s)")
-        except Exception as e:
-            print(f"  [WARNING] Could not update existing templates: {e}")
-
-    # Add new templates
-    if templates_to_add:
         for template in templates_to_add:
-            try:
-                invoke(
-                    "modelTemplateAdd",
-                    modelName=config["name"],
-                    template=template
-                )
-                print(f"  [OK] Added new template: '{template['Name']}'")
-            except Exception as e:
-                error_msg = str(e).lower()
-                if "already exists" in error_msg or "duplicate" in error_msg:
-                    print(
-                        f"  [INFO] Template '{template['Name']}' already exists, skipping")
-                else:
-                    print(
-                        f"  [WARNING] Could not add template '{template['Name']}': {e}")
+            invoke(
+                "modelTemplateAdd",
+                modelName=config["name"],
+                template=template
+            )
+            print(f"  [OK] Added new template: '{template['Name']}'")
+
+        expected_fields = list(before["fields"])
+        expected_fields.extend(field["name"] for field in missing_fields)
+        validate_model_state(invoke, config["name"], expected_fields, template_map)
+    except Exception as error:
+        raise_with_rollback(invoke, config["name"], before, error)
 
     total_templates = len(templates_to_update) + len(templates_to_add)
     if total_templates > 0:
@@ -340,8 +362,9 @@ def create_or_update_note_type(note_type_key):
     try:
         config = get_note_type_config(note_type_key)
     except (FileNotFoundError, ValueError) as e:
-        print(f"[X] Error loading configuration: {e}")
-        sys.exit(1)
+        raise RuntimeError(f"Error loading configuration: {e}") from e
+
+    validate_config(config)
 
     print("=" * 60)
     print(f"Anki Note Type Setup: {note_type_key}")
@@ -351,14 +374,7 @@ def create_or_update_note_type(note_type_key):
 
     # Check AnkiConnect connection
     if not check_anki_connect():
-        print("\nPlease install AnkiConnect:")
-        print("  1. Open Anki")
-        print("  2. Go to Tools -> Add-ons")
-        print("  3. Click 'Get Add-ons'")
-        print("  4. Enter code: 2055492159")
-        print("  5. Restart Anki")
-        print("  6. Run this script again")
-        sys.exit(1)
+        raise RuntimeError("AnkiConnect is unavailable; no note type mutation was attempted")
 
     print()
 
@@ -393,8 +409,7 @@ def setup_all_note_types():
     try:
         note_types = load_note_type_config()
     except (FileNotFoundError, ValueError) as e:
-        print(f"[X] Error loading configuration: {e}")
-        sys.exit(1)
+        raise RuntimeError(f"Error loading configuration: {e}") from e
 
     print("=" * 60)
     print("Anki Note Type Setup: All Note Types")
@@ -403,17 +418,11 @@ def setup_all_note_types():
 
     # Check AnkiConnect connection
     if not check_anki_connect():
-        print("\nPlease install AnkiConnect:")
-        print("  1. Open Anki")
-        print("  2. Go to Tools -> Add-ons")
-        print("  3. Click 'Get Add-ons'")
-        print("  4. Enter code: 2055492159")
-        print("  5. Restart Anki")
-        print("  6. Run this script again")
-        sys.exit(1)
+        raise RuntimeError("AnkiConnect is unavailable; no note type mutation was attempted")
 
     print()
 
+    failures = []
     for note_type_key in note_types:
         print(f"\n{'=' * 60}")
         print(f"Processing: {note_type_key}")
@@ -422,11 +431,13 @@ def setup_all_note_types():
             create_or_update_note_type(note_type_key)
         except Exception as e:
             print(f"[X] Error processing {note_type_key}: {e}")
-            print("Continuing with next note type...")
-            continue
+            failures.append((note_type_key, e))
 
     print()
     print("=" * 60)
+    if failures:
+        details = "; ".join(f"{key}: {error}" for key, error in failures)
+        raise RuntimeError(f"Note type setup incomplete: {details}")
     print("[OK] All note types processed!")
     print("=" * 60)
 

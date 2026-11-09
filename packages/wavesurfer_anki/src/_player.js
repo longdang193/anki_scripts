@@ -277,6 +277,8 @@ export default function initPlayer(userCfg = {}) {
     pausedAtMark: false,
     lastPausedMark: null,
     cleanups: [],
+    waveCleanups: [],
+    _reloadWave: null,
   };
 
   /* ---------- Small helpers ---------- */
@@ -293,6 +295,18 @@ export default function initPlayer(userCfg = {}) {
   function addCleanup(fn) {
     S.cleanups.push(fn);
     return fn;
+  }
+
+  function addWaveCleanup(fn) {
+    S.waveCleanups.push(fn);
+    return fn;
+  }
+
+  function drainCleanups(cleanups) {
+    while (cleanups.length) {
+      const cleanup = cleanups.pop();
+      try { cleanup?.(); } catch {}
+    }
   }
 
   function playSafe(ws) {
@@ -581,7 +595,7 @@ export default function initPlayer(userCfg = {}) {
     // Android/file-backed WebViews can reject WaveSurfer's internal fetch for local media.
     void loadWaveformSource(ws, url, {
       isActive,
-      registerCancel: (cancel) => addCleanup(cancel),
+      registerCancel: (cancel) => addWaveCleanup(cancel),
     }).catch((error) => {
       if (isActive()) console.error("[player] Waveform load failed:", error);
     });
@@ -756,17 +770,14 @@ export default function initPlayer(userCfg = {}) {
     ws.on("pause", clearTimer);
 
     // Instance-local killer for safety (used on pagehide)
-    let killed = false;
-    function killSelf() {
-      if (killed) return;
-      const mediaSrc = S.audio?.currentSrc || S.audio?.src || "";
-      killed = true;
-      while (S.cleanups.length) {
-        const cleanup = S.cleanups.pop();
-        try { cleanup?.(); } catch {}
-      }
+    let destroyed = false;
+    function destroyWave() {
+      if (destroyed) return;
+      const mediaSrc = audio.currentSrc || audio.src || "";
+      destroyed = true;
+      drainCleanups(S.waveCleanups);
       try { ws.unAll(); ws.destroy(); } catch {}
-      try { if (S.audio) { S.audio.pause(); S.audio.src = ""; S.audio.load?.(); } } catch {}
+      try { audio.pause(); audio.src = ""; audio.load?.(); } catch {}
       if (mediaSrc.startsWith("blob:")) {
         try { URL.revokeObjectURL(mediaSrc); } catch {}
       }
@@ -775,9 +786,23 @@ export default function initPlayer(userCfg = {}) {
         window.__ankiWaveRegistryObserver.disconnect();
         window.__ankiWaveRegistryObserver = null;
       }
+      if (S.ws === ws) S.ws = null;
+      if (S.regions === regions) S.regions = null;
+      if (S.audio === audio) S.audio = null;
+      if (S._reloadWave === destroyWave) S._reloadWave = null;
+    }
+
+    let killed = false;
+    function killSelf() {
+      if (killed) return;
+      killed = true;
+      destroyWave();
+      drainCleanups(S.cleanups);
+      S.waveCleanups.length = 0;
       if (S._kill === killSelf) S._kill = null;
     }
     registryEntry.cleanup = killSelf;
+    S._reloadWave = destroyWave;
 
     // Attach lifecycle killers
     const handleVisibilityChange = () => {
@@ -787,7 +812,7 @@ export default function initPlayer(userCfg = {}) {
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    addCleanup(() => document.removeEventListener("visibilitychange", handleVisibilityChange));
+    addWaveCleanup(() => document.removeEventListener("visibilitychange", handleVisibilityChange));
 
     const handlePageHide = () => {
       // Invalidate gen so any late async is ignored
@@ -796,7 +821,7 @@ export default function initPlayer(userCfg = {}) {
       clearTimer();
     };
     addEventListener("pagehide", handlePageHide, { once: true });
-    addCleanup(() => removeEventListener("pagehide", handlePageHide));
+    addWaveCleanup(() => removeEventListener("pagehide", handlePageHide));
 
     // Also return a local cleanup in case your template calls it
     S._kill = killSelf;
@@ -874,7 +899,7 @@ export default function initPlayer(userCfg = {}) {
     if (!cleaned) { console.error("[player] loadNewAudio got empty URL from:", newUrl); return; }
     activeGen = (window.__ankiWaveGen || 0) + 1;
     window.__ankiWaveGen = activeGen;
-    S._kill?.();
+    S._reloadWave?.();
     S.ws = null;
     S.regions = null;
     S.region = null;

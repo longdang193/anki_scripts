@@ -8,10 +8,10 @@
  *
  * Contract:
  * - Expects DOM:
- *   - #cloze[data-card]
+ *   - #cloze[data-card] (template discriminator used in the session key)
  *   - #tf-items-solution-raw (contains {{items}})
  *   - #tf-match-back (render target)
- * - Uses sessionStorage key: tf_match:v1:<CardId>
+ * - Uses sessionStorage key: tf_match:v2:<session-id>
  */
 
 /* packages/matching/_matching_back.js
@@ -29,24 +29,72 @@
     return;
   }
 
-  function getCardIdFromCloze(clozeEl) {
+  function hashString(value) {
+    var hash = 2166136261;
+    for (var i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16);
+  }
+
+  function getTemplateId(clozeEl) {
     return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
   }
 
-  function storageKeyFromCardId(cardId) {
-    return 'tf_match:v1:' + (cardId || 'unknown');
+  function getPayloadSignature(clozeEl, rawItemsEl) {
+    var templateId = getTemplateId(clozeEl);
+    var matchingPayload = rawItemsEl ? rawItemsEl.innerHTML || '' : '';
+    return hashString(templateId + '\u001f' + matchingPayload);
   }
 
-  function loadPlacementOnce(cardId) {
-    var key = storageKeyFromCardId(cardId);
+  function getSessionIndexKey(templateId) {
+    return 'tf_match:index:v2:' + (templateId || 'unknown');
+  }
+
+  function getCardSessionId(clozeEl, rawItemsEl) {
+    var templateId = getTemplateId(clozeEl);
+    var signature = getPayloadSignature(clozeEl, rawItemsEl);
+    var ss = global.sessionStorage;
+    if (ss) {
+      try {
+        var current = JSON.parse(ss.getItem(getSessionIndexKey(templateId)) || 'null');
+        if (current && current.signature === signature && current.id) return current.id;
+      } catch (_e) {}
+    }
+    return 'fallback-' + signature;
+  }
+
+  function getMountSignature(clozeEl, rawItemsEl) {
+    var content = clozeEl ? clozeEl.innerHTML || '' : '';
+    return getPayloadSignature(clozeEl, rawItemsEl) + ':' + hashString(content);
+  }
+
+  function storageKeyFromSessionId(sessionId) {
+    return 'tf_match:v2:' + (sessionId || 'unknown');
+  }
+
+  function loadPlacementOnce(sessionId, clozeEl, rawItemsEl) {
+    var key = storageKeyFromSessionId(sessionId);
     try {
       var ss = global.sessionStorage;
+      var indexKey = getSessionIndexKey(getTemplateId(clozeEl));
+      var current = ss && JSON.parse(ss.getItem(indexKey) || 'null');
+      var clearSessionIndex = function () {
+        if (ss && current && current.id === sessionId && current.signature === getPayloadSignature(clozeEl, rawItemsEl)) {
+          ss.removeItem(indexKey);
+        }
+      };
       var raw = ss && ss.getItem(key);
-      if (!raw) return {};
+      if (!raw) {
+        clearSessionIndex();
+        return {};
+      }
       var placed = JSON.parse(raw);
 
       // One-shot: clear after reading so it won't affect later cards
       if (ss) ss.removeItem(key);
+      clearSessionIndex();
 
       return placed && typeof placed === 'object' ? placed : {};
     } catch (_e) {
@@ -100,8 +148,8 @@
       }
     }
 
-    var cardId = getCardIdFromCloze(clozeEl);
-    var placed = loadPlacementOnce(cardId);
+    var sessionId = getCardSessionId(clozeEl, rawItemsEl);
+    var placed = loadPlacementOnce(sessionId, clozeEl, rawItemsEl);
 
     // Evaluate
     var perCat = Object.create(null);
@@ -184,6 +232,7 @@
     var previousState = previous && previous.state ? previous.state : {};
 
     var lastCardId = previousState.lastCardId || null;
+    var lastMountSignature = previousState.lastMountSignature || null;
     var lastClozeEl = previousState.lastClozeEl || null;
     var lastRawItemsEl = previousState.lastRawItemsEl || null;
     var lastRootEl = previousState.lastRootEl || null;
@@ -207,9 +256,11 @@
 
       var cardId = clozeEl.getAttribute('data-card') || '';
       if (!cardId) return false;
+      var mountSignature = getMountSignature(clozeEl, rawItemsEl);
 
       if (
         lastCardId === cardId &&
+        lastMountSignature === mountSignature &&
         lastClozeEl === clozeEl &&
         lastRawItemsEl === rawItemsEl &&
         lastRootEl === root
@@ -217,6 +268,7 @@
 
       mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl, rootEl: root });
       lastCardId = cardId;
+      lastMountSignature = mountSignature;
       lastClozeEl = clozeEl;
       lastRawItemsEl = rawItemsEl;
       lastRootEl = root;
@@ -262,6 +314,7 @@
       dispose: dispose,
       state: {
         get lastCardId() { return lastCardId; },
+        get lastMountSignature() { return lastMountSignature; },
         get lastClozeEl() { return lastClozeEl; },
         get lastRawItemsEl() { return lastRawItemsEl; },
         get lastRootEl() { return lastRootEl; }

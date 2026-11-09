@@ -45,8 +45,35 @@ def compare(before_path: Path, after_path: Path) -> dict[str, Any]:
     before = json.loads(before_path.read_text(encoding="utf-8"))["models"]
     after = json.loads(after_path.read_text(encoding="utf-8"))["models"]
     models = sorted(set(before) | set(after))
-    result = {model: compare_model(before[model], after[model]) for model in models}
-    result["fieldDriftFree"] = all(not item["fieldDrift"] for item in result.values())
+    result: dict[str, Any] = {}
+    for model in models:
+        if model not in before:
+            result[model] = {
+                "hashDrift": [],
+                "referenceDrift": [],
+                "fieldDrift": ["model added"],
+            }
+        elif model not in after:
+            result[model] = {
+                "hashDrift": [],
+                "referenceDrift": [],
+                "fieldDrift": ["model removed"],
+            }
+        else:
+            result[model] = compare_model(before[model], after[model])
+
+    result["fieldDriftFree"] = all(
+        not details["fieldDrift"]
+        for details in result.values()
+        if isinstance(details, dict)
+    )
+    result["driftFree"] = all(
+        not details["hashDrift"]
+        and not details["referenceDrift"]
+        and not details["fieldDrift"]
+        for details in result.values()
+        if isinstance(details, dict)
+    )
     return result
 
 
@@ -57,7 +84,7 @@ def main() -> int:
     args = parser.parse_args()
     result = compare(args.before, args.after)
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0 if result["fieldDriftFree"] else 1
+    return 0 if result["driftFree"] else 1
 
 
 if __name__ == "__main__":

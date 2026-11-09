@@ -50,7 +50,7 @@ export { loadExcludeWords, clearExcludeWordsCache, setDefaultExcludeWords };
 
 const DEFAULT_KEYBOARD_KEY = "l";
 const DEFAULT_STEP = 1;
-const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
+const DEFAULT_EXCLUDE_FILE = "_blur-exclude-words.txt";
 const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
 const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
 const TOKEN_SPLIT_RX = /__HINT_TOOLTIP_\d+__|\s+|(?:(?!__HINT_TOOLTIP_\d+__)[^\s])+/g;
@@ -299,7 +299,9 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
   }
 
   // If no hide tokens, rely on CSS blur (Card 1 style) - nothing more to do
-  if (hideTokens.size === 0) return;
+  if (hideTokens.size === 0) {
+    return () => keyboardCleanup?.();
+  }
 
   // Build regex to match hide tokens
   let wordRegex;
@@ -310,7 +312,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
     );
   } catch (e) {
     console.error("hintReveal (show-all): failed to build regex:", e);
-    return;
+    return () => keyboardCleanup?.();
   }
 
   // Process containers - wrap matching words in concealed spans
@@ -539,9 +541,11 @@ function initProgressiveMode(
   const cachedButton = buttonSelector ? document.querySelector(buttonSelector) : null;
 
   if (cachedButton) {
-    cachedButton.addEventListener("click", () => {
+    const buttonHandler = () => {
       revealAllWords(normalizedStep);
-    });
+    };
+    cachedButton.addEventListener("click", buttonHandler);
+    clickCleanups.push(() => cachedButton.removeEventListener("click", buttonHandler));
   }
 
   // Keyboard handler - advance one step in progressive mode
