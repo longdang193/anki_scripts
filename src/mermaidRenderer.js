@@ -195,10 +195,19 @@
     element.style.setProperty("white-space", "nowrap", "important");
   }
 
-  function cleanupMermaidArtifacts() {
-    for (const element of document.querySelectorAll('[id^="anki-mermaid-"]')) {
-      element.remove();
+  function cleanupMermaidArtifacts(container, renderId) {
+    if (container?.isConnected) container.remove();
+
+    const renderedSvg = renderId ? document.getElementById(renderId) : null;
+    if (!renderedSvg) return;
+
+    const wrapper = renderedSvg.parentElement;
+    if (wrapper?.firstElementChild === renderedSvg && wrapper.children.length === 1) {
+      wrapper.remove();
+      return;
     }
+
+    renderedSvg.remove();
   }
 
   function centerClozeLabel(mark) {
@@ -308,7 +317,6 @@
   }
 
   async function renderMermaidBlocks() {
-    cleanupMermaidArtifacts();
     const codeBlocks = [...document.querySelectorAll(selector)];
     if (!codeBlocks.length) return;
 
@@ -334,9 +342,9 @@
       container.className = "mermaid";
       container.style.maxWidth = "100%";
       container.style.overflowX = "auto";
+      const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
       try {
-        const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const result = await mermaid.render(renderId, source);
         if (!result?.svg || !result.svg.includes("<svg")) throw new Error("Mermaid returned invalid SVG");
         container.innerHTML = result.svg;
@@ -349,7 +357,7 @@
         codeBlock.dataset.mermaidRendered = "true";
       } catch (error) {
         console.error("Mermaid block rendering failed", error);
-        cleanupMermaidArtifacts();
+        cleanupMermaidArtifacts(container, renderId);
       }
 
       const svg = container.querySelector("svg");
@@ -358,7 +366,42 @@
     }
   }
 
-  renderMermaidBlocks().catch((error) => {
-    console.error("Mermaid rendering failed", error);
-  });
+  const rendererState = globalThis.__ankiMermaidRendererState || {
+    pending: false,
+    promise: null,
+    renderTask: null,
+    listener: null,
+  };
+  globalThis.__ankiMermaidRendererState = rendererState;
+  rendererState.renderTask = renderMermaidBlocks;
+
+  const requestRender = () => {
+    if (rendererState.promise) {
+      rendererState.pending = true;
+      return rendererState.promise;
+    }
+
+    rendererState.promise = (async () => {
+      do {
+        rendererState.pending = false;
+        const task = rendererState.renderTask;
+        if (task) await task();
+      } while (rendererState.pending);
+    })()
+      .catch((error) => {
+        console.error("Mermaid rendering failed", error);
+      })
+      .finally(() => {
+        rendererState.promise = null;
+      });
+
+    return rendererState.promise;
+  };
+
+  rendererState.requestRender = requestRender;
+  if (!rendererState.listener) {
+    rendererState.listener = () => rendererState.requestRender();
+    document.addEventListener("anki:cloze-content-updated", rendererState.listener);
+  }
+  requestRender();
 })();
