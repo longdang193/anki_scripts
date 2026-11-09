@@ -215,6 +215,7 @@
     const labelContent = foreignObject?.firstElementChild;
     if (!labelContent) return;
 
+    labelContent.style.setProperty("display", "block", "important");
     labelContent.style.setProperty("width", "100%", "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("text-align", "center", "important");

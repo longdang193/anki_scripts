@@ -505,6 +505,43 @@ async function run() {
       "one cloze refresh event must trigger one Mermaid render"
     );
     await revealPage.close();
+
+    const subgraphLabelPage = await browser.newPage({ viewport: { width: 1214, height: 500 } });
+    await subgraphLabelPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      subgraphLabelPage,
+      `<div id="back"></div><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">flowchart TD
+    subgraph S2[turn INSTARTc2::recurring problems::INEND into INSTARTc2::systemic improvements::INEND]
+        D --&gt; E[INSTARTc2::Learn from recurring issues::INEND]
+        E --&gt; F[Documentation]
+        E --&gt; G[Product feedback]
+        E --&gt; H[Process improvement]
+    end</code></pre></div>`
+    );
+    await subgraphLabelPage.addScriptTag({ content: renderer });
+    await subgraphLabelPage.waitForSelector(".cluster-label");
+    const subgraphLabelGeometry = await subgraphLabelPage.evaluate(() => {
+      const label = document.querySelector(".cluster-label");
+      const foreignObject = label.querySelector("foreignObject").getBoundingClientRect();
+      const content = label.querySelector("foreignObject > div").getBoundingClientRect();
+      return {
+        foreignObjectWidth: foreignObject.width,
+        contentWidth: content.width,
+        foreignObjectCenter: foreignObject.left + foreignObject.width / 2,
+        contentCenter: content.left + content.width / 2,
+      };
+    });
+    assert.ok(
+      Math.abs(subgraphLabelGeometry.contentWidth - subgraphLabelGeometry.foreignObjectWidth) <= 1,
+      "subgraph label content must fill its Mermaid foreignObject"
+    );
+    assert.ok(
+      Math.abs(subgraphLabelGeometry.contentCenter - subgraphLabelGeometry.foreignObjectCenter) <= 1,
+      "subgraph label text must be centered in its Mermaid foreignObject"
+    );
+    await subgraphLabelPage.close();
   } finally {
     await browser.close();
   }
