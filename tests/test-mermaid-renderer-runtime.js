@@ -14,7 +14,7 @@ const realMermaidRuntime = fs.readFileSync(
   "utf8"
 );
 const clozeAnythingRuntime = fs.readFileSync(
-  path.join(rootDir, "packages", "cloze_anything", "_cloze_anything_0.4.js"),
+  path.join(rootDir, "packages", "cloze_anything", "_cloze_anything_0.5.js"),
   "utf8"
 );
 
@@ -291,6 +291,32 @@ async function run() {
     );
     await retryPage.close();
 
+    const realFailurePage = await browser.newPage();
+    await realFailurePage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(realFailurePage, '<pre><code class="mermaid">flowchart LR; A[</code></pre>');
+    await realFailurePage.addScriptTag({ content: renderer });
+    await realFailurePage.waitForTimeout(150);
+    assert.equal(
+      await realFailurePage.locator('svg[id^="anki-mermaid-"]').count(),
+      0,
+      "failed renders must remove Mermaid error SVGs from the document"
+    );
+    assert.equal(
+      await realFailurePage.locator('[id^="danki-anki-mermaid-"]').count(),
+      0,
+      "failed renders must remove their Mermaid error wrappers"
+    );
+    await realFailurePage.addScriptTag({ content: renderer });
+    await realFailurePage.waitForTimeout(150);
+    assert.equal(
+      await realFailurePage.locator('svg[id^="anki-mermaid-"]').count(),
+      0,
+      "repeated failed renders must not accumulate Mermaid error SVGs"
+    );
+    await realFailurePage.close();
+
     const narrowPage = await browser.newPage({ viewport: { width: 360, height: 640 } });
     await narrowPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
@@ -446,6 +472,31 @@ async function run() {
       "ClozeAnything-processed cloze text must remain inside Mermaid foreignObjects"
     );
     await processedClozePage.close();
+
+    const revealPage = await browser.newPage();
+    await revealPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      revealPage,
+      `<button id="cloze-action" type="button">Reveal next</button><div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Stable diagram::INEND]--&gt;B[Other node]</code></pre></div>`
+    );
+    await revealPage.addScriptTag({ content: clozeAnythingRuntime });
+    await revealPage.addScriptTag({ content: renderer });
+    await revealPage.waitForSelector(".mermaid svg");
+    await revealPage.locator("#cloze-action").click();
+    await revealPage.waitForTimeout(150);
+    assert.equal(
+      await revealPage.locator(".mermaid svg").count(),
+      1,
+      "revealing a cloze must preserve a rendered Mermaid diagram"
+    );
+    assert.equal(
+      await revealPage.locator(".cloze-anything-hidden").count(),
+      0,
+      "revealing a cloze must update the Mermaid source"
+    );
+    await revealPage.close();
   } finally {
     await browser.close();
   }

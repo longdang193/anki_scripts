@@ -99,6 +99,10 @@
     document.head.appendChild(style);
   }
 
+  function refreshMermaid() {
+    document.dispatchEvent(new CustomEvent('anki:cloze-content-updated'));
+  }
+
   function findActionButton(root) {
     const selector = root.getAttribute('data-cloze-reveal-button');
     try {
@@ -283,6 +287,7 @@
       root.innerHTML = renderAnswer(source, currentClozeNum);
       root.dataset.clozePhase = 'answer';
       updateControls();
+      refreshMermaid();
     };
 
     const revealNext = () => {
@@ -295,6 +300,7 @@
       state = nextState;
       root.innerHTML = renderQuestion(source, occurrences, currentClozeNum, profile, units, state, config);
       updateControls();
+      refreshMermaid();
     };
 
     const revealUnit = unitIndex => {
@@ -302,6 +308,7 @@
       state = { phase: 'question', revealedIndex: Math.min(units.length, unitIndex + 1) };
       root.innerHTML = renderQuestion(source, occurrences, currentClozeNum, profile, units, state, config);
       updateControls();
+      refreshMermaid();
     };
 
     root.addEventListener('click', event => {

@@ -195,8 +195,19 @@
     element.style.setProperty("white-space", "nowrap", "important");
   }
 
-  function cleanupMermaidArtifacts(container) {
+  function cleanupMermaidArtifacts(container, renderId) {
     if (container?.isConnected) container.remove();
+
+    const renderedSvg = renderId ? document.getElementById(renderId) : null;
+    if (!renderedSvg) return;
+
+    const wrapper = renderedSvg.parentElement;
+    if (wrapper?.id === `danki-${renderId}`) {
+      wrapper.remove();
+      return;
+    }
+
+    renderedSvg.remove();
   }
 
   function centerClozeLabel(mark) {
@@ -331,9 +342,9 @@
       container.className = "mermaid";
       container.style.maxWidth = "100%";
       container.style.overflowX = "auto";
+      const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
       try {
-        const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const result = await mermaid.render(renderId, source);
         if (!result?.svg || !result.svg.includes("<svg")) throw new Error("Mermaid returned invalid SVG");
         container.innerHTML = result.svg;
@@ -346,7 +357,7 @@
         codeBlock.dataset.mermaidRendered = "true";
       } catch (error) {
         console.error("Mermaid block rendering failed", error);
-        cleanupMermaidArtifacts(container);
+        cleanupMermaidArtifacts(container, renderId);
       }
 
       const svg = container.querySelector("svg");
@@ -354,6 +365,12 @@
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
     }
   }
+
+  document.addEventListener("anki:cloze-content-updated", () => {
+    renderMermaidBlocks().catch((error) => {
+      console.error("Mermaid rendering failed", error);
+    });
+  });
 
   renderMermaidBlocks().catch((error) => {
     console.error("Mermaid rendering failed", error);

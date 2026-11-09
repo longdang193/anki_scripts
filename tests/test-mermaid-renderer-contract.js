@@ -31,7 +31,9 @@ assert.match(renderer, /theme: darkMode \? "dark" : "base"/);
 assert.match(renderer, /current-cloze/);
 assert.match(renderer, /function highlightClozeText\(container, clozeTexts, darkMode\)/);
 assert.match(renderer, /function replaceTextTokens\(container, replacements, darkMode\)/);
-assert.match(renderer, /function cleanupMermaidArtifacts\(container\)/);
+assert.match(renderer, /function cleanupMermaidArtifacts\(container, renderId\)/);
+assert.match(renderer, /danki-\$\{renderId\}/);
+assert.match(renderer, /anki:cloze-content-updated/);
 assert.doesNotMatch(renderer, /\[id\^="anki-mermaid-"\]/);
 assert.match(renderer, /anki-mermaid-cloze-text/);
 assert.match(renderer, /anki-mermaid-cloze-placeholder/);
@@ -53,5 +55,6 @@ assert.equal(
 );
 assert.match(clozeAnything05, /PROFILE_REGISTRY/);
 assert.match(clozeAnything05, /INSTARTc\(\\d\+\)/);
+assert.match(clozeAnything05, /anki:cloze-content-updated/);
 
 console.log("Mermaid renderer contract tests passed");
