@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,6 +43,53 @@ for (const index of [2, 3, 4, 5]) {
     `reversed speaking template ${index} must initialize the English container`);
   assert.match(reversed, /const selectors = \["#en-container"\]/,
     `reversed speaking template ${index} must reveal the English container`);
+  assert.doesNotMatch(reversed, /deContainer|#de-container/,
+    `reversed speaking template ${index} must not retain forward-side reveal references`);
+
+  const calls = [];
+  const nodes = {
+    "en-container": {
+      dataset: {},
+      textContent: "English expression",
+      addEventListener() {},
+    },
+    toHideData: { textContent: "" },
+    "hint-button": { disabled: false, click() {}, style: {} },
+  };
+  const context = {
+    console,
+    document: {
+      readyState: "loading",
+      getElementById(id) { return nodes[id] || null; },
+      addEventListener() {},
+    },
+    window: {
+      matchMedia() { return { matches: false }; },
+      addEventListener() {},
+    },
+    Node: { TEXT_NODE: 3 },
+    initPhraseHiding(options) { calls.push(["phrase", options]); },
+    initWordByWordBlur(options) { calls.push(["word", options]); },
+    wrapPronunciations(...args) { calls.push(["pronunciation", args]); },
+  };
+  context.globalThis = context;
+  const script = reversed
+    .match(/<script type="module">([\s\S]*?)<\/script>/)[1]
+    .replace(/^\s*import .*;\s*$/gm, "") +
+    "\nglobalThis.__initializeAll = initializeAll;";
+  vm.runInNewContext(script, context);
+  await context.__initializeAll();
+  assert.equal(calls[0][0], "phrase", `reversed speaking template ${index} must initialize phrase hiding`);
+  assert.equal(calls[0][1].expressionSelector, "#en-container",
+    `reversed speaking template ${index} must pass en-container to phrase hiding`);
+  assert.equal(calls[1][1].container, "#en-container",
+    `reversed speaking template ${index} must pass en-container to word blur`);
+  assert.deepEqual(calls[2][1], ["#en-container", false],
+    `reversed speaking template ${index} must wrap pronunciations on en-container`);
 }
+
+const germanVocab = read("note_types/german_vocab/german_vocab_card_5_01_front.html");
+assert.match(germanVocab, /id="gv-data-cache"[^>]*style="display:\s*none;"/,
+  "German vocabulary hide cache must be hidden without package CSS");
 
 console.log("Template ownership contract tests passed");

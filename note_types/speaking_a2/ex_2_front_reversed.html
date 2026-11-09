@@ -88,8 +88,8 @@ lifecycle:
 
     await initPhraseHiding({
       hideFieldSelector: "#toHideData",
-      expressionSelector: "#de-container",
-      exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#de-container"],
+      expressionSelector: "#en-container",
+      exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#en-container"],
       button: "#hint-button",
       step: 1,
       keyboardKey: "8"
@@ -97,20 +97,20 @@ lifecycle:
 
     if (!hasHide1Content) {
       await initWordByWordBlur({
-        container: "#de-container",
+        container: "#en-container",
         button: "#hint-button",
         step: 1,
         keyboardKey: "8"
       });
     }
-    wrapPronunciations("#de-container", false);
+    wrapPronunciations("#en-container", false);
 
     // Local tap/click reveal: tap blurred text to trigger the same behavior
     // as the Show Hint button (reveal-all by one step per interaction).
     const hintButton = document.getElementById("hint-button");
 
-    if (deContainer && hintButton && deContainer.dataset.localRevealAttached !== "true") {
-      deContainer.dataset.localRevealAttached = "true";
+    if (enContainer && hintButton && enContainer.dataset.localRevealAttached !== "true") {
+      enContainer.dataset.localRevealAttached = "true";
 
       const handleLocalReveal = (e) => {
         const target = e.target && e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target;
@@ -127,8 +127,8 @@ lifecycle:
         }
       };
 
-      deContainer.addEventListener("click", handleLocalReveal, { passive: false });
-      deContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
+      enContainer.addEventListener("click", handleLocalReveal, { passive: false });
+      enContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
     }
 
     // On mobile with sticky player, keep the hint button visible above the player.

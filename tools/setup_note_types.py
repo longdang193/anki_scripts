@@ -330,12 +330,12 @@ def update_note_type(config):
 
     try:
         for field_def in sorted(missing_fields, key=lambda f: f.get("ord", 999)):
-            mutations["added_fields"].append(field_def["name"])
             invoke(
                 "modelFieldAdd",
                 modelName=config["name"],
                 fieldName=field_def["name"],
             )
+            mutations["added_fields"].append(field_def["name"])
             print(f"  [OK] Added field: {field_def['name']}")
 
         if templates_to_update:

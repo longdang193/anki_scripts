@@ -26,6 +26,7 @@ class FakeAnki:
         self.fail_update = fail_update
         self.update_attempts = 0
         self.on_update_failure = None
+        self.on_field_add = None
 
     def invoke(self, action, **params):
         if action == "modelFieldNames":
@@ -33,6 +34,10 @@ class FakeAnki:
         if action == "modelTemplates":
             return copy.deepcopy(self.templates)
         if action == "modelFieldAdd":
+            if self.on_field_add:
+                self.on_field_add()
+            if params["fieldName"] in self.fields:
+                raise RuntimeError("field already exists")
             self.fields.append(params["fieldName"])
             return None
         if action == "modelFieldRemove":
@@ -111,6 +116,16 @@ class SetupNoteTypesTests(unittest.TestCase):
                 "Back": "concurrent back update",
             },
         )
+
+    def test_rollback_does_not_remove_field_created_by_concurrent_writer(self):
+        fake = FakeAnki(fail_update=True)
+        fake.on_field_add = lambda: fake.fields.append("de_1")
+
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            with self.assertRaisesRegex(RuntimeError, "rolled back"):
+                setup_note_types.update_note_type(CONFIG)
+
+        self.assertEqual(fake.fields, ["de_1"])
 
 
 if __name__ == "__main__":
