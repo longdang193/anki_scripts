@@ -14,11 +14,13 @@ const backTemplates = [
 
 for (const name of backTemplates) {
   const template = fs.readFileSync(path.join(templateDir, name), "utf8");
+  const rendererTag = '<script defer src="_mermaidRenderer_v2.js"></script>';
   assert.equal(
-    (template.match(/_mermaidRenderer_v2\.js/g) || []).length,
+    (template.match(/<script\s+defer\s+src=["']_mermaidRenderer_v2\.js["']\s*><\/script>/g) || []).length,
     1,
-    `${name} must own one Mermaid renderer reference`,
+    `${name} must own one executable deferred Mermaid renderer tag`,
   );
+  assert.ok(template.includes(rendererTag), `${name} must include the canonical renderer tag`);
   assert.doesNotMatch(
     template,
     /_mermaid\.min\.js/,
