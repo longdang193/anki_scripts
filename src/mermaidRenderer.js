@@ -202,7 +202,7 @@
     if (!renderedSvg) return;
 
     const wrapper = renderedSvg.parentElement;
-    if (wrapper?.id === `danki-${renderId}`) {
+    if (wrapper?.firstElementChild === renderedSvg && wrapper.children.length === 1) {
       wrapper.remove();
       return;
     }
@@ -366,13 +366,42 @@
     }
   }
 
-  document.addEventListener("anki:cloze-content-updated", () => {
-    renderMermaidBlocks().catch((error) => {
-      console.error("Mermaid rendering failed", error);
-    });
-  });
+  const rendererState = globalThis.__ankiMermaidRendererState || {
+    pending: false,
+    promise: null,
+    renderTask: null,
+    listener: null,
+  };
+  globalThis.__ankiMermaidRendererState = rendererState;
+  rendererState.renderTask = renderMermaidBlocks;
 
-  renderMermaidBlocks().catch((error) => {
-    console.error("Mermaid rendering failed", error);
-  });
+  const requestRender = () => {
+    if (rendererState.promise) {
+      rendererState.pending = true;
+      return rendererState.promise;
+    }
+
+    rendererState.promise = (async () => {
+      do {
+        rendererState.pending = false;
+        const task = rendererState.renderTask;
+        if (task) await task();
+      } while (rendererState.pending);
+    })()
+      .catch((error) => {
+        console.error("Mermaid rendering failed", error);
+      })
+      .finally(() => {
+        rendererState.promise = null;
+      });
+
+    return rendererState.promise;
+  };
+
+  rendererState.requestRender = requestRender;
+  if (!rendererState.listener) {
+    rendererState.listener = () => rendererState.requestRender();
+    document.addEventListener("anki:cloze-content-updated", rendererState.listener);
+  }
+  requestRender();
 })();
