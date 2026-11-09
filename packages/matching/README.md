@@ -34,7 +34,7 @@ Category B::Item 4,,Item 5
 
 Your front template must contain:
 
-- `#cloze[data-card]` – used to get a stable card id via `data-card="{{Card}}"`
+- `#cloze[data-card]` – provides the shared Anki card-template discriminator via `data-card="{{Card}}"`
 - `#tf-items-raw` – contains the raw `{{items}}` field (hidden is fine)
 
 Example:
@@ -55,7 +55,7 @@ The front script will insert the matching UI **right after** `#cloze`.
 
 Your back template must contain:
 
-- `#cloze[data-card]`
+- `#cloze[data-card]` – use the same `data-card="{{Card}}"` value as the front
 - `#tf-items-solution-raw` – contains the raw `{{items}}` field (hidden is fine)
 - `#tf-match-back` – render target
 
@@ -79,8 +79,16 @@ Example:
 Current behavior:
 
 - Front stores placements in **`sessionStorage`** under key:
-  - `tf_match:v1:<CardId>`
+  - `tf_match:v2:<session-id>`
 - Back reads that same key from `sessionStorage` and **clears it immediately** (one-shot).
+
+The front side creates a per-review session token in `sessionStorage`, indexed by
+the shared `{{Card}}` discriminator and rendered matching payload. The back side
+resolves and consumes that same token exactly once. Anki does not expose a note
+UUID to these external scripts, so this keeps front/back symmetric without adding
+or renaming note fields. The auto-mount signature also includes rendered cloze
+content, so same-node card replacement is detected even when `{{Card}}` remains
+unchanged.
 
 This means:
 
@@ -123,7 +131,7 @@ Expected destination filenames:
 ### Back side always shows all items as missed
 
 - Ensure the learner interacted on the front (placements must exist to grade)
-- Confirm both sides use the same `data-card="{{Card}}"`
+- Confirm both sides use the same `data-card="{{Card}}"` and matching field payload
 - Confirm `sessionStorage` is available in your WebView
 
 ### Items parsing seems wrong

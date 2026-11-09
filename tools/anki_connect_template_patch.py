@@ -53,8 +53,13 @@ def write_snapshot(
     if snapshot_path is None:
         root = snapshot_dir or Path(tempfile.gettempdir()) / "anki_scripts-template-snapshots"
         root.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        snapshot_path = root / f"{model_name.replace(' ', '_')}-{stamp}.json"
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        base = root / f"{model_name.replace(' ', '_')}-{stamp}"
+        snapshot_path = base.with_suffix(".json")
+        suffix = 1
+        while snapshot_path.exists():
+            snapshot_path = root / f"{base.name}-{suffix}.json"
+            suffix += 1
     snapshot_path.parent.mkdir(parents=True, exist_ok=True)
     snapshot_path.write_text(
         json.dumps({"model": model_name, "templates": templates}, indent=2, sort_keys=True)

@@ -1,0 +1,227 @@
+{{#reverse_2}}
+<!--
+@meta
+name: ex_2_front_reversed
+type: template
+domain: speaking
+responsibility:
+  - Display German expression on front
+  - Display blurred English with progressive reveal
+  - Support direct tap/click reveal on blurred parts (mobile-friendly)
+  - Include optional waveform player section
+inputs:
+  - {{en_2}}
+  - {{de_2}}
+  - {{hide_2}}
+  - {{note_2}}
+  - {{en_2_wave}}
+outputs:
+  - Rendered card HTML with blur/reveal and optional waveform player
+ankiFields:
+  - en_2
+  - de_2
+  - hide_2
+  - note_2
+  - en_2_wave
+deploymentTarget: collection.media
+mediaFiles:
+  - _sa2_card-base.css
+  - _sa2_card-components.css
+  - _blurReveal.js
+  - _player.css (if en_2_wave is used)
+  - _player.js (if en_2_wave is used)
+tags:
+  - anki-card
+  - speaking
+  - mobile-friendly
+lifecycle:
+  status: active
+-->
+
+<link rel="stylesheet" href="_sa2_card-base.css">
+<link rel="stylesheet" href="_sa2_card-components.css">
+{{#en_2_wave}}
+<link rel="stylesheet" href="_player.css">
+{{/en_2_wave}}
+
+<section class="sa2-card">
+  <div id="en-container" class="sa2-expression-text">
+    {{edit:en_2}}
+  </div>
+
+  <div class="sa2-meaning-text">
+    {{edit:de_2}}
+  </div>
+
+  <button id="hint-button" class="hint-button" type="button">
+    Show Hint (8)
+  </button>
+
+  <hr class="sa2-separator" />
+
+  <!-- Hidden field for phrases to hide (semicolon-separated) -->
+  <div id="toHideData" style="display: none;">
+    {{hide_2}}
+  </div>
+</section>
+
+<script type="module">
+  import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  
+  async function initializeAll() {
+    const enContainer = document.getElementById("en-container");
+    const toHideData = document.getElementById("toHideData");
+    const note1 = document.getElementById("example1");
+    
+    if (enContainer) {
+      enContainer.dataset.originalText = enContainer.textContent.trim();
+    }
+    
+    const selectors = ["#en-container"];
+    if (note1) {
+      selectors.push("#example1");
+    }
+
+    const hide1Content = toHideData?.textContent.trim() || "";
+    const hasHide1Content = hide1Content.length > 0;
+
+    await initPhraseHiding({
+      hideFieldSelector: "#toHideData",
+      expressionSelector: "#en-container",
+      exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#en-container"],
+      button: "#hint-button",
+      step: 1,
+      keyboardKey: "8"
+    });
+
+    if (!hasHide1Content) {
+      await initWordByWordBlur({
+        container: "#en-container",
+        button: "#hint-button",
+        step: 1,
+        keyboardKey: "8"
+      });
+    }
+    wrapPronunciations("#en-container", false);
+
+    // Local tap/click reveal: tap blurred text to trigger the same behavior
+    // as the Show Hint button (reveal-all by one step per interaction).
+    const hintButton = document.getElementById("hint-button");
+
+    if (enContainer && hintButton && enContainer.dataset.localRevealAttached !== "true") {
+      enContainer.dataset.localRevealAttached = "true";
+
+      const handleLocalReveal = (e) => {
+        const target = e.target && e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target;
+        const revealTarget = target && target.closest
+          ? target.closest(".exp-word, .hidden-phrase, .blurred-rest")
+          : null;
+        if (!revealTarget) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (!hintButton.disabled) {
+          hintButton.click();
+        }
+      };
+
+      enContainer.addEventListener("click", handleLocalReveal, { passive: false });
+      enContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
+    }
+
+    // On mobile with sticky player, keep the hint button visible above the player.
+    const positionHintButtonForMobile = () => {
+      const btn = document.getElementById("hint-button");
+      if (!btn) return;
+      if (window.matchMedia("(max-width: 768px)").matches) {
+        btn.style.display = "inline-flex";
+        btn.style.position = "fixed";
+        btn.style.left = "0";
+        btn.style.right = "0";
+        btn.style.bottom = "280px";
+        btn.style.width = "100%";
+        btn.style.margin = "0";
+        btn.style.borderRadius = "0";
+        btn.style.zIndex = "100";
+      } else {
+        btn.style.display = "";
+        btn.style.position = "";
+        btn.style.left = "";
+        btn.style.right = "";
+        btn.style.bottom = "";
+        btn.style.width = "";
+        btn.style.margin = "";
+        btn.style.borderRadius = "";
+        btn.style.zIndex = "";
+      }
+    };
+
+    positionHintButtonForMobile();
+    window.addEventListener("resize", positionHintButtonForMobile);
+  }
+
+  if (globalThis.onShownHook?.push) {
+    globalThis.onShownHook.push(initializeAll);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeAll);
+  } else {
+    initializeAll();
+  }
+</script>
+
+{{#en_2_wave}}
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp">0.0</div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+
+<script type="module">
+  import initPlayer from "./_player.js";
+
+  initPlayer({
+    wave: "{{en_2_wave}}".trim(),
+    start01: "".trim(),
+    end01: "".trim(),
+    start02: "".trim(),
+    pauseMarks: "".trim()
+  });
+</script>
+{{/en_2_wave}}
+{{/reverse_2}}

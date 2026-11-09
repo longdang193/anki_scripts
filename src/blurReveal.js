@@ -40,7 +40,7 @@ const DEFAULT_EXCLUDE_WORDS_FILE = '_blur-exclude-words.txt';
  * Cached exclusion words loaded from file (to avoid repeated fetches).
  * @type {Promise<Set<string>>|null}
  */
-let cachedExcludeWordsPromise = null;
+const cachedExcludeWordsPromises = new Map();
 
 /**
  * Loads exclusion words from a text file (one word per line).
@@ -52,8 +52,8 @@ let cachedExcludeWordsPromise = null;
  */
 export async function loadExcludeWords(filePath = DEFAULT_EXCLUDE_WORDS_FILE, useCache = true) {
   // Return cached promise if available and caching is enabled
-  if (useCache && cachedExcludeWordsPromise) {
-    return cachedExcludeWordsPromise;
+  if (useCache && cachedExcludeWordsPromises.has(filePath)) {
+    return cachedExcludeWordsPromises.get(filePath);
   }
   
   const loadPromise = (async () => {
@@ -79,7 +79,7 @@ export async function loadExcludeWords(filePath = DEFAULT_EXCLUDE_WORDS_FILE, us
   
   // Cache the promise if caching is enabled
   if (useCache) {
-    cachedExcludeWordsPromise = loadPromise;
+    cachedExcludeWordsPromises.set(filePath, loadPromise);
   }
   
   return loadPromise;
@@ -89,7 +89,7 @@ export async function loadExcludeWords(filePath = DEFAULT_EXCLUDE_WORDS_FILE, us
  * Clears the cached exclusion words (useful for testing or reloading).
  */
 export function clearExcludeWordsCache() {
-  cachedExcludeWordsPromise = null;
+  cachedExcludeWordsPromises.clear();
 }
 
 /**
