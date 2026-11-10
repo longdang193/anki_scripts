@@ -268,6 +268,34 @@
       persist();
     }
 
+    function chooseClickCategory() {
+      if (!groups.length) return '';
+
+      var counts = [];
+      for (var gi = 0; gi < groups.length; gi++) counts.push(0);
+
+      for (var ai = 0; ai < all.length; ai++) {
+        var placedCategory = placed[all[ai].id];
+        if (!placedCategory) continue;
+        for (var ci = 0; ci < groups.length; ci++) {
+          if (groups[ci].category === placedCategory) {
+            counts[ci] += 1;
+            break;
+          }
+        }
+      }
+
+      for (var ei = 0; ei < counts.length; ei++) {
+        if (counts[ei] === 0) return groups[ei].category;
+      }
+
+      var smallestIndex = 0;
+      for (var si = 1; si < counts.length; si++) {
+        if (counts[si] < counts[smallestIndex]) smallestIndex = si;
+      }
+      return groups[smallestIndex].category;
+    }
+
     function makeChip(label, id) {
       var chipNode = el('div', { class: 'tf-chip', 'data-id': id, draggable: 'true' }, [
         el('span', { text: label }),
@@ -275,7 +303,8 @@
 
       chipNode.addEventListener('click', function () {
         if (chipNode.getAttribute('data-disabled') === '1') return;
-        if (groups.length > 0) placeItem(id, groups[0].category);
+        var targetCategory = chooseClickCategory();
+        if (targetCategory) placeItem(id, targetCategory);
       });
 
       chipNode.addEventListener('dragstart', function (ev) {
