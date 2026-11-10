@@ -37,6 +37,17 @@ class MermaidTemplatePatcherTests(unittest.TestCase):
         self.assertEqual(once, twice)
         self.assertEqual(once.count('<script defer src="_mermaidRenderer_v2.js"></script>'), 1)
 
+    def test_renderer_markup_is_idempotent_for_side_q_templates(self):
+        template = (
+            '<script defer src="_mermaidRenderer_v2.js"></script>\n'
+            '{{edit:side_Q}}\n'
+            '<script defer src="_mermaidRenderer_v2.js"></script>'
+        )
+
+        patched = patch_template(template)
+
+        self.assertEqual(patched.count('<script defer src="_mermaidRenderer_v2.js"></script>'), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
