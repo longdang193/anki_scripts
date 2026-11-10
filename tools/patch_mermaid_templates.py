@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 import time
@@ -21,6 +22,7 @@ from tools.anki_connect_template_patch import transactional_update, validate_mod
 ANKICONNECT_URL = "http://localhost:8765"
 MODEL_NAME = "T-F_Obsidian-v2"
 MERMAID_MARKUP = '<script defer src="_mermaidRenderer_v2.js"></script>'
+MERMAID_TEMPLATE_FIELD = re.compile(r"\{\{edit:(?:Q|side_Q\d*)\}\}")
 
 
 def invoke(action: str, **params: Any) -> Any:
@@ -47,7 +49,7 @@ def invoke(action: str, **params: Any) -> Any:
 
 
 def patch_template(template: str) -> str:
-    if "{{edit:Q}}" not in template:
+    if not MERMAID_TEMPLATE_FIELD.search(template):
         return template
 
     cleaned = template.replace('<script src="_mermaid.min.js"></script>\n', '').replace(
@@ -55,6 +57,7 @@ def patch_template(template: str) -> str:
     )
     for renderer_name in ("_mermaidRenderer.js", "_mermaidRenderer_v2.js"):
         cleaned = cleaned.replace(f'<script src="{renderer_name}"></script>', '')
+        cleaned = cleaned.replace(f'<script defer src="{renderer_name}"></script>', '')
     return f"{cleaned.rstrip()}\n\n{MERMAID_MARKUP}\n"
 
 
@@ -78,7 +81,10 @@ def verify_templates(model_name: str, templates: dict[str, dict[str, str]]) -> N
     q_templates = [
         template
         for template in templates.values()
-        if "{{edit:Q}}" in template["Front"] or "{{edit:Q}}" in template["Back"]
+        if (
+            MERMAID_TEMPLATE_FIELD.search(template["Front"])
+            or MERMAID_TEMPLATE_FIELD.search(template["Back"])
+        )
     ]
 
     if not q_templates:
