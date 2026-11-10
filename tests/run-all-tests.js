@@ -30,6 +30,7 @@ const tests = [
   'test-shared-script-exports.js',
   'test-mermaid-renderer-contract.js',
   'test-tf-obsidian-mermaid-ownership.js',
+  'test-tf-sideq-mermaid-contract.js',
   'test-mermaid-renderer-runtime.js',
   'test-matching-auto-mount-contract.js',
   'test-tf-obsidian-link-contract.js',
