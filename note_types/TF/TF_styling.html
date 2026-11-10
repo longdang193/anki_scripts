@@ -67,6 +67,17 @@
   line-height: 1.2;
 }
 
+@media (max-width: 767px) {
+  #back #cloze {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #back #cloze > .tf-answer-block {
+    order: -1;
+  }
+}
+
 
 
 .tags {
