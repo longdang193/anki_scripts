@@ -166,12 +166,21 @@ function runMatching(script, fixture) {
   vm.runInNewContext(script, fixture.context);
 }
 
-function frontFixture(cardId = 'card-1') {
+function findNode(node, predicate) {
+  if (predicate(node)) return node;
+  for (const child of node.children) {
+    const match = findNode(child, predicate);
+    if (match) return match;
+  }
+  return null;
+}
+
+function frontFixture(cardId = 'card-1', itemsText = 'Category::One,,Two') {
   const fixture = makeContext();
   const cloze = addNode(fixture.document, 'cloze', { 'data-card': cardId });
   cloze.innerHTML = 'Question';
   const items = addNode(fixture.document, 'tf-items-raw');
-  items.innerHTML = 'Category::One,,Two';
+  items.innerHTML = itemsText;
   addNode(fixture.document, 'at-field-question');
   addNode(fixture.document, 'at-field-items');
   return fixture;
@@ -218,6 +227,53 @@ newFrontCloze.innerHTML = 'Question with a revealed cloze';
 front.document.dispatch('visibilitychange');
 assert.equal(front.document.getElementById('tf-match-root'), frontRootBeforeReveal,
   'cloze visibility changes must not start a new matching session');
+
+const clickFirstEmpty = frontFixture(
+  'click-first-empty',
+  'Alpha::A1,,A2\nBeta::B1,,B2\nGamma::G1,,G2',
+);
+clickFirstEmpty.storage.set('tf_match:index:v2:click-first-empty', JSON.stringify({
+  id: 'first-empty-session',
+  signature: payloadSignature('click-first-empty', 'Alpha::A1,,A2\nBeta::B1,,B2\nGamma::G1,,G2'),
+}));
+clickFirstEmpty.storage.set('tf_match:v2:first-empty-session', JSON.stringify({
+  'Alpha::A1': 'Beta',
+  'Beta::B1': 'Beta',
+  'Gamma::G1': 'Gamma',
+}));
+runMatching(frontScript, clickFirstEmpty);
+const firstEmptyChip = findNode(
+  clickFirstEmpty.document.getElementById('tf-match-root'),
+  (node) => node.getAttribute('data-id') === 'Alpha::A2',
+);
+firstEmptyChip.listeners.click[0]();
+const firstEmptyPlacement = JSON.parse(clickFirstEmpty.storage.get('tf_match:v2:first-empty-session'));
+assert.equal(firstEmptyPlacement['Alpha::A2'], 'Alpha',
+  'click must choose the first empty category before considering item counts');
+
+const clickFewest = frontFixture(
+  'click-fewest',
+  'Alpha::A1,,A2\nBeta::B1,,B2\nGamma::G1,,G2',
+);
+clickFewest.storage.set('tf_match:index:v2:click-fewest', JSON.stringify({
+  id: 'fewest-session',
+  signature: payloadSignature('click-fewest', 'Alpha::A1,,A2\nBeta::B1,,B2\nGamma::G1,,G2'),
+}));
+clickFewest.storage.set('tf_match:v2:fewest-session', JSON.stringify({
+  'Alpha::A1': 'Alpha',
+  'Beta::B1': 'Beta',
+  'Beta::B2': 'Beta',
+  'Gamma::G1': 'Gamma',
+}));
+runMatching(frontScript, clickFewest);
+const fewestChip = findNode(
+  clickFewest.document.getElementById('tf-match-root'),
+  (node) => node.getAttribute('data-id') === 'Alpha::A2',
+);
+fewestChip.listeners.click[0]();
+const fewestPlacement = JSON.parse(clickFewest.storage.get('tf_match:v2:fewest-session'));
+assert.equal(fewestPlacement['Alpha::A2'], 'Alpha',
+  'click must choose the fewest-item category and preserve original-order ties');
 
 const back = backFixture();
 const backSessionId = 'test-session';
