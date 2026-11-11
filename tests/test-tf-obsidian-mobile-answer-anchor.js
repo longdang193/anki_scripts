@@ -17,8 +17,8 @@ for (const name of backTemplates) {
   const template = fs.readFileSync(path.join(templateDir, name), "utf8");
   assert.match(
     template,
-    /<div class=["']tf-answer-block["']>\s*<hr\s+id=["']answer["']\s*>[\s\S]*?\{\{edit:A\}\}/,
-    `${name} must keep the mobile answer divider and {{A}} in one answer block`,
+    /<div class=["']tf-answer-block["']>\s*<hr>\s*<hr\s+id=["']answer["']\s*>[\s\S]*?\{\{edit:A\}\}/,
+    `${name} must keep separate desktop and mobile answer dividers with {{A}} in one answer block`,
   );
   assert.ok(
     template.indexOf("{{edit:Q}}") < template.indexOf('class="tf-answer-block"'),
@@ -30,6 +30,11 @@ assert.match(
   styling,
   /\.mobile\s+#back\s+#cloze[\s\S]*display:\s*flex[\s\S]*\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block[\s\S]*order:\s*-1/,
   "mobile styling must move the answer block above the question on AnkiDroid",
+);
+assert.match(
+  styling,
+  /(?:^|\n)#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*block\s*;/m,
+  "desktop styling must show the plain answer divider",
 );
 assert.match(
   styling,
@@ -46,10 +51,15 @@ for (const platform of ["iphone", "ipad", "android"]) {
   );
 }
 const mobileAnswerRule = styling.match(
-  /(?:^|\n)(\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*block\s*;)/m,
+  /(?:^|\n)(\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*none\s*;[\s\S]*?\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*block\s*;)/m,
 );
-assert.ok(mobileAnswerRule, "mobile styling must show the answer divider");
+assert.ok(mobileAnswerRule, "mobile styling must hide the plain divider and show the mobile answer divider");
 for (const platform of ["mobile", "iphone", "ipad", "android"]) {
+  assert.match(
+    mobileAnswerRule[1],
+    new RegExp(`\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*hr:first-child`),
+    `${platform} styling must hide the plain answer divider on mobile`,
+  );
   assert.match(
     mobileAnswerRule[1],
     new RegExp(`\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*#answer`),
