@@ -31,6 +31,11 @@ assert.match(
   /\.mobile\s+#back\s+#cloze[\s\S]*display:\s*flex[\s\S]*\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block[\s\S]*order:\s*-1/,
   "mobile styling must move the answer block above the question on AnkiDroid",
 );
+assert.match(
+  styling,
+  /#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[\s\S]*display:\s*none/,
+  "desktop styling must hide the mobile-only answer divider",
+);
 for (const platform of ["iphone", "ipad", "android"]) {
   assert.match(
     styling,
@@ -38,6 +43,15 @@ for (const platform of ["iphone", "ipad", "android"]) {
       `\\.${platform}\\s+#back\\s+#cloze[\\s\\S]*display:\\s*flex[\\s\\S]*\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block[\\s\\S]*order:\\s*-1`,
     ),
     `${platform} styling must move the answer block above the question on mobile`,
+  );
+}
+for (const platform of ["mobile", "iphone", "ipad", "android"]) {
+  assert.match(
+    styling,
+    new RegExp(
+      `\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*#answer[\\s\\S]*display:\\s*block`,
+    ),
+    `${platform} styling must show the answer divider on mobile`,
   );
 }
 assert.doesNotMatch(
