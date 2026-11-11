@@ -29,8 +29,17 @@ for (const name of backTemplates) {
 assert.match(
   styling,
   /\.mobile\s+#back\s+#cloze[\s\S]*display:\s*flex[\s\S]*\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block[\s\S]*order:\s*-1/,
-  "mobile styling must move the answer block above the question only on Anki mobile",
+  "mobile styling must move the answer block above the question on AnkiDroid",
 );
+for (const platform of ["iphone", "ipad", "android"]) {
+  assert.match(
+    styling,
+    new RegExp(
+      `\\.${platform}\\s+#back\\s+#cloze[\\s\\S]*display:\\s*flex[\\s\\S]*\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block[\\s\\S]*order:\\s*-1`,
+    ),
+    `${platform} styling must move the answer block above the question on mobile`,
+  );
+}
 assert.doesNotMatch(
   styling,
   /@media\s*\([^)]*\)[\s\S]*tf-answer-block[\s\S]*order:\s*-1/,
