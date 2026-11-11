@@ -28,8 +28,13 @@ for (const name of backTemplates) {
 
 assert.match(
   styling,
-  /@media\s*\(max-width:\s*767px\)[\s\S]*#back\s+#cloze[\s\S]*display:\s*flex[\s\S]*tf-answer-block[\s\S]*order:\s*-1/,
-  "mobile styling must move the answer block above the question",
+  /@media\s*\(pointer:\s*coarse\s*\)[\s\S]*#back\s+#cloze[\s\S]*display:\s*flex[\s\S]*tf-answer-block[\s\S]*order:\s*-1/,
+  "mobile styling must move the answer block above the question only for coarse-pointer devices",
+);
+assert.doesNotMatch(
+  styling,
+  /@media\s*\(max-width:\s*767px\s*\)[\s\S]*tf-answer-block[\s\S]*order:\s*-1/,
+  "answer ordering must not be enabled by desktop viewport width",
 );
 
 console.log("TF Obsidian mobile answer anchor tests passed");
