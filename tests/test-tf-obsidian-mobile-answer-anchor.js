@@ -33,7 +33,7 @@ assert.match(
 );
 assert.match(
   styling,
-  /#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[\s\S]*display:\s*none/,
+  /(?:^|\n)#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*none\s*;/m,
   "desktop styling must hide the mobile-only answer divider",
 );
 for (const platform of ["iphone", "ipad", "android"]) {
@@ -45,12 +45,14 @@ for (const platform of ["iphone", "ipad", "android"]) {
     `${platform} styling must move the answer block above the question on mobile`,
   );
 }
+const mobileAnswerRule = styling.match(
+  /(?:^|\n)(\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*block\s*;)/m,
+);
+assert.ok(mobileAnswerRule, "mobile styling must show the answer divider");
 for (const platform of ["mobile", "iphone", "ipad", "android"]) {
   assert.match(
-    styling,
-    new RegExp(
-      `\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*#answer[\\s\\S]*display:\\s*block`,
-    ),
+    mobileAnswerRule[1],
+    new RegExp(`\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*#answer`),
     `${platform} styling must show the answer divider on mobile`,
   );
 }
