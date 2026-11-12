@@ -44,7 +44,7 @@ const matchingTemplates = [
 ];
 
 const read = (name) => fs.readFileSync(path.join(templateDir, name), "utf8");
-const styling = read("TF_styling.html");
+const styling = fs.readFileSync(path.join(templateDir, "styles", "model.css"), "utf8");
 
 for (const [name, field] of frontTemplates) {
   const template = read(name);

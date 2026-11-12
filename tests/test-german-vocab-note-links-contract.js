@@ -9,11 +9,13 @@ const template = fs.readFileSync(
   "utf8"
 );
 
-assert.match(template, /const original = el\.innerHTML;/,
+assert.match(template, /if \(el\.dataset\.linksRendered === "true"\) return;/,
+  "WORD back note-link rendering must be idempotent");
+assert.match(template, /const html = el\.innerHTML;/,
   "WORD back note-link rendering must capture the existing HTML");
-assert.match(template, /const rendered = original\.replace\(/,
-  "WORD back note-link rendering must compute the replacement separately");
-assert.match(template, /if \(rendered !== original\) el\.innerHTML = rendered;/,
-  "WORD back note-link rendering must not reparse unchanged linkRender DOM");
+assert.match(template, /el\.innerHTML = html\.replace\(/,
+  "WORD back note-link rendering must replace note links from captured HTML");
+assert.match(template, /el\.dataset\.linksRendered = "true";/,
+  "WORD back note-link rendering must mark processed elements");
 
 console.log("German vocab note-link rendering contract tests passed");

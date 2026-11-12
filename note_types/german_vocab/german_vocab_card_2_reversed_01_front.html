@@ -49,12 +49,12 @@
   </section>
   {{/meaning_4}}
 
-  <button type="button" class="gv-hint-button" id="hintButton">Show Hint</button>
+  <button type="button" class="gv-hint-button" id="hintButton">Show Hint (8)</button>
 </section>
 
 <script type="module">
   import { initHintReveal } from "./_gv_hintReveal.js";
-  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
@@ -71,17 +71,19 @@
     "contextDe4"
   ];
 
-  wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4", true);
+  wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4");
 
   // Progressive mode: reveal letters one at a time
   initHintReveal({
     content: fieldIds.map(id => `#${id}`),
     hideTargets: [
+			{ field: "word", optional: true },
       { field: "base", optional: true },
       { field: "variants", optional: true }
     ],
     mode: "progressive",
     step: 1,
+		initialReveal: 0,
     keyboardKey: "8",
     button: "#hintButton"
   });

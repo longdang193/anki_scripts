@@ -1,15 +1,13 @@
 {{#de_1_wave}}
 <link rel="stylesheet" href="_sa2_card-base.css">
 <link rel="stylesheet" href="_sa2_card-components.css">
+
 <link rel="stylesheet" href="_player.css">
+
 
 <section class="sa2-card">  
   <div id="de-container" class="sa2-expression-text">
     {{edit:de_1}}
-  </div>
-
-  <div class="sa2-meaning-text">
-    {{edit:en_1}}
   </div>
 
   <button id="hint-button" class="hint-button" type="button">
@@ -22,10 +20,10 @@
 
   <hr class="sa2-separator" />
 
-</section>
-
-<section id="gv-data-cache" class="gv-hidden" style="display: none;" aria-hidden="true">
-  <span data-key="hide_1" class="linkRender">{{hide_1}}</span>
+  <!-- Hidden field for phrases to hide (semicolon-separated) -->
+  <div id="toHideData" style="display: none;">
+    {{hide_1}}
+  </div>
 </section>
 
 <script type="module">
@@ -50,7 +48,7 @@
   });
 
   wrapPronunciations("#de-container", false);
-  initAudioReplay({ selector: ".sa2-audio-container", key: "9" });
+initAudioReplay({ selector: ".sa2-audio-container", key: "9" });
 
   // On mobile with sticky player, keep the hint button visible above the player.
   const positionHintButtonForMobile = () => {
@@ -82,6 +80,7 @@
   positionHintButtonForMobile();
   window.addEventListener("resize", positionHintButtonForMobile);
 </script>
+
 
 <!-- Keeps last content visible above the sticky player on mobile -->
 <div id="playerSafetySpacer" aria-hidden="true"></div>
@@ -132,4 +131,5 @@
     pauseMarks: "".trim()
   });
 </script>
+
 {{/de_1_wave}}

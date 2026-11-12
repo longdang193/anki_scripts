@@ -25,9 +25,10 @@ for (const template of ["note_types/listening_2/1-front.html", "note_types/liste
 }
 
 const germanListening = read("note_types/german_vocab/german_vocab_card_5_01_front.html");
-assert.match(germanListening, /<section id="gv-data-cache"[^>]*>[\s\S]*data-key="hide_1"[\s\S]*\{\{hide_1\}\}[\s\S]*<\/section>/,
-  "German listening hide_1 must be owned by gv-data-cache");
-assert.doesNotMatch(germanListening, /id="toHideData"/, "legacy toHideData must not remain active");
+assert.match(germanListening, /<div id="toHideData"[^>]*>[\s\S]*\{\{hide_1\}\}[\s\S]*<\/div>/,
+  "German listening hide_1 must be owned by toHideData");
+assert.doesNotMatch(germanListening, /id="gv-data-cache"[^>]*>[\s\S]*\{\{hide_1\}\}/,
+  "German listening hide_1 must not be duplicated in gv-data-cache");
 
 for (const index of [2, 3, 4, 5]) {
   for (const suffix of ["front", "back", "front_reversed", "back_reversed"]) {
@@ -88,8 +89,8 @@ for (const index of [2, 3, 4, 5]) {
     `reversed speaking template ${index} must wrap pronunciations on en-container`);
 }
 
-const germanVocab = read("note_types/german_vocab/german_vocab_card_5_01_front.html");
-assert.match(germanVocab, /id="gv-data-cache"[^>]*style="display:\s*none;"/,
-  "German vocabulary hide cache must be hidden without package CSS");
+const germanVocab = read("note_types/german_vocab/german_vocab_card_1_01_front.html");
+assert.match(germanVocab, /id="gv-data-cache"[^>]*class="gv-hidden"/,
+  "German vocabulary data cache must use the canonical hidden class");
 
 console.log("Template ownership contract tests passed");
