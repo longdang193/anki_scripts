@@ -26,10 +26,15 @@ for (const name of backTemplates) {
   );
 }
 
-assert.match(
+assert.doesNotMatch(
   styling,
-  /\.mobile\s+#back\s+#cloze[\s\S]*display:\s*flex[\s\S]*\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block[\s\S]*order:\s*-1/,
-  "mobile styling must move the answer block above the question on AnkiDroid",
+  /\.(?:mobile|iphone|ipad|android)\s+#back\s+#cloze\s*\{[\s\S]*?display:\s*flex\s*;/,
+  "mobile styling must preserve question-before-answer order",
+);
+assert.doesNotMatch(
+  styling,
+  /\.(?:mobile|iphone|ipad|android)\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*\{[\s\S]*?order:\s*-1\s*;/,
+  "mobile styling must not reorder the answer block",
 );
 assert.match(
   styling,
@@ -41,15 +46,6 @@ assert.match(
   /(?:^|\n)#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*none\s*;/m,
   "desktop styling must hide the mobile-only answer divider",
 );
-for (const platform of ["iphone", "ipad", "android"]) {
-  assert.match(
-    styling,
-    new RegExp(
-      `\\.${platform}\\s+#back\\s+#cloze[\\s\\S]*display:\\s*flex[\\s\\S]*\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block[\\s\\S]*order:\\s*-1`,
-    ),
-    `${platform} styling must move the answer block above the question on mobile`,
-  );
-}
 const mobileAnswerRule = styling.match(
   /(?:^|\n)(\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*none\s*;[\s\S]*?\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*block\s*;)/m,
 );
