@@ -30,6 +30,18 @@ assert.match(germanListening, /<div id="toHideData"[^>]*>[\s\S]*\{\{hide_1\}\}[\
 assert.doesNotMatch(germanListening, /id="gv-data-cache"[^>]*>[\s\S]*\{\{hide_1\}\}/,
   "German listening hide_1 must not be duplicated in gv-data-cache");
 
+const hintReveal = read("src/hintReveal.js");
+assert.match(hintReveal, /document\.querySelector\("#toHideData"\)/,
+  "hint reveal must read the canonical listening hide_1 owner");
+
+const germanSpeakingBack = read("note_types/german_vocab/german_vocab_speaking_02_back.html");
+assert.match(germanSpeakingBack, /\{\{#de_1_speaking\}\}/,
+  "German speaking back must be enabled by the speaking field");
+assert.doesNotMatch(germanSpeakingBack, /\{\{#de_1_wave\}\}/,
+  "German speaking back must not be gated by the listening wave field");
+assert.match(germanSpeakingBack, /wave:\s*"\{\{de_1_speaking\}\}"/,
+  "German speaking back must play the speaking recording");
+
 for (const index of [2, 3, 4, 5]) {
   for (const suffix of ["front", "back", "front_reversed", "back_reversed"]) {
     const relativePath = `note_types/speaking_a2/ex_${index}_${suffix}.html`;

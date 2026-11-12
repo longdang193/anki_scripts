@@ -653,10 +653,12 @@ export async function initHintReveal({
       )
     : new Set();
 
-  // Get hide targets from data cache
+  // Get hide targets from the canonical cache, with listening's dedicated owner as fallback.
   const dataCache = document.querySelector("#gv-data-cache");
+  const hideData = document.querySelector("#toHideData");
   const readValue = (key) =>
-    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() ||
+    (key === "hide_1" ? hideData?.textContent.trim() || "" : "");
 
   const hideTokens = new Set();
   hideTargets.forEach(({ field, optional }) => {
