@@ -43,6 +43,9 @@
     "src/styles/editor_button_styles.css": "_editor_button_styles.css",
     "src/styles/atelier-cave-light.min.css": "_atelier-cave-light.min.css"
   },
+  "packageDependencies": {
+    "gv": ["wavesurfer", "sa2"]
+  },
   "packages": {
     "gv": {
       "styles": {

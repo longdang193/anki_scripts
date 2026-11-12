@@ -634,25 +634,6 @@ export async function initHintReveal({
         }, keyboardKey)
       : null;
 
-  // Load exclusion words (reuse from blurReveal.js)
-  let finalExcludeWords = excludeWords;
-  if (!finalExcludeWords) {
-    finalExcludeWords = await loadExcludeWords(DEFAULT_EXCLUDE_FILE, true);
-  } else if (finalExcludeWords.source === "file") {
-    finalExcludeWords = await loadExcludeWords(
-      finalExcludeWords.filePath || DEFAULT_EXCLUDE_FILE,
-      true
-    );
-  }
-
-  const excludeSet = finalExcludeWords
-    ? new Set(
-        Array.isArray(finalExcludeWords)
-          ? finalExcludeWords.map((w) => w.toLowerCase())
-          : Array.from(finalExcludeWords).map((w) => w.toLowerCase())
-      )
-    : new Set();
-
   // Get hide targets from the canonical cache, with listening's dedicated owner as fallback.
   const dataCache = document.querySelector("#gv-data-cache");
   const hideData = document.querySelector("#toHideData");
@@ -674,13 +655,31 @@ export async function initHintReveal({
   });
 
   // Route to appropriate mode and return combined cleanup
-  let cleanup = null;
   if (mode === "show-all") {
-    cleanup = initShowAllMode(containers, hideTokens, keyboardKey);
-  } else {
-    // Progressive mode (default)
-    cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
+    return initShowAllMode(containers, hideTokens, keyboardKey);
   }
+
+  // Load exclusion words (reuse from blurReveal.js)
+  let finalExcludeWords = excludeWords;
+  if (!finalExcludeWords) {
+    finalExcludeWords = await loadExcludeWords(DEFAULT_EXCLUDE_FILE, true);
+  } else if (finalExcludeWords.source === "file") {
+    finalExcludeWords = await loadExcludeWords(
+      finalExcludeWords.filePath || DEFAULT_EXCLUDE_FILE,
+      true
+    );
+  }
+
+  const excludeSet = finalExcludeWords
+    ? new Set(
+        Array.isArray(finalExcludeWords)
+          ? finalExcludeWords.map((w) => w.toLowerCase())
+          : Array.from(finalExcludeWords).map((w) => w.toLowerCase())
+      )
+    : new Set();
+
+  // Progressive mode (default)
+  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
 
   if (cachedButton) {
     for (let index = 0; index < pendingKeyboardPresses.count; index++) {

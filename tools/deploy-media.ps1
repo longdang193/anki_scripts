@@ -208,6 +208,22 @@ if ($Package -eq "all") {
     $packagesToDeploy = @($Package)
 }
 
+$expandedPackages = @()
+$packageQueue = [System.Collections.Generic.Queue[string]]::new()
+foreach ($pkgKey in $packagesToDeploy) { $packageQueue.Enqueue($pkgKey) }
+while ($packageQueue.Count -gt 0) {
+    $pkgKey = $packageQueue.Dequeue()
+    if ($expandedPackages -contains $pkgKey) { continue }
+    if (-not $config.packages.$pkgKey) {
+        throw "Unknown deployment package '$pkgKey'."
+    }
+    $expandedPackages += $pkgKey
+    foreach ($dependency in @($config.packageDependencies.$pkgKey)) {
+        if ($dependency) { $packageQueue.Enqueue([string]$dependency) }
+    }
+}
+$packagesToDeploy = $expandedPackages
+
 $pkgNameMap = @{
     "gv" = "german_vocab"
     "sa2" = "speaking_a2"
@@ -265,12 +281,7 @@ foreach ($pkgKey in $packagesToDeploy) {
             $src = Join-Path $root $relPath
             $dest = Join-Path $ankiMedia $destName
             
-            if (-not (Test-Path $src)) {
-                Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-                continue
-            }
-            
-            Copy-Item -Path $src -Destination $dest -Force
+            Copy-Item -LiteralPath $src -Destination $dest -Force -ErrorAction Stop
             Write-Host "  Copied $(Split-Path -Leaf $src) -> $destName" -ForegroundColor Gray
         }
     }
