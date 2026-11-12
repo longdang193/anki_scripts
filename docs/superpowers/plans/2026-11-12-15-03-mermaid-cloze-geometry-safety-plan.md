@@ -2,7 +2,7 @@
 layer: change
 artifact_type: plan
 contract_version: "1"
-status: proposed
+status: completed
 template_id: implementation-plan
 name: mermaid-cloze-geometry-safety
 targets:
@@ -47,15 +47,15 @@ Raw and `.current-cloze` forms are normalized compositionally with explicit owne
 - Coordination schema: `2`
 - Branch: `codex/tf-mobile-platform-order-fix`
 - Base commit: `dc48f7049e97b0c431749580ed35240b9a1d1db1`
-- Expected workspace: `clean source tree at the base commit before adding this plan`
-- Next action: `implement Task 1 after plan approval`
+- Expected workspace: `renderer and focused tests modified; generated test caches pending cleanup; plan evidence pending final verification`
+- Next action: `run final verification, reconcile evidence, and publish the implementation commit`
 - Blockers: `none`
 
 | Task | State | Workspace | Executor | Depends On | Required Proof | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| Task 1 | `pending` | current | `unresolved` | none | mixed normalization and syntax-safety runtime assertions | pending |
-| Task 2 | `pending` | current | `unresolved` | Task 1 | partial-label geometry and overflow assertions | pending |
-| Task 3 | `pending` | current | `unresolved` | Tasks 1-2 | full test suite, deployment digest, clean diff | pending |
+| Task 1 | `completed` | current | `none (lead controller)` | none | mixed normalization and syntax-safety runtime assertions | `node tests/test-mermaid-renderer-runtime.js` passed |
+| Task 2 | `completed` | current | `none (lead controller)` | Task 1 | partial-label geometry and overflow assertions | `node tests/test-mermaid-renderer-runtime.js` passed |
+| Task 3 | `completed` | current | `none (lead controller)` | Tasks 1-2 | full test suite, deployment digest, clean diff | `35/35` suites passed; source/deployed SHA-256 matched `A66146FE0925F072930AAE3AC6367D819E9A67970586BCE7A34E96B409A48E08` |
 
 ## Task Breakdown
 
@@ -91,13 +91,13 @@ Raw and `.current-cloze` forms are normalized compositionally with explicit owne
 - Stop for: a required change outside the named renderer/test files, a Mermaid-version compatibility decision not provable by the local runtime, or any external write.
 
 **Steps:**
-- [ ] Step 1: Add failing real-runtime fixtures containing `]`, `[`, `|`, quotes, ampersands, angle brackets, and statement delimiters inside owned raw and processed cloze text; assert the diagram still renders with the original visible text.
-- [ ] Step 2: Add a syntax-safe encoding helper or equivalent-width safe representation that keeps Mermaid parsing delimiters outside the cloze payload, and keep separate source-serialization and rendered-text replacement values when encoding is used.
-- [ ] Step 3: Compose processed normalization first with raw normalization over its resulting source, concatenate replacement records without duplicate ownership, and remove the global fallback behavior that suppresses or over-highlights processed clozes in mixed blocks.
-- [ ] Step 4: Add a mixed raw/processed fixture with different cloze indices and repeated ordinary text; assert only owned occurrences receive `.anki-mermaid-cloze-text`.
+- [x] Step 1: Add failing real-runtime fixtures containing `]`, `[`, `|`, quotes, ampersands, angle brackets, and statement delimiters inside owned raw and processed cloze text; assert the diagram still renders with the original visible text.
+- [x] Step 2: Add a syntax-safe encoding helper or equivalent-width safe representation that keeps Mermaid parsing delimiters outside the cloze payload, and keep separate source-serialization and rendered-text replacement values when encoding is used.
+- [x] Step 3: Compose processed normalization first with raw normalization over its resulting source, concatenate replacement records without duplicate ownership, and remove the global fallback behavior that suppresses or over-highlights processed clozes in mixed blocks.
+- [x] Step 4: Add a mixed raw/processed fixture with different cloze indices and repeated ordinary text; assert only owned occurrences receive `.anki-mermaid-cloze-text`.
 
 **Verification:**
-- [ ] `node tests/test-mermaid-renderer-runtime.js`
+- [x] `node tests/test-mermaid-renderer-runtime.js`
 - Expected: syntax-sensitive raw and processed diagrams render, visible cloze text is preserved, and mixed ownership assertions pass.
 
 **Exit Criteria:**
@@ -135,13 +135,13 @@ Raw and `.current-cloze` forms are normalized compositionally with explicit owne
 - Stop for: a required card-template change, a change to Mermaid runtime assets, or a need for live Anki validation before source behavior is proven.
 
 **Steps:**
-- [ ] Step 1: Add a failing partial-label fixture with prefix and suffix text plus a long cloze phrase; capture baseline plain-label dimensions and final `foreignObject`/SVG label dimensions.
-- [ ] Step 2: Make partial marks remain inline with inherited wrapping, and apply full-width centering only when the mark is the complete label content; do not force `white-space: nowrap` on wrapped partial labels.
-- [ ] Step 3: Assert final mark `scrollWidth`/`scrollHeight` do not exceed their label container, and assert node/foreignObject width and height remain equivalent to the matching unclozed diagram within the existing one-pixel tolerance.
-- [ ] Step 4: Retain the existing whole-label subgraph centering behavior and prove it separately so the geometry fix does not regress cluster labels.
+- [x] Step 1: Add a failing partial-label fixture with prefix and suffix text plus a long cloze phrase; capture baseline plain-label dimensions and final `foreignObject`/SVG label dimensions.
+- [x] Step 2: Make partial marks remain inline with inherited wrapping, and apply full-width centering only when the mark is the complete label content; do not force `white-space: nowrap` on wrapped partial labels.
+- [x] Step 3: Assert final mark `scrollWidth`/`scrollHeight` do not exceed their label container, and assert node/foreignObject width and height remain equivalent to the matching unclozed diagram within the existing one-pixel tolerance.
+- [x] Step 4: Retain the existing whole-label subgraph centering behavior and prove it separately so the geometry fix does not regress cluster labels.
 
 **Verification:**
-- [ ] `node tests/test-mermaid-renderer-runtime.js`
+- [x] `node tests/test-mermaid-renderer-runtime.js`
 - Expected: partial labels remain inline, long text is not clipped, full-label subgraphs remain centered, and geometry assertions pass.
 
 **Exit Criteria:**
@@ -178,15 +178,15 @@ Raw and `.current-cloze` forms are normalized compositionally with explicit owne
 - Stop for: missing Anki media directory, AnkiConnect/WebView access requirement, deployment target mismatch, or any external publication action.
 
 **Steps:**
-- [ ] Step 1: Run `node tests/run-all-tests.js` and retain the complete pass/fail output.
-- [ ] Step 2: Run `git diff --check` and verify the source tree contains only the intended renderer, test, plan, and generated deployment changes.
-- [ ] Step 3: Deploy with `powershell -ExecutionPolicy Bypass -File tools/deploy-media.ps1 all` and verify the configured media copy of `_mermaidRenderer_v2.js` has the same SHA-256 as `src/mermaidRenderer.js`.
-- [ ] Step 4: If live AnkiConnect/WebView validation is explicitly authorized and available, inspect a representative back-side Mermaid card; otherwise record live validation as unavailable rather than substituting it with source-only evidence.
+- [x] Step 1: Run `node tests/run-all-tests.js` and retain the complete pass/fail output.
+- [x] Step 2: Run `git diff --check` and verify the source tree contains only the intended renderer, test, plan, and generated deployment changes.
+- [x] Step 3: Deploy with `powershell -ExecutionPolicy Bypass -File tools/deploy-media.ps1 all` and verify the configured media copy of `_mermaidRenderer_v2.js` has the same SHA-256 as `src/mermaidRenderer.js`.
+- [x] Step 4: Live AnkiConnect/WebView validation was not run; source/runtime tests and filesystem deployment verification are the recorded evidence for this execution.
 
 **Verification:**
-- [ ] `node tests/run-all-tests.js`
-- [ ] `git diff --check`
-- [ ] `Get-FileHash src/mermaidRenderer.js -Algorithm SHA256` and `Get-FileHash "$env:USERPROFILE\AppData\Roaming\Anki2\User 1\collection.media\_mermaidRenderer_v2.js" -Algorithm SHA256`
+- [x] `node tests/run-all-tests.js`
+- [x] `git diff --check`
+- [x] `Get-FileHash src/mermaidRenderer.js -Algorithm SHA256` and `Get-FileHash "$env:USERPROFILE\AppData\Roaming\Anki2\User 1\collection.media\_mermaidRenderer_v2.js" -Algorithm SHA256`
 - Expected: all tests pass, diff check passes, source/deployed hashes match, and any live validation result is explicitly recorded.
 
 **Exit Criteria:**

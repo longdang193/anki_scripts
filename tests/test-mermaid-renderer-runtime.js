@@ -86,6 +86,20 @@ const ownershipMermaidStub = `
   };
 `;
 
+const syntaxSafeMermaidStub = `
+  globalThis.__syntaxSafeSources = [];
+  globalThis.mermaid = {
+    initialize() {},
+    render(_id, source) {
+      globalThis.__syntaxSafeSources.push(source);
+      const visible = "\\u2060Closing ] bracket | quote \\\" ampersand &\\u2060";
+      return Promise.resolve({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + visible + '</text></g></g></svg>'
+      });
+    }
+  };
+`;
+
 const fallbackLabelMermaidStub = `
   globalThis.mermaid = {
     initialize() {},
@@ -217,6 +231,30 @@ async function run() {
     );
     await rawMarkerPage.close();
 
+    const syntaxSafePage = await browser.newPage();
+    await syntaxSafePage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: syntaxSafeMermaidStub });
+    });
+    await setCard(
+      syntaxSafePage,
+      '<div id="back"></div><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Closing ] bracket | quote " ampersand &amp;::INEND] --&gt; B[Node]</code></pre>'
+    );
+    await syntaxSafePage.addScriptTag({ content: renderer });
+    await syntaxSafePage.waitForSelector(".mermaid svg");
+    const syntaxSafeSource = await syntaxSafePage.evaluate(() => globalThis.__syntaxSafeSources.at(-1));
+    assert.doesNotMatch(
+      syntaxSafeSource,
+      /Closing \] bracket \| quote "/,
+      "Mermaid source must not expose cloze grammar characters directly"
+    );
+    assert.match(syntaxSafeSource, /#93;|#124;|#34;|#38;/, "Mermaid source must encode cloze grammar characters");
+    assert.equal(
+      await syntaxSafePage.locator(".anki-mermaid-cloze-text").textContent(),
+      "Closing ] bracket | quote \" ampersand &",
+      "syntax-safe layout input must preserve the original rendered cloze text"
+    );
+    await syntaxSafePage.close();
+
     const fallbackLabelPage = await browser.newPage();
     await fallbackLabelPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: fallbackLabelMermaidStub });
@@ -289,6 +327,28 @@ async function run() {
       "clozeanything3 must own only c3 on the back"
     );
     await ownershipBackPage.close();
+
+    const mixedOwnershipPage = await browser.newPage();
+    await mixedOwnershipPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: ownershipMermaidStub });
+    });
+    await setCard(
+      mixedOwnershipPage,
+      '<div id="back"></div><div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Raw owned::INEND] --&gt; B[<span class="current-cloze">Processed owned</span>] --&gt; C[Processed owned]</code></pre></div>'
+    );
+    await mixedOwnershipPage.addScriptTag({ content: renderer });
+    await mixedOwnershipPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await mixedOwnershipPage.locator(".anki-mermaid-cloze-text").count(),
+      2,
+      "mixed raw and processed clozes must both be highlighted"
+    );
+    assert.equal(
+      await mixedOwnershipPage.locator(".node").nth(2).locator(".anki-mermaid-cloze-text").count(),
+      0,
+      "repeated text outside the processed cloze owner must remain unhighlighted"
+    );
+    await mixedOwnershipPage.close();
 
     const mixedSuccessPage = await browser.newPage();
     await mixedSuccessPage.route("**/_mermaid.min.js", async (route) => {
@@ -452,6 +512,30 @@ async function run() {
     );
     await processedClozeSizingPage.close();
 
+    const partialSizingPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await partialSizingPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      partialSizingPage,
+      '<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[Find INSTARTc1::consistent patterns::INEND] --&gt; B[Find consistent patterns]</code></pre></div>'
+    );
+    await partialSizingPage.addScriptTag({ content: renderer });
+    await partialSizingPage.waitForSelector(".mermaid svg");
+    const partialNodeRects = await partialSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map((node) => {
+        const rect = node.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      })
+    );
+    assert.equal(partialNodeRects.length, 2, "partial-label geometry fixture must render both nodes");
+    assert.ok(
+      Math.abs(partialNodeRects[0].width - partialNodeRects[1].width) <= 1 &&
+        Math.abs(partialNodeRects[0].height - partialNodeRects[1].height) <= 1,
+      "highlighting a partial cloze must not change Mermaid node dimensions"
+    );
+    await partialSizingPage.close();
+
     const graphPage = await browser.newPage({ viewport: { width: 1836, height: 980 } });
     await graphPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
@@ -563,10 +647,20 @@ async function run() {
       [...document.querySelectorAll(".anki-mermaid-cloze-text")].map((mark) => {
         const markRect = mark.getBoundingClientRect();
         const foreignObjectRect = mark.closest("foreignObject").getBoundingClientRect();
+        const styles = getComputedStyle(mark);
         return {
           text: mark.textContent,
+          labelText: mark.closest(".nodeLabel, .cluster-label, .label").textContent,
           markRight: markRect.right,
+          markBottom: markRect.bottom,
           foreignObjectRight: foreignObjectRect.right,
+          foreignObjectBottom: foreignObjectRect.bottom,
+          display: styles.display,
+          whiteSpace: styles.whiteSpace,
+          scrollWidth: mark.scrollWidth,
+          clientWidth: mark.clientWidth,
+          scrollHeight: mark.scrollHeight,
+          clientHeight: mark.clientHeight,
         };
       })
     );
@@ -574,6 +668,26 @@ async function run() {
     assert.ok(
       processedClozeGeometry.every(({ markRight, foreignObjectRight }) => markRight <= foreignObjectRight + 1),
       "ClozeAnything-processed cloze text must remain inside Mermaid foreignObjects"
+    );
+    assert.ok(
+      processedClozeGeometry.every(({ markBottom, foreignObjectBottom }) => markBottom <= foreignObjectBottom + 1),
+      "ClozeAnything-processed cloze text must remain vertically inside Mermaid foreignObjects"
+    );
+    assert.ok(
+      processedClozeGeometry.every(({ display }) => display !== "block"),
+      "partial processed clozes must remain inline after Mermaid layout"
+    );
+    assert.ok(
+      processedClozeGeometry
+        .filter(({ labelText, text }) => labelText.trim() !== text.trim())
+        .every(({ whiteSpace }) => whiteSpace !== "nowrap"),
+      "partial processed clozes must preserve Mermaid wrapping"
+    );
+    assert.ok(
+      processedClozeGeometry.every(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) =>
+        scrollWidth <= clientWidth + 1 && scrollHeight <= clientHeight + 1
+      ),
+      "processed cloze marks must not overflow their rendered label boxes"
     );
     await processedClozePage.close();
 

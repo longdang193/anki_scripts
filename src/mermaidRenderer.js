@@ -1,8 +1,22 @@
 (() => {
   const selector = "pre > code.mermaid, pre > code.language-mermaid";
-  const rawClozePattern = /\(\(c\d+::[\s\S]*?\)\)|\|\(c\d+::[\s\S]*?\|\)|INSTARTc\d+::[\s\S]*?::INEND|INSTARTc\d+::[\s\S]*?INEND/;
   const rawClozeGlobalPattern = /\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)::INEND|INSTARTc(\d+)::([\s\S]*?)INEND/g;
   const mermaidLayoutMarker = "\u2060";
+  const mermaidEntityMap = {
+    "#": "#35;",
+    "&": "#38;",
+    "<": "#60;",
+    ">": "#62;",
+    '"': "#34;",
+    "'": "#39;",
+    "[": "#91;",
+    "]": "#93;",
+    "|": "#124;",
+    ";": "#59;",
+    ":": "#58;",
+    "(": "#40;",
+    ")": "#41;",
+  };
   const darkModeSelector = [
     "html.nightMode",
     "body.nightMode",
@@ -35,6 +49,19 @@
     };
   }
 
+  function encodeMermaidLayoutText(text) {
+    return [...text].map((character) => mermaidEntityMap[character] || character).join("");
+  }
+
+  function createBackClozeReplacement(content) {
+    return {
+      sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(content)}${mermaidLayoutMarker}`,
+      token: `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`,
+      text: content,
+      highlight: true,
+    };
+  }
+
   function normalizeRawClozes(source) {
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
@@ -57,11 +84,11 @@
           clozeReplacements.push({ token, text: "...", kind: "placeholder" });
           return token;
         }
-        if (!isOwnedByCard) return content;
+        if (!isOwnedByCard) return encodeMermaidLayoutText(content);
 
-        const token = `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`;
-        clozeReplacements.push({ token, text: content, highlight: true });
-        return token;
+        const replacement = createBackClozeReplacement(content);
+        clozeReplacements.push(replacement);
+        return replacement.sourceToken;
       }
     );
 
@@ -79,11 +106,13 @@
       if (!content) continue;
 
       clozeIndex += 1;
-      const token = isBack
-        ? `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`
+      const replacement = isBack
+        ? createBackClozeReplacement(content)
         : `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
-      element.textContent = token;
-      clozeReplacements.push({ token, text: content, highlight: true });
+      element.textContent = isBack ? replacement.sourceToken : replacement;
+      clozeReplacements.push(
+        isBack ? replacement : { token: replacement, text: content, highlight: true }
+      );
     }
 
     return { source: sourceClone.textContent.trim(), clozeReplacements };
@@ -95,28 +124,27 @@
       .filter(Boolean);
     const source = codeBlock.textContent.trim();
 
-    if (!rawClozePattern.test(source)) {
-      const processedClozes = currentClozeTexts.length
-        ? normalizeProcessedClozes(codeBlock)
-        : { source, clozeReplacements: [] };
-      if (document.getElementById("back")) {
-        return { ...processedClozes, source: processedClozes.source };
-      }
+    const processedClozes = currentClozeTexts.length
+      ? normalizeProcessedClozes(codeBlock)
+      : { source, clozeReplacements: [] };
+    const rawClozes = normalizeRawClozes(processedClozes.source);
+    const clozeReplacements = [
+      ...processedClozes.clozeReplacements,
+      ...rawClozes.clozeReplacements,
+    ];
 
-      let placeholderIndex = processedClozes.clozeReplacements.length;
-      const normalizedSource = processedClozes.source.replace(/\[\.\.\.\]/g, () => {
-        placeholderIndex += 1;
-        const token = `ANKI_CLOZE_${placeholderIndex}_P`;
-        processedClozes.clozeReplacements.push({ token, text: "...", kind: "placeholder" });
-        return token;
-      });
-      return { ...processedClozes, source: normalizedSource, clozeTexts: [] };
+    if (document.getElementById("back")) {
+      return { source: rawClozes.source, clozeReplacements, clozeTexts: currentClozeTexts };
     }
 
-    return {
-      ...normalizeRawClozes(source),
-      clozeTexts: currentClozeTexts,
-    };
+    let placeholderIndex = clozeReplacements.length;
+    const normalizedSource = rawClozes.source.replace(/\[\.\.\.\]/g, () => {
+      placeholderIndex += 1;
+      const token = `ANKI_CLOZE_${placeholderIndex}_P`;
+      clozeReplacements.push({ token, text: "...", kind: "placeholder" });
+      return token;
+    });
+    return { source: normalizedSource, clozeReplacements, clozeTexts: currentClozeTexts };
   }
 
   let mermaidRuntimePromise;
@@ -174,11 +202,13 @@
   function setHighlightStyle(element, darkMode) {
     const color = darkMode ? "#ff8a8a" : "#ff4500";
     const underline = darkMode ? "#ff6b6b" : "#ff4500";
+    const label = element.closest(".nodeLabel, .cluster-label, .label");
+    const isWholeLabel = label && label.textContent.trim() === element.textContent.trim();
 
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");
       element.style.setProperty("font-weight", "normal", "important");
-      element.style.setProperty("white-space", "nowrap", "important");
+      if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
       return;
     }
 
@@ -188,7 +218,7 @@
     element.style.setProperty("text-decoration-color", underline, "important");
     element.style.setProperty("text-decoration-thickness", "2px", "important");
     element.style.setProperty("text-underline-offset", "3px", "important");
-    element.style.setProperty("white-space", "nowrap", "important");
+    if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
   }
 
   function setPlaceholderStyle(element, darkMode) {
@@ -222,6 +252,9 @@
   }
 
   function centerClozeLabel(mark) {
+    const label = mark.closest(".nodeLabel, .cluster-label, .label");
+    if (!label || label.textContent.trim() !== mark.textContent.trim()) return;
+
     const foreignObject = mark.closest("foreignObject");
     const labelContent = foreignObject?.firstElementChild;
     if (!labelContent) return;
@@ -230,11 +263,6 @@
     labelContent.style.setProperty("width", "100%", "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("text-align", "center", "important");
-    if (mark.namespaceURI !== "http://www.w3.org/2000/svg") {
-      mark.style.setProperty("display", "block", "important");
-      mark.style.setProperty("width", "100%", "important");
-      mark.style.setProperty("text-align", "center", "important");
-    }
   }
 
   function highlightTextInLabel(label, text, darkMode) {
@@ -273,6 +301,8 @@
   }
 
   function replaceTextTokens(container, replacements, darkMode) {
+    const replacedTexts = new Set();
+
     for (const replacement of replacements) {
       const walker = document.createTreeWalker(container, 4);
       const textNodes = [];
@@ -280,7 +310,13 @@
 
       for (const textNode of textNodes) {
         const value = textNode.nodeValue || "";
-        const index = value.indexOf(replacement.token);
+        const tokens = [replacement.token, replacement.sourceToken].filter(Boolean);
+        const matches = tokens
+          .map((token) => ({ token, index: value.indexOf(token) }))
+          .filter(({ index }) => index >= 0)
+          .sort((left, right) => left.index - right.index);
+        const match = matches[0];
+        const index = match?.index ?? -1;
         if (index < 0) continue;
 
         const fragment = document.createDocumentFragment();
@@ -298,13 +334,16 @@
           setHighlightStyle(mark, darkMode);
         }
         fragment.appendChild(mark);
-        if (index + replacement.token.length < value.length) {
-          fragment.appendChild(document.createTextNode(value.slice(index + replacement.token.length)));
+        if (index + match.token.length < value.length) {
+          fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
         centerClozeLabel(mark);
+        replacedTexts.add(replacement.text);
       }
     }
+
+    return replacedTexts;
   }
 
   function highlightClozeText(container, clozeTexts, darkMode) {
@@ -365,8 +404,9 @@
         const result = await mermaid.render(renderId, source);
         if (!result?.svg || !result.svg.includes("<svg")) throw new Error("Mermaid returned invalid SVG");
         container.innerHTML = result.svg;
-        replaceTextTokens(container, clozeReplacements, darkMode);
-        if (!clozeReplacements.length) highlightClozeText(container, clozeTexts, darkMode);
+        const replacedTexts = replaceTextTokens(container, clozeReplacements, darkMode);
+        const fallbackTexts = clozeTexts.filter((text) => !replacedTexts.has(text));
+        if (fallbackTexts.length) highlightClozeText(container, fallbackTexts, darkMode);
 
         const parent = codeBlock.parentElement;
         if (!parent) continue;
