@@ -10,6 +10,12 @@ const frontTemplates = [
   ["TF_reversed_clozeanything1_01_front.html", "Q"],
   ["TF_reversed_clozeanything2_01_front.html", "Q"],
 ];
+const tfBannerFrontTemplates = [
+  "TF_clozeanything1_01_front.html",
+  "TF_reversed_clozeanything1_01_front.html",
+  "TF_reversed_clozeanything2_01_front.html",
+  "TF_reversed_clozeanything3_01_front.html",
+];
 const sideQFrontTemplates = [
   ["TF_SideQ-clozeanything1_01_front.html", "side_Q"],
   ["TF_sideQ2_clozeanything1_01_front.html", "side_Q2"],
@@ -46,6 +52,11 @@ for (const [name, field] of frontTemplates) {
     `${name} must scope front-side content for legacy Obsidian links`);
   assert.match(template, new RegExp(`\\{\\{edit:${field}\\}\\}`),
     `${name} must continue rendering the question field`);
+}
+
+for (const name of tfBannerFrontTemplates) {
+  assert.doesNotMatch(read(name), /TRUE or FALSE\? \/ MC/,
+    `${name} must not render the TF type banner`);
 }
 
 for (const [name, field] of sideQFrontTemplates) {
