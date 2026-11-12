@@ -43,6 +43,7 @@ const tests = [
   'test-wavesurfer-first-render-contract.js',
   'test-german-vocab-word-wave-contract.js',
   'test-german-vocab-audio-contract.js',
+  'test-german-vocab-note-links-contract.js',
   'test-front-hint-shortcuts.js',
   'test-hint-reveal-keyboard-contract.js',
   'test-shared-lifecycle-contract.js',

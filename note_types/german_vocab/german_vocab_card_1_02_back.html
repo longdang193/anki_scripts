@@ -357,7 +357,8 @@
     if (window.AnkiNoteLinkerIsActive) return;
     const renderLinks = () => {
       document.querySelectorAll(".linkRender").forEach((el) => {
-        el.innerHTML = el.innerHTML.replace(
+        const original = el.innerHTML;
+        const rendered = original.replace(
           /\[((?:[^\[]|\\\[)*)\|nid(\d{13})\]/g,
           (match, title, nid) => {
             title = title.replace(/\\\[/g, "[");
@@ -381,6 +382,7 @@
             return `<a class="noteLink" href="${href}">${title}</a>`;
           }
         );
+        if (rendered !== original) el.innerHTML = rendered;
       });
     };
 
