@@ -33,6 +33,18 @@ const mermaidStub = `
   };
 `;
 
+const processedPlaceholderMermaidStub = `
+  globalThis.mermaid = {
+    initialize() {},
+    render(_id, source) {
+      const label = source.includes("ANKI_CLOZE_1_P") ? "ANKI_CLOZE_1_P" : "...";
+      return Promise.resolve({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + label + '</text></g></g></svg>'
+      });
+    }
+  };
+`;
+
 const cleanupRegressionMermaidStub = `
   globalThis.mermaid = {
     initialize() {},
@@ -134,6 +146,33 @@ async function run() {
     );
     await diagramPage.close();
 
+    const processedPlaceholderPage = await browser.newPage();
+    await processedPlaceholderPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: processedPlaceholderMermaidStub });
+    });
+    await setCard(
+      processedPlaceholderPage,
+      '<div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[Answer [...]]</code></pre></div>'
+    );
+    await processedPlaceholderPage.addScriptTag({ content: renderer });
+    await processedPlaceholderPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").count(),
+      1,
+      "processed front-side cloze placeholders must be marked inside Mermaid SVG"
+    );
+    assert.equal(
+      await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").textContent(),
+      "...",
+      "processed front-side cloze placeholders must keep Mermaid-safe ellipsis text"
+    );
+    assert.match(
+      await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").getAttribute("style"),
+      /fill:\s*rgb\(255,\s*69,\s*0\)/,
+      "processed front-side cloze placeholders must use the TF orange-red color"
+    );
+    await processedPlaceholderPage.close();
+
     const rawMarkerPage = await browser.newPage();
     await rawMarkerPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
@@ -207,7 +246,7 @@ async function run() {
         const styles = getComputedStyle(element);
         return element.namespaceURI === "http://www.w3.org/2000/svg" ? styles.fill : styles.color;
       }),
-      "rgb(255, 87, 34)",
+      "rgb(255, 69, 0)",
       "hidden cloze placeholders must use the orange-red accent"
     );
     await ownershipFrontPage.close();

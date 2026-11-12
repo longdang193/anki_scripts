@@ -96,9 +96,17 @@
       const processedClozes = currentClozeTexts.length
         ? normalizeProcessedClozes(codeBlock)
         : { source, clozeReplacements: [] };
-      const normalizedSource = document.getElementById("back")
-        ? processedClozes.source
-        : processedClozes.source.replace(/\[\.\.\.\]/g, "...");
+      if (document.getElementById("back")) {
+        return { ...processedClozes, source: processedClozes.source, clozeTexts: [] };
+      }
+
+      let placeholderIndex = processedClozes.clozeReplacements.length;
+      const normalizedSource = processedClozes.source.replace(/\[\.\.\.\]/g, () => {
+        placeholderIndex += 1;
+        const token = `ANKI_CLOZE_${placeholderIndex}_P`;
+        processedClozes.clozeReplacements.push({ token, text: "...", kind: "placeholder" });
+        return token;
+      });
       return { ...processedClozes, source: normalizedSource, clozeTexts: [] };
     }
 
@@ -181,7 +189,7 @@
   }
 
   function setPlaceholderStyle(element, darkMode) {
-    const color = darkMode ? "#ffab7a" : "#ff5722";
+    const color = darkMode ? "#ffab7a" : "#ff4500";
 
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");

@@ -20,6 +20,8 @@ const tests = [
   'test-deployment-config.js',
   'test-cloze-anything-block-content.js',
   'test-cloze-anything-marker-alias.js',
+  'test-cloze-anything-profile.js',
+  'test-tf-cloze-runtime-contract.js',
   'test-audio-autoplay-contract.js',
   'test-tf-obsidian-audio-contract.js',
   'test-tf-obsidian-mobile-answer-anchor.js',

@@ -7,7 +7,7 @@
   const PROFILE_REGISTRY = Object.freeze({
     basic: Object.freeze({ id: 'basic', strategy: 'occurrence', renderer: 'plain' }),
     speaking: Object.freeze({ id: 'speaking', strategy: 'blur-item', renderer: 'blur' }),
-    tf: Object.freeze({ id: 'tf', strategy: 'group', renderer: 'plain' }),
+    tf: Object.freeze({ id: 'tf', strategy: 'occurrence', renderer: 'plain' }),
     legacy: Object.freeze({ id: 'legacy', strategy: 'none', renderer: 'legacy' })
   });
 

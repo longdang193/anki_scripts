@@ -96,7 +96,7 @@ targets:
   - durable output identity: `packages/cloze_anything/mockup.html`.
   - independent review: Not applicable: user approved direction directly.
   - gate state: complete.
-- scenario tested: Basic_with_cloze card with three same-number occurrences; True/False group; Speaking blur-item; desktop button, direct cloze click, `L`, mobile layout, and answer transition.
+- scenario tested: Basic_with_cloze card with three same-number occurrences; True/False occurrence reveal; Speaking blur-item; desktop button, direct cloze click, `L`, mobile layout, and answer transition.
 - observed result: one shared `next()` path handled all question-state transitions; native hidden-unit buttons and progress state worked across profiles.
 - accepted behavior: source-order occurrence reveal; profile-specific unit derivation; final `Show answer` transition; no decorative SVG or animation.
 - rejected behavior: separate per-card controllers; reveal-all button dead end; cloze-number-only ordering; profile-specific keyboard handlers.

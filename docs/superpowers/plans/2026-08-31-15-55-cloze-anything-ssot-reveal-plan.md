@@ -24,7 +24,7 @@ targets:
 
 ## Goal
 
-Replace split cloze reveal behavior with one deployed runtime and one declarative profile contract. Preserve legacy behavior for templates that have not migrated, while enabling source-order occurrence reveal for `Basic_with_cloze`, blur-item reveal for speaking cards, and grouped reveal for True/False cards.
+Replace split cloze reveal behavior with one deployed runtime and one declarative profile contract. Preserve legacy behavior for templates that have not migrated, while enabling source-order occurrence reveal for `Basic_with_cloze` and True/False cards, and blur-item reveal for speaking cards.
 
 ## Key Deliverables
 
@@ -190,7 +190,7 @@ Replace split cloze reveal behavior with one deployed runtime and one declarativ
 **Steps:**
 
 1. Add `test-cloze-anything-contract.js` to `tests/run-all-tests.js` and run `node tests/run-all-tests.js`.
-2. Use the mockup to test Basic_with_cloze duplicate `c1` occurrences, TF group reveal, speaking blur-item reveal, mobile action reachability, focus visibility, live-region updates, and `L` behavior.
+2. Use the mockup to test Basic_with_cloze duplicate `c1` occurrences, TF occurrence reveal, speaking blur-item reveal, mobile action reachability, focus visibility, live-region updates, and `L` behavior.
 3. Use AnkiConnect `guiCurrentCard` and `modelTemplates` plus card preview state to verify representative migrated cards and question/answer output, including card `1787051745450`.
 4. Capture a plain-profile network log proving no blur exclusion fetch; capture a blur-profile log proving one cached fetch at most.
 5. Inspect controller event attachment count after repeated renders and confirm one action transition per input.
