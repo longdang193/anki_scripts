@@ -26,7 +26,7 @@
 
 .card img {
   display: block;          /* Removes inline spacing, enables margin auto */
-  max-width: 800px;        /* Limit width */
+  max-width: 100%;         /* Keep media inside the card */
   max-height: 800px;       /* Limit height */
   height: auto;            /* Maintain aspect ratio */
   margin-left: auto;       /* Center horizontally */
@@ -35,13 +35,11 @@
 
 .current-cloze {
   color: orangered;
-  font-weight: ;
 }
 
 .cloze {
     background-color: rgba(255, 255, 0, 0);  /* Transparent background */
     border-radius: 3px; /* Slight rounding of corners */
-    font-weight: ;  /* Makes the text bold */
     color: inherit; /* Inherits the default text color */
     text-decoration: underline;  /* Underlines the text */
     text-decoration-color: rgba(255, 204, 0, 0.8);  /* Yellow underline with opacity */
@@ -67,7 +65,27 @@
   line-height: 1.2;
 }
 
+#back #cloze > .tf-answer-block > hr:first-child {
+  display: block;
+}
 
+#back #cloze > .tf-answer-block > #answer {
+  display: none;
+}
+
+.mobile #back #cloze > .tf-answer-block > hr:first-child,
+.iphone #back #cloze > .tf-answer-block > hr:first-child,
+.ipad #back #cloze > .tf-answer-block > hr:first-child,
+.android #back #cloze > .tf-answer-block > hr:first-child {
+  display: none;
+}
+
+.mobile #back #cloze > .tf-answer-block > #answer,
+.iphone #back #cloze > .tf-answer-block > #answer,
+.ipad #back #cloze > .tf-answer-block > #answer,
+.android #back #cloze > .tf-answer-block > #answer {
+  display: block;
+}
 
 .tags {
 	color: black;
@@ -95,17 +113,13 @@
 
 table th, table td {
     border: 0.5px dashed; /* Border for table cells */
-    text-align: ;
 		padding: 5px; /* Space inside cells */
 }
 
 /* Base styles for <pre> and <code> */
 pre, code {
-    background-color: ;   /* light background */
     font-family: 'Consolas', monospace;
-    padding: px px;
     border-radius: 4px;
-    font-size: ;   /* adjust as needed */
     line-height: 1.4;
 }
 

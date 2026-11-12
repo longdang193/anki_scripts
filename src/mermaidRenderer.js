@@ -1,7 +1,22 @@
 (() => {
   const selector = "pre > code.mermaid, pre > code.language-mermaid";
-  const rawClozePattern = /\(\(c\d+::[\s\S]*?\)\)|\|\(c\d+::[\s\S]*?\|\)|INSTARTc\d+::[\s\S]*?::INEND|INSTARTc\d+::[\s\S]*?INEND/;
   const rawClozeGlobalPattern = /\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)::INEND|INSTARTc(\d+)::([\s\S]*?)INEND/g;
+  const mermaidLayoutMarker = "\u2060";
+  const mermaidEntityMap = {
+    "#": "#35;",
+    "&": "#38;",
+    "<": "#60;",
+    ">": "#62;",
+    '"': "#34;",
+    "'": "#39;",
+    "[": "#91;",
+    "]": "#93;",
+    "|": "#124;",
+    ";": "#59;",
+    ":": "#58;",
+    "(": "#40;",
+    ")": "#41;",
+  };
   const darkModeSelector = [
     "html.nightMode",
     "body.nightMode",
@@ -34,6 +49,19 @@
     };
   }
 
+  function encodeMermaidLayoutText(text) {
+    return [...text].map((character) => mermaidEntityMap[character] || character).join("");
+  }
+
+  function createBackClozeReplacement(content) {
+    return {
+      sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(content)}${mermaidLayoutMarker}`,
+      token: `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`,
+      text: content,
+      highlight: true,
+    };
+  }
+
   function normalizeRawClozes(source) {
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
@@ -56,12 +84,11 @@
           clozeReplacements.push({ token, text: "...", kind: "placeholder" });
           return token;
         }
-        if (!isOwnedByCard) return content;
+        if (!isOwnedByCard) return encodeMermaidLayoutText(content);
 
-        clozeIndex += 1;
-        const token = `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
-        clozeReplacements.push({ token, text: content, highlight: true });
-        return token;
+        const replacement = createBackClozeReplacement(content);
+        clozeReplacements.push(replacement);
+        return replacement.sourceToken;
       }
     );
 
@@ -71,6 +98,7 @@
   function normalizeProcessedClozes(codeBlock) {
     const sourceClone = codeBlock.cloneNode(true);
     const clozeReplacements = [];
+    const isBack = Boolean(document.getElementById("back"));
     let clozeIndex = 0;
 
     for (const element of sourceClone.querySelectorAll(".current-cloze")) {
@@ -78,9 +106,13 @@
       if (!content) continue;
 
       clozeIndex += 1;
-      const token = `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
-      element.textContent = token;
-      clozeReplacements.push({ token, text: content, highlight: true });
+      const replacement = isBack
+        ? createBackClozeReplacement(content)
+        : `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
+      element.textContent = isBack ? replacement.sourceToken : replacement;
+      clozeReplacements.push(
+        isBack ? replacement : { token: replacement, text: content, highlight: true }
+      );
     }
 
     return { source: sourceClone.textContent.trim(), clozeReplacements };
@@ -92,20 +124,27 @@
       .filter(Boolean);
     const source = codeBlock.textContent.trim();
 
-    if (!rawClozePattern.test(source)) {
-      const processedClozes = currentClozeTexts.length
-        ? normalizeProcessedClozes(codeBlock)
-        : { source, clozeReplacements: [] };
-      const normalizedSource = document.getElementById("back")
-        ? processedClozes.source
-        : processedClozes.source.replace(/\[\.\.\.\]/g, "...");
-      return { ...processedClozes, source: normalizedSource, clozeTexts: [] };
+    const processedClozes = currentClozeTexts.length
+      ? normalizeProcessedClozes(codeBlock)
+      : { source, clozeReplacements: [] };
+    const rawClozes = normalizeRawClozes(processedClozes.source);
+    const clozeReplacements = [
+      ...processedClozes.clozeReplacements,
+      ...rawClozes.clozeReplacements,
+    ];
+
+    if (document.getElementById("back")) {
+      return { source: rawClozes.source, clozeReplacements, clozeTexts: currentClozeTexts };
     }
 
-    return {
-      ...normalizeRawClozes(source),
-      clozeTexts: currentClozeTexts,
-    };
+    let placeholderIndex = clozeReplacements.length;
+    const normalizedSource = rawClozes.source.replace(/\[\.\.\.\]/g, () => {
+      placeholderIndex += 1;
+      const token = `ANKI_CLOZE_${placeholderIndex}_P`;
+      clozeReplacements.push({ token, text: "...", kind: "placeholder" });
+      return token;
+    });
+    return { source: normalizedSource, clozeReplacements, clozeTexts: currentClozeTexts };
   }
 
   let mermaidRuntimePromise;
@@ -161,27 +200,29 @@
   }
 
   function setHighlightStyle(element, darkMode) {
-    const color = darkMode ? "#ff8a8a" : "#b00020";
-    const underline = darkMode ? "#ff6b6b" : "#b00020";
+    const color = darkMode ? "#ff8a8a" : "#ff4500";
+    const underline = darkMode ? "#ff6b6b" : "#ff4500";
+    const label = element.closest(".nodeLabel, .cluster-label, .label");
+    const isWholeLabel = label && label.textContent.trim() === element.textContent.trim();
 
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");
-      element.style.setProperty("font-weight", "700", "important");
-      element.style.setProperty("white-space", "nowrap", "important");
+      element.style.setProperty("font-weight", "normal", "important");
+      if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
       return;
     }
 
     element.style.setProperty("color", color, "important");
-    element.style.setProperty("font-weight", "700", "important");
+    element.style.setProperty("font-weight", "normal", "important");
     element.style.setProperty("text-decoration", "underline", "important");
     element.style.setProperty("text-decoration-color", underline, "important");
     element.style.setProperty("text-decoration-thickness", "2px", "important");
     element.style.setProperty("text-underline-offset", "3px", "important");
-    element.style.setProperty("white-space", "nowrap", "important");
+    if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
   }
 
   function setPlaceholderStyle(element, darkMode) {
-    const color = darkMode ? "#ffab7a" : "#ff5722";
+    const color = darkMode ? "#ffab7a" : "#ff4500";
 
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");
@@ -195,17 +236,30 @@
     element.style.setProperty("white-space", "nowrap", "important");
   }
 
-  function cleanupMermaidArtifacts() {
-    for (const element of document.querySelectorAll('[id^="anki-mermaid-"]')) {
-      if (!element.closest(".mermaid")) element.remove();
+  function cleanupMermaidArtifacts(container, renderId) {
+    if (container?.isConnected) container.remove();
+
+    const renderedSvg = renderId ? document.getElementById(renderId) : null;
+    if (!renderedSvg) return;
+
+    const wrapper = renderedSvg.parentElement;
+    if (wrapper?.firstElementChild === renderedSvg && wrapper.children.length === 1) {
+      wrapper.remove();
+      return;
     }
+
+    renderedSvg.remove();
   }
 
   function centerClozeLabel(mark) {
+    const label = mark.closest(".nodeLabel, .cluster-label, .label");
+    if (!label || label.textContent.trim() !== mark.textContent.trim()) return;
+
     const foreignObject = mark.closest("foreignObject");
     const labelContent = foreignObject?.firstElementChild;
     if (!labelContent) return;
 
+    labelContent.style.setProperty("display", "block", "important");
     labelContent.style.setProperty("width", "100%", "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("text-align", "center", "important");
@@ -247,6 +301,8 @@
   }
 
   function replaceTextTokens(container, replacements, darkMode) {
+    const replacedTexts = new Set();
+
     for (const replacement of replacements) {
       const walker = document.createTreeWalker(container, 4);
       const textNodes = [];
@@ -254,7 +310,13 @@
 
       for (const textNode of textNodes) {
         const value = textNode.nodeValue || "";
-        const index = value.indexOf(replacement.token);
+        const tokens = [replacement.token, replacement.sourceToken].filter(Boolean);
+        const matches = tokens
+          .map((token) => ({ token, index: value.indexOf(token) }))
+          .filter(({ index }) => index >= 0)
+          .sort((left, right) => left.index - right.index);
+        const match = matches[0];
+        const index = match?.index ?? -1;
         if (index < 0) continue;
 
         const fragment = document.createDocumentFragment();
@@ -272,13 +334,16 @@
           setHighlightStyle(mark, darkMode);
         }
         fragment.appendChild(mark);
-        if (index + replacement.token.length < value.length) {
-          fragment.appendChild(document.createTextNode(value.slice(index + replacement.token.length)));
+        if (index + match.token.length < value.length) {
+          fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
         centerClozeLabel(mark);
+        replacedTexts.add(replacement.text);
       }
     }
+
+    return replacedTexts;
   }
 
   function highlightClozeText(container, clozeTexts, darkMode) {
@@ -308,7 +373,6 @@
   }
 
   async function renderMermaidBlocks() {
-    cleanupMermaidArtifacts();
     const codeBlocks = [...document.querySelectorAll(selector)];
     if (!codeBlocks.length) return;
 
@@ -334,14 +398,15 @@
       container.className = "mermaid";
       container.style.maxWidth = "100%";
       container.style.overflowX = "auto";
+      const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
       try {
-        const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const result = await mermaid.render(renderId, source);
         if (!result?.svg || !result.svg.includes("<svg")) throw new Error("Mermaid returned invalid SVG");
         container.innerHTML = result.svg;
-        replaceTextTokens(container, clozeReplacements, darkMode);
-        if (!clozeReplacements.length) highlightClozeText(container, clozeTexts, darkMode);
+        const replacedTexts = replaceTextTokens(container, clozeReplacements, darkMode);
+        const fallbackTexts = clozeTexts.filter((text) => !replacedTexts.has(text));
+        if (fallbackTexts.length) highlightClozeText(container, fallbackTexts, darkMode);
 
         const parent = codeBlock.parentElement;
         if (!parent) continue;
@@ -349,6 +414,7 @@
         codeBlock.dataset.mermaidRendered = "true";
       } catch (error) {
         console.error("Mermaid block rendering failed", error);
+        cleanupMermaidArtifacts(container, renderId);
       }
 
       const svg = container.querySelector("svg");
@@ -357,7 +423,42 @@
     }
   }
 
-  renderMermaidBlocks().catch((error) => {
-    console.error("Mermaid rendering failed", error);
-  });
+  const rendererState = globalThis.__ankiMermaidRendererState || {
+    pending: false,
+    promise: null,
+    renderTask: null,
+    listener: null,
+  };
+  globalThis.__ankiMermaidRendererState = rendererState;
+  rendererState.renderTask = renderMermaidBlocks;
+
+  const requestRender = () => {
+    if (rendererState.promise) {
+      rendererState.pending = true;
+      return rendererState.promise;
+    }
+
+    rendererState.promise = (async () => {
+      do {
+        rendererState.pending = false;
+        const task = rendererState.renderTask;
+        if (task) await task();
+      } while (rendererState.pending);
+    })()
+      .catch((error) => {
+        console.error("Mermaid rendering failed", error);
+      })
+      .finally(() => {
+        rendererState.promise = null;
+      });
+
+    return rendererState.promise;
+  };
+
+  rendererState.requestRender = requestRender;
+  if (!rendererState.listener) {
+    rendererState.listener = () => rendererState.requestRender();
+    document.addEventListener("anki:cloze-content-updated", rendererState.listener);
+  }
+  requestRender();
 })();

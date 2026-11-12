@@ -46,14 +46,20 @@ const concealWord = (word, revealedIndices) => {
 };
 
 const addRevealListeners = () => {
+  const cleanups = [];
   document.querySelectorAll(".concealed-char").forEach((span) => {
-    span.addEventListener("click", function handler() {
+    const handler = () => {
       span.textContent = span.dataset.char;
       span.classList.add("revealed-char");
       span.removeEventListener("click", handler);
-    });
+    };
+    span.addEventListener("click", handler);
+    cleanups.push(() => span.removeEventListener("click", handler));
   });
+  return () => cleanups.forEach((cleanup) => cleanup());
 };
+
+const revealClickRegistry = new WeakMap();
 
 const concealWords = (fieldId, dataCache) => {
   const container = document.getElementById(fieldId);
@@ -186,15 +192,27 @@ export function initConcealWords({
   if (!dataCache || !fieldIds.length) return;
 
   fieldIds.forEach(id => concealWords(id, dataCache));
-  addRevealListeners();
+  const revealCleanup = addRevealListeners();
 
   const hintBtn = document.getElementById(hintButtonId);
+  let clickCleanup = null;
+  let keyboardCleanup = null;
   if (hintBtn) {
-    hintBtn.addEventListener("click", () => revealNextHint(hintButtonId));
+    revealClickRegistry.get(hintBtn)?.();
+    const clickHandler = () => revealNextHint(hintButtonId);
+    hintBtn.addEventListener("click", clickHandler);
+    clickCleanup = () => hintBtn.removeEventListener("click", clickHandler);
+    revealClickRegistry.set(hintBtn, clickCleanup);
+    if (keyboardKey) keyboardCleanup = setupKeyboardShortcut(hintBtn, keyboardKey);
   }
 
-  if (hintBtn && keyboardKey) {
-    setupKeyboardShortcut(hintBtn, keyboardKey);
-  }
+  return () => {
+    revealCleanup();
+    clickCleanup?.();
+    keyboardCleanup?.();
+    if (hintBtn && revealClickRegistry.get(hintBtn) === clickCleanup) {
+      revealClickRegistry.delete(hintBtn);
+    }
+  };
 }
 

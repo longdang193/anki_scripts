@@ -50,7 +50,7 @@ export { loadExcludeWords, clearExcludeWordsCache, setDefaultExcludeWords };
 
 const DEFAULT_KEYBOARD_KEY = "l";
 const DEFAULT_STEP = 1;
-const DEFAULT_EXCLUDE_FILE = "_gv_blur-exclude-words.txt";
+const DEFAULT_EXCLUDE_FILE = "_blur-exclude-words.txt";
 const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
 const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
 const TOKEN_SPLIT_RX = /__HINT_TOOLTIP_\d+__|\s+|(?:(?!__HINT_TOOLTIP_\d+__)[^\s])+/g;
@@ -299,7 +299,9 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
   }
 
   // If no hide tokens, rely on CSS blur (Card 1 style) - nothing more to do
-  if (hideTokens.size === 0) return keyboardCleanup;
+  if (hideTokens.size === 0) {
+    return () => keyboardCleanup?.();
+  }
 
   // Build regex to match hide tokens
   let wordRegex;
@@ -310,7 +312,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
     );
   } catch (e) {
     console.error("hintReveal (show-all): failed to build regex:", e);
-    return keyboardCleanup;
+    return () => keyboardCleanup?.();
   }
 
   // Process containers - wrap matching words in concealed spans
@@ -539,9 +541,11 @@ function initProgressiveMode(
   const cachedButton = buttonSelector ? document.querySelector(buttonSelector) : null;
 
   if (cachedButton) {
-    cachedButton.addEventListener("click", () => {
+    const buttonHandler = () => {
       revealAllWords(normalizedStep);
-    });
+    };
+    cachedButton.addEventListener("click", buttonHandler);
+    clickCleanups.push(() => cachedButton.removeEventListener("click", buttonHandler));
   }
 
   // Keyboard handler - advance one step in progressive mode
@@ -630,10 +634,12 @@ export async function initHintReveal({
         }, keyboardKey)
       : null;
 
-  // Get hide targets from data cache
+  // Get hide targets from the canonical cache, with listening's dedicated owner as fallback.
   const dataCache = document.querySelector("#gv-data-cache");
+  const hideData = document.querySelector("#toHideData");
   const readValue = (key) =>
-    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() ||
+    (key === "hide_1" ? hideData?.textContent.trim() || "" : "");
 
   const hideTokens = new Set();
   hideTargets.forEach(({ field, optional }) => {
@@ -648,6 +654,7 @@ export async function initHintReveal({
     }
   });
 
+  // Route to appropriate mode and return combined cleanup
   if (mode === "show-all") {
     return initShowAllMode(containers, hideTokens, keyboardKey);
   }
@@ -671,7 +678,7 @@ export async function initHintReveal({
       )
     : new Set();
 
-  // Route to appropriate mode and return combined cleanup
+  // Progressive mode (default)
   const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
 
   if (cachedButton) {

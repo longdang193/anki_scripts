@@ -19,20 +19,24 @@ assert.match(player, /if \(!item\.container\?\.isConnected\) item\.cleanup\?\.\(
   "disconnected player containers must be torn down");
 assert.match(player, /let killed = false;\s*function killSelf\(\) \{\s*if \(killed\) return;/s,
   "instance teardown must be idempotent");
-assert.match(player, /while \(S\.cleanups\.length\)/,
-  "teardown must release registered listeners before destroying WaveSurfer");
-assert.match(player, /registerCancel:\s*\(cancel\) => addCleanup\(cancel\)/,
-  "local waveform requests must be owned by instance teardown");
+assert.match(player, /drainCleanups\(S\.cleanups\)/,
+  "full teardown must release registered card listeners");
+assert.match(player, /drainCleanups\(S\.waveCleanups\)/,
+  "wave teardown must release player-owned listeners before destroying WaveSurfer");
+assert.match(player, /registerCancel:\s*\(cancel\) => addWaveCleanup\(cancel\)/,
+  "local waveform requests must be owned by player teardown");
 assert.match(player, /xhr\.abort\(\)/,
   "local waveform requests must be cancellable during card transitions");
 assert.match(player, /if \(!isActive\(\) \|\| error\?\.name === "AbortError"\) return;/,
   "stale or cancelled waveform loads must not restart fallback work");
 assert.match(player, /URL\.revokeObjectURL\(mediaSrc\)/,
   "teardown must release blob-backed media URLs");
-assert.match(player, /addCleanup\(\(\) => removeEventListener\("pagehide", handlePageHide\)\)/,
-  "card teardown must remove its pagehide listener");
-assert.match(player, /S\._kill\?\.\(\);\s*S\.ws = null;\s*S\.regions = null;\s*S\.region = null;\s*S\.audio = null;/s,
-  "loadNewAudio must tear down the current instance before rebuilding it");
+assert.match(player, /addWaveCleanup\(\(\) => removeEventListener\("pagehide", handlePageHide\)\)/,
+  "wave teardown must remove its pagehide listener");
+assert.match(player, /S\._reloadWave\?\.\(\);\s*S\.ws = null;\s*S\.regions = null;\s*S\.region = null;\s*S\.audio = null;/s,
+  "loadNewAudio must tear down only the current waveform before rebuilding it");
+assert.doesNotMatch(player, /function loadNewAudio\(newUrl\)[\s\S]*?S\._kill\?\.\(\)/,
+  "loadNewAudio must not drain card-level cleanup through S._kill");
 assert.match(player, /activeGen = \(window\.__ankiWaveGen \|\| 0\) \+ 1;\s*window\.__ankiWaveGen = activeGen;/s,
   "loadNewAudio must invalidate late async events from the previous instance");
 assert.doesNotMatch(player, /document\.querySelectorAll\("audio,video"\)/,

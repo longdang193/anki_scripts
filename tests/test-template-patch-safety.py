@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.anki_connect_template_patch import transactional_update
+from tools.anki_connect_template_patch import transactional_update, write_snapshot
 
 
 ORIGINAL = {
@@ -40,6 +40,14 @@ class FakeAnki:
 
 
 class TemplatePatchSafetyTests(unittest.TestCase):
+    def test_snapshot_names_do_not_collide(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            first = write_snapshot("Example", ORIGINAL, snapshot_dir=Path(temp_dir))
+            second = write_snapshot("Example", ORIGINAL, snapshot_dir=Path(temp_dir))
+            self.assertNotEqual(first, second)
+            self.assertTrue(first.exists())
+            self.assertTrue(second.exists())
+
     def test_transaction_writes_snapshot_and_reads_back(self):
         fake = FakeAnki()
         candidate = copy.deepcopy(ORIGINAL)

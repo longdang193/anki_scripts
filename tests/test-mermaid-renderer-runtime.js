@@ -14,7 +14,7 @@ const realMermaidRuntime = fs.readFileSync(
   "utf8"
 );
 const clozeAnythingRuntime = fs.readFileSync(
-  path.join(rootDir, "packages", "cloze_anything", "_cloze_anything_0.4.js"),
+  path.join(rootDir, "packages", "cloze_anything", "_cloze_anything_0.5.js"),
   "utf8"
 );
 
@@ -25,9 +25,33 @@ const mermaidStub = `
       globalThis.__mermaidInitializeOptions.push(options);
     },
     render(_id, source) {
-      const token = source.match(/ANKI_CLOZE_\\d+_[A-Z]*/)?.[0] || "ANKI_CLOZE_1_";
+      const token = source.match(/ANKI_CLOZE_\\d+_[A-Z]*/)?.[0] || source.match(/\\[([^\\]]+)\\]/)?.[1] || "...";
       return Promise.resolve({
       svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + token + '</text></g></g></svg>'
+      });
+    }
+  };
+`;
+
+const processedPlaceholderMermaidStub = `
+  globalThis.mermaid = {
+    initialize() {},
+    render(_id, source) {
+      const label = source.includes("ANKI_CLOZE_1_P") ? "ANKI_CLOZE_1_P" : "...";
+      return Promise.resolve({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + label + '</text></g></g></svg>'
+      });
+    }
+  };
+`;
+
+const cleanupRegressionMermaidStub = `
+  globalThis.mermaid = {
+    initialize() {},
+    render(id, source) {
+      if (source.includes("FAIL")) return Promise.reject(new Error("synthetic render failure"));
+      return Promise.resolve({
+        svg: '<svg id="' + id + '" xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>Stable diagram</text></g></g></svg>'
       });
     }
   };
@@ -52,11 +76,25 @@ const ownershipMermaidStub = `
     render(_id, source) {
       globalThis.__mermaidSources.push(source);
       const tokens = [...source.matchAll(/ANKI_CLOZE_\\d+_[A-Z]*/g)].map((match) => match[0]);
-      const labels = tokens.map((token) =>
+      const labels = (tokens.length ? tokens : [...source.matchAll(/\\[([^\\]]+)\\]/g)].map((match) => match[1])).map((token) =>
         '<g class="node"><g class="nodeLabel"><text>' + token + '</text></g></g>'
       ).join('');
       return Promise.resolve({
         svg: '<svg xmlns="http://www.w3.org/2000/svg">' + labels + '</svg>'
+      });
+    }
+  };
+`;
+
+const syntaxSafeMermaidStub = `
+  globalThis.__syntaxSafeSources = [];
+  globalThis.mermaid = {
+    initialize() {},
+    render(_id, source) {
+      globalThis.__syntaxSafeSources.push(source);
+      const visible = "\\u2060Closing ] bracket | quote \\\" ampersand &\\u2060";
+      return Promise.resolve({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + visible + '</text></g></g></svg>'
       });
     }
   };
@@ -122,6 +160,50 @@ async function run() {
     );
     await diagramPage.close();
 
+    const lightHighlightPage = await browser.newPage();
+    await lightHighlightPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
+    });
+    await setCard(lightHighlightPage, '<div id="back"></div><pre><code class="mermaid">graph TD; A--&gt;B[|(c1::Node|)]</code></pre>');
+    await lightHighlightPage.addScriptTag({ content: renderer });
+    await lightHighlightPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await lightHighlightPage.locator(".anki-mermaid-cloze-text").evaluate((element) => {
+        const styles = getComputedStyle(element);
+        return element.namespaceURI === "http://www.w3.org/2000/svg" ? styles.fill : styles.color;
+      }),
+      "rgb(255, 69, 0)",
+      "revealed Mermaid clozes must use the TF orange-red accent in light mode"
+    );
+    await lightHighlightPage.close();
+
+    const processedPlaceholderPage = await browser.newPage();
+    await processedPlaceholderPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: processedPlaceholderMermaidStub });
+    });
+    await setCard(
+      processedPlaceholderPage,
+      '<div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[Answer [...]]</code></pre></div>'
+    );
+    await processedPlaceholderPage.addScriptTag({ content: renderer });
+    await processedPlaceholderPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").count(),
+      1,
+      "processed front-side cloze placeholders must be marked inside Mermaid SVG"
+    );
+    assert.equal(
+      await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").textContent(),
+      "...",
+      "processed front-side cloze placeholders must keep Mermaid-safe ellipsis text"
+    );
+    assert.match(
+      await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").getAttribute("style"),
+      /fill:\s*rgb\(255,\s*69,\s*0\)/,
+      "processed front-side cloze placeholders must use the TF orange-red color"
+    );
+    await processedPlaceholderPage.close();
+
     const rawMarkerPage = await browser.newPage();
     await rawMarkerPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
@@ -148,6 +230,30 @@ async function run() {
       "only cloze content, not its hint, should be highlighted"
     );
     await rawMarkerPage.close();
+
+    const syntaxSafePage = await browser.newPage();
+    await syntaxSafePage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: syntaxSafeMermaidStub });
+    });
+    await setCard(
+      syntaxSafePage,
+      '<div id="back"></div><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Closing ] bracket | quote " ampersand &amp;::INEND] --&gt; B[Node]</code></pre>'
+    );
+    await syntaxSafePage.addScriptTag({ content: renderer });
+    await syntaxSafePage.waitForSelector(".mermaid svg");
+    const syntaxSafeSource = await syntaxSafePage.evaluate(() => globalThis.__syntaxSafeSources.at(-1));
+    assert.doesNotMatch(
+      syntaxSafeSource,
+      /Closing \] bracket \| quote "/,
+      "Mermaid source must not expose cloze grammar characters directly"
+    );
+    assert.match(syntaxSafeSource, /#93;|#124;|#34;|#38;/, "Mermaid source must encode cloze grammar characters");
+    assert.equal(
+      await syntaxSafePage.locator(".anki-mermaid-cloze-text").textContent(),
+      "Closing ] bracket | quote \" ampersand &",
+      "syntax-safe layout input must preserve the original rendered cloze text"
+    );
+    await syntaxSafePage.close();
 
     const fallbackLabelPage = await browser.newPage();
     await fallbackLabelPage.route("**/_mermaid.min.js", async (route) => {
@@ -195,7 +301,7 @@ async function run() {
         const styles = getComputedStyle(element);
         return element.namespaceURI === "http://www.w3.org/2000/svg" ? styles.fill : styles.color;
       }),
-      "rgb(255, 87, 34)",
+      "rgb(255, 69, 0)",
       "hidden cloze placeholders must use the orange-red accent"
     );
     await ownershipFrontPage.close();
@@ -222,6 +328,62 @@ async function run() {
     );
     await ownershipBackPage.close();
 
+    const mixedOwnershipPage = await browser.newPage();
+    await mixedOwnershipPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: ownershipMermaidStub });
+    });
+    await setCard(
+      mixedOwnershipPage,
+      '<div id="back"></div><div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Raw owned::INEND] --&gt; B[<span class="current-cloze">Processed owned</span>] --&gt; C[Processed owned]</code></pre></div>'
+    );
+    await mixedOwnershipPage.addScriptTag({ content: renderer });
+    await mixedOwnershipPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await mixedOwnershipPage.locator(".anki-mermaid-cloze-text").count(),
+      2,
+      "mixed raw and processed clozes must both be highlighted"
+    );
+    assert.equal(
+      await mixedOwnershipPage.locator(".node").nth(2).locator(".anki-mermaid-cloze-text").count(),
+      0,
+      "repeated text outside the processed cloze owner must remain unhighlighted"
+    );
+    await mixedOwnershipPage.close();
+
+    const mixedSuccessPage = await browser.newPage();
+    await mixedSuccessPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: cleanupRegressionMermaidStub });
+    });
+    await setCard(
+      mixedSuccessPage,
+      '<pre><code class="mermaid">flowchart LR; A[Stable]</code></pre>' +
+        '<pre><code class="mermaid">flowchart LR; A[FAIL]</code></pre>'
+    );
+    await mixedSuccessPage.addScriptTag({ content: renderer });
+    await mixedSuccessPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await mixedSuccessPage.locator(".mermaid svg").count(),
+      1,
+      "a later failed block must not remove an earlier successful diagram"
+    );
+    await mixedSuccessPage.close();
+
+    const repeatedRenderPage = await browser.newPage();
+    await repeatedRenderPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: cleanupRegressionMermaidStub });
+    });
+    await setCard(repeatedRenderPage, '<pre><code class="mermaid">flowchart LR; A[Stable]</code></pre>');
+    await repeatedRenderPage.addScriptTag({ content: renderer });
+    await repeatedRenderPage.waitForSelector(".mermaid svg");
+    await repeatedRenderPage.addScriptTag({ content: renderer });
+    await repeatedRenderPage.waitForTimeout(50);
+    assert.equal(
+      await repeatedRenderPage.locator(".mermaid svg").count(),
+      1,
+      "re-running the renderer must preserve an already-rendered diagram"
+    );
+    await repeatedRenderPage.close();
+
     const retryPage = await browser.newPage();
     let retryRequests = 0;
     await retryPage.route("**/_mermaid.min.js", async (route) => {
@@ -244,6 +406,32 @@ async function run() {
       0
     );
     await retryPage.close();
+
+    const realFailurePage = await browser.newPage();
+    await realFailurePage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(realFailurePage, '<pre><code class="mermaid">flowchart LR; A[</code></pre>');
+    await realFailurePage.addScriptTag({ content: renderer });
+    await realFailurePage.waitForTimeout(150);
+    assert.equal(
+      await realFailurePage.locator('svg[id^="anki-mermaid-"]').count(),
+      0,
+      "failed renders must remove Mermaid error SVGs from the document"
+    );
+    assert.equal(
+      await realFailurePage.locator('[id^="danki-mermaid-"]').count(),
+      0,
+      "failed renders must remove their Mermaid error wrappers"
+    );
+    await realFailurePage.addScriptTag({ content: renderer });
+    await realFailurePage.waitForTimeout(150);
+    assert.equal(
+      await realFailurePage.locator('svg[id^="anki-mermaid-"]').count(),
+      0,
+      "repeated failed renders must not accumulate Mermaid error SVGs"
+    );
+    await realFailurePage.close();
 
     const narrowPage = await browser.newPage({ viewport: { width: 360, height: 640 } });
     await narrowPage.route("**/_mermaid.min.js", async (route) => {
@@ -275,6 +463,78 @@ async function run() {
       "desktop diagrams should preserve their intrinsic SVG width instead of stretching to the card width"
     );
     await intrinsicSizePage.close();
+
+    const clozeSizingPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await clozeSizingPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      clozeSizingPage,
+      '<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Node::INEND] --&gt; B[Node]</code></pre></div>'
+    );
+    await clozeSizingPage.addScriptTag({ content: renderer });
+    await clozeSizingPage.waitForSelector(".mermaid svg");
+    const clozeNodeWidths = await clozeSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map((node) => node.getBoundingClientRect().width)
+    );
+    const clozeLabelOverflow = await clozeSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".anki-mermaid-cloze-text")].map((mark) => ({
+        scrollWidth: mark.scrollWidth,
+        clientWidth: mark.clientWidth,
+      }))
+    );
+    assert.ok(
+      Math.abs(clozeNodeWidths[0] - clozeNodeWidths[1]) <= 1,
+      "back-side cloze nodes must use the actual text width for Mermaid layout"
+    );
+    assert.ok(
+      clozeLabelOverflow.every(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth + 1),
+      "back-side highlighted cloze text must fit its Mermaid label box"
+    );
+    await clozeSizingPage.close();
+
+    const processedClozeSizingPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await processedClozeSizingPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      processedClozeSizingPage,
+      '<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[<span class="current-cloze">Node</span>] --&gt; B[Node]</code></pre></div>'
+    );
+    await processedClozeSizingPage.addScriptTag({ content: renderer });
+    await processedClozeSizingPage.waitForSelector(".mermaid svg");
+    const processedClozeNodeWidths = await processedClozeSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map((node) => node.getBoundingClientRect().width)
+    );
+    assert.ok(
+      Math.abs(processedClozeNodeWidths[0] - processedClozeNodeWidths[1]) <= 1,
+      "processed back-side cloze nodes must use the actual text width for Mermaid layout"
+    );
+    await processedClozeSizingPage.close();
+
+    const partialSizingPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await partialSizingPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      partialSizingPage,
+      '<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[Find INSTARTc1::consistent patterns::INEND] --&gt; B[Find consistent patterns]</code></pre></div>'
+    );
+    await partialSizingPage.addScriptTag({ content: renderer });
+    await partialSizingPage.waitForSelector(".mermaid svg");
+    const partialNodeRects = await partialSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map((node) => {
+        const rect = node.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      })
+    );
+    assert.equal(partialNodeRects.length, 2, "partial-label geometry fixture must render both nodes");
+    assert.ok(
+      Math.abs(partialNodeRects[0].width - partialNodeRects[1].width) <= 1 &&
+        Math.abs(partialNodeRects[0].height - partialNodeRects[1].height) <= 1,
+      "highlighting a partial cloze must not change Mermaid node dimensions"
+    );
+    await partialSizingPage.close();
 
     const graphPage = await browser.newPage({ viewport: { width: 1836, height: 980 } });
     await graphPage.route("**/_mermaid.min.js", async (route) => {
@@ -387,10 +647,20 @@ async function run() {
       [...document.querySelectorAll(".anki-mermaid-cloze-text")].map((mark) => {
         const markRect = mark.getBoundingClientRect();
         const foreignObjectRect = mark.closest("foreignObject").getBoundingClientRect();
+        const styles = getComputedStyle(mark);
         return {
           text: mark.textContent,
+          labelText: mark.closest(".nodeLabel, .cluster-label, .label").textContent,
           markRight: markRect.right,
+          markBottom: markRect.bottom,
           foreignObjectRight: foreignObjectRect.right,
+          foreignObjectBottom: foreignObjectRect.bottom,
+          display: styles.display,
+          whiteSpace: styles.whiteSpace,
+          scrollWidth: mark.scrollWidth,
+          clientWidth: mark.clientWidth,
+          scrollHeight: mark.scrollHeight,
+          clientHeight: mark.clientHeight,
         };
       })
     );
@@ -399,7 +669,97 @@ async function run() {
       processedClozeGeometry.every(({ markRight, foreignObjectRight }) => markRight <= foreignObjectRight + 1),
       "ClozeAnything-processed cloze text must remain inside Mermaid foreignObjects"
     );
+    assert.ok(
+      processedClozeGeometry.every(({ markBottom, foreignObjectBottom }) => markBottom <= foreignObjectBottom + 1),
+      "ClozeAnything-processed cloze text must remain vertically inside Mermaid foreignObjects"
+    );
+    assert.ok(
+      processedClozeGeometry.every(({ display }) => display !== "block"),
+      "partial processed clozes must remain inline after Mermaid layout"
+    );
+    assert.ok(
+      processedClozeGeometry
+        .filter(({ labelText, text }) => labelText.trim() !== text.trim())
+        .every(({ whiteSpace }) => whiteSpace !== "nowrap"),
+      "partial processed clozes must preserve Mermaid wrapping"
+    );
+    assert.ok(
+      processedClozeGeometry.every(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) =>
+        scrollWidth <= clientWidth + 1 && scrollHeight <= clientHeight + 1
+      ),
+      "processed cloze marks must not overflow their rendered label boxes"
+    );
     await processedClozePage.close();
+
+    const revealPage = await browser.newPage();
+    await revealPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: ownershipMermaidStub });
+    });
+    await setCard(
+      revealPage,
+      `<button id="cloze-action" type="button">Reveal next</button><div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Stable diagram::INEND]--&gt;B[Other node]</code></pre></div>`
+    );
+    await revealPage.addScriptTag({ content: clozeAnythingRuntime });
+    for (let index = 0; index < 6; index += 1) {
+      await revealPage.addScriptTag({ content: renderer });
+    }
+    await revealPage.waitForSelector(".mermaid svg");
+    const initialRevealRenderCount = await revealPage.evaluate(() => globalThis.__mermaidSources?.length || 0);
+    await revealPage.locator("#cloze-action").click();
+    await revealPage.waitForTimeout(150);
+    assert.equal(
+      await revealPage.locator(".mermaid svg").count(),
+      1,
+      "revealing a cloze must preserve a rendered Mermaid diagram"
+    );
+    assert.equal(
+      await revealPage.locator(".cloze-anything-hidden").count(),
+      0,
+      "revealing a cloze must update the Mermaid source"
+    );
+    assert.equal(
+      await revealPage.evaluate(() => globalThis.__mermaidSources?.length || 0),
+      initialRevealRenderCount + 1,
+      "one cloze refresh event must trigger one Mermaid render"
+    );
+    await revealPage.close();
+
+    const subgraphLabelPage = await browser.newPage({ viewport: { width: 1214, height: 500 } });
+    await subgraphLabelPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      subgraphLabelPage,
+      `<div id="back"></div><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">flowchart TD
+    subgraph S2[turn INSTARTc2::recurring problems::INEND into INSTARTc2::systemic improvements::INEND]
+        D --&gt; E[INSTARTc2::Learn from recurring issues::INEND]
+        E --&gt; F[Documentation]
+        E --&gt; G[Product feedback]
+        E --&gt; H[Process improvement]
+    end</code></pre></div>`
+    );
+    await subgraphLabelPage.addScriptTag({ content: renderer });
+    await subgraphLabelPage.waitForSelector(".cluster-label");
+    const subgraphLabelGeometry = await subgraphLabelPage.evaluate(() => {
+      const label = document.querySelector(".cluster-label");
+      const foreignObject = label.querySelector("foreignObject").getBoundingClientRect();
+      const content = label.querySelector("foreignObject > div").getBoundingClientRect();
+      return {
+        foreignObjectWidth: foreignObject.width,
+        contentWidth: content.width,
+        foreignObjectCenter: foreignObject.left + foreignObject.width / 2,
+        contentCenter: content.left + content.width / 2,
+      };
+    });
+    assert.ok(
+      Math.abs(subgraphLabelGeometry.contentWidth - subgraphLabelGeometry.foreignObjectWidth) <= 1,
+      "subgraph label content must fill its Mermaid foreignObject"
+    );
+    assert.ok(
+      Math.abs(subgraphLabelGeometry.contentCenter - subgraphLabelGeometry.foreignObjectCenter) <= 1,
+      "subgraph label text must be centered in its Mermaid foreignObject"
+    );
+    await subgraphLabelPage.close();
   } finally {
     await browser.close();
   }

@@ -1,6 +1,7 @@
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
+<div class="gv-back-side">
 <section class="gv-card">
   <header class="gv-word-header linkRender">
     {{edit:word}}
@@ -24,11 +25,15 @@
     {{edit:word_ipa}}
   </section>
 
+  {{#de_1_audio}}
+  <div class="gv-context-audio linkRender">{{de_1_audio}}</div>
+  {{/de_1_audio}}
+
   <section class="gv-section gv-pronunciation linkRender">
     {{word_audio}}
   </section>
 
-  <div class="gv-head-meta">
+<div class="gv-head-meta">
     {{#noun_gender}}
     <section class="gv-section gv-section--gender">
       <span class="gv-section-title">Gender</span>
@@ -60,6 +65,12 @@
     {{/word_inf}}
   </div>
 
+  {{#image}}
+  <section class="gv-section gv-image">
+    <div class="main_image {{Tags}} linkRender">{{edit:image}}</div>
+  </section>
+  {{/image}}
+
   {{#meaning}}
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning</span>
@@ -71,9 +82,6 @@
       <div class="gv-context-line">
         <span class="hide_context linkRender">{{edit:de_1}}</span>
       </div>
-      {{#de_1_audio}}
-      <div class="gv-context-audio linkRender">{{de_1_audio}}</div>
-      {{/de_1_audio}}
     </div>
     {{/de_1}}
     {{#en_1}}
@@ -208,13 +216,6 @@
     <div class="linkRender"></div>
   </section>
   
-
-  {{#image}}
-  <section class="gv-section gv-image">
-    <div class="main_image {{Tags}} linkRender">{{edit:image}}</div>
-  </section>
-  {{/image}}
-
   <section class="gv-section gv-actions">
     <button type="button" class="gv-button" data-dictionary="faztaa">Faztaa</button>
     <button type="button" class="gv-button" data-dictionary="dwds">DWDS</button>
@@ -232,10 +233,12 @@
 </section>
 
 <script type="module">
-  import { boldMatchingContext } from "./_gv_contextHighlighter.js";
-  import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
-  import { initAudioReplay, initPronunciationAutoplay } from "./_gv_audioAutoplay.js";
-  import { applySeparators } from "./_gv_separators.js";
+  import { boldMatchingContext } from "./_contextHighlighter.js";
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { initAudioReplay } from "./_audioAutoplay.js";
+  import { applySeparators } from "./_separators.js";
+
+  initAudioReplay({ selector: ".gv-context-audio, .gv-pronunciation", key: "9" });
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
@@ -250,8 +253,6 @@
   boldMatchingContext(data);
   wrapPronunciations();
   wrapPronunciations(".gv-forms-value");
-  initPronunciationAutoplay({ selector: ".gv-pronunciation" });
-  initAudioReplay({ selector: ".gv-context-audio, .gv-pronunciation", key: "9" });
   applySeparators({
     selector: "[data-separators]",
     itemClass: "gv-separator-item"
@@ -324,7 +325,7 @@
 
 <script>
   document.querySelectorAll(".gv-gender-band").forEach((el) => {
-    el.dataset.gender = (el.textContent || "").trim().toLowerCase();
+    el.dataset.gender = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, "");
   });
 
   (function setupDictionaries() {
@@ -357,7 +358,10 @@
     if (window.AnkiNoteLinkerIsActive) return;
     const renderLinks = () => {
       document.querySelectorAll(".linkRender").forEach((el) => {
-        el.innerHTML = el.innerHTML.replace(
+        if (el.dataset.linksRendered === "true") return;
+        const html = el.innerHTML;
+        if (!/\[((?:[^\[]|\\\[)*)\|nid\d{13}\]/.test(html)) return;
+        el.innerHTML = html.replace(
           /\[((?:[^\[]|\\\[)*)\|nid(\d{13})\]/g,
           (match, title, nid) => {
             title = title.replace(/\\\[/g, "[");
@@ -381,6 +385,7 @@
             return `<a class="noteLink" href="${href}">${title}</a>`;
           }
         );
+        el.dataset.linksRendered = "true";
       });
     };
 
@@ -452,5 +457,6 @@
   initPlayer(cfg);
 </script>
 {{/word_wave}}
+</div>
 </body>
 </html>

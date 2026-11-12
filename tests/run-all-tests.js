@@ -20,13 +20,18 @@ const tests = [
   'test-deployment-config.js',
   'test-cloze-anything-block-content.js',
   'test-cloze-anything-marker-alias.js',
+  'test-cloze-anything-profile.js',
+  'test-tf-cloze-runtime-contract.js',
   'test-audio-autoplay-contract.js',
+  'test-tf-obsidian-audio-contract.js',
+  'test-tf-obsidian-mobile-answer-anchor.js',
   'test-context-highlighter-contract.js',
   'test-pronunciation-tooltips-contract.js',
   'test-module-exports.js',
   'test-separators-contract.js',
   'test-shared-script-exports.js',
   'test-mermaid-renderer-contract.js',
+  'test-tf-obsidian-mermaid-ownership.js',
   'test-tf-sideq-mermaid-contract.js',
   'test-mermaid-renderer-runtime.js',
   'test-matching-auto-mount-contract.js',
@@ -38,10 +43,13 @@ const tests = [
   'test-wavesurfer-first-render-contract.js',
   'test-german-vocab-word-wave-contract.js',
   'test-german-vocab-audio-contract.js',
+  'test-german-vocab-note-links-contract.js',
   'test-front-hint-shortcuts.js',
   'test-hint-reveal-keyboard-contract.js',
+  'test-shared-lifecycle-contract.js',
   'test-german-vocab-listening-gate-contract.js',
-  'test-wavesurfer-active-dom-contract.js'
+  'test-wavesurfer-active-dom-contract.js',
+  'test-template-ownership-contract.js'
 ];
 
 console.log('🧪 Running All Tests\n');

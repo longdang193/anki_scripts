@@ -24,8 +24,10 @@ const deployConfig = JSON.parse(fs.readFileSync(deployConfigPath, 'utf-8'));
 // Build set of all deployed filenames
 const deployedFiles = new Set();
 Object.values(deployConfig.sharedScripts || {}).forEach(name => deployedFiles.add(name));
-Object.values(deployConfig.sharedScriptAliases || {}).flat().forEach(name => deployedFiles.add(name));
 Object.values(deployConfig.sharedStyles || {}).forEach(name => deployedFiles.add(name));
+Object.values(deployConfig.sharedData || {}).forEach(name => deployedFiles.add(name));
+Object.values(deployConfig.sharedScriptAliases || {}).flat().forEach(name => deployedFiles.add(name));
+Object.values(deployConfig.sharedDataAliases || {}).flat().forEach(name => deployedFiles.add(name));
 Object.values(deployConfig.packages || {}).forEach(pkg => {
   if (pkg.scripts) {
     Object.values(pkg.scripts).forEach(name => deployedFiles.add(name));
@@ -34,6 +36,39 @@ Object.values(deployConfig.packages || {}).forEach(pkg => {
     Object.values(pkg.styles).forEach(name => deployedFiles.add(name));
   }
 });
+
+function getConfiguredMappings() {
+  const mappings = [];
+  for (const key of ['sharedScripts', 'sharedStyles', 'sharedData']) {
+    for (const [source, destination] of Object.entries(deployConfig[key] || {})) {
+      mappings.push({ source, destination });
+    }
+  }
+  for (const key of ['sharedScriptAliases', 'sharedDataAliases']) {
+    for (const [source, destinations] of Object.entries(deployConfig[key] || {})) {
+      for (const destination of destinations) mappings.push({ source, destination });
+    }
+  }
+  for (const pkg of Object.values(deployConfig.packages || {})) {
+    for (const section of ['scripts', 'styles']) {
+      for (const [source, destination] of Object.entries(pkg[section] || {})) {
+        mappings.push({ source, destination });
+      }
+    }
+  }
+  return mappings;
+}
+
+function testConfiguredSources() {
+  const errors = [];
+  for (const mapping of getConfiguredMappings()) {
+    const sourcePath = path.join(rootDir, mapping.source);
+    if (!fs.existsSync(sourcePath)) {
+      errors.push(`missing configured source: ${mapping.source} -> ${mapping.destination}`);
+    }
+  }
+  return errors;
+}
 
 /**
  * Extract all import statements from a file
@@ -174,7 +209,8 @@ function runTests() {
   console.log('🧪 Testing Deployment Configuration\n');
   console.log('='.repeat(60));
   
-  const { errors, warnings } = testTemplates();
+  const { errors: templateErrors, warnings } = testTemplates();
+  const errors = [...templateErrors, ...testConfiguredSources()];
   
   console.log('\n' + '='.repeat(60));
   console.log(`\n📊 Results: ${errors.length} error(s), ${warnings.length} warning(s)\n`);

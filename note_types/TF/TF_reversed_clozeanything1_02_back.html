@@ -5,9 +5,11 @@
   <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:Q}}
 
-    <hr>
-
+    <div class="tf-answer-block">
+      <hr>
+      <hr id="answer">
     <div id="boolContainer">{{edit:A}}</div>
+    </div>
   </div>
 </div>
 
@@ -33,6 +35,10 @@
 {{#Obsidian_Link}}
 <div class="obsidian-link-field">{{Obsidian_Link}}</div>
 {{/Obsidian_Link}}
+
+{{#AUDIO}}
+<div id="audiomoney" class="tf-audio-container linkRender">{{AUDIO}}</div>
+{{/AUDIO}}
 
 <hr>
 
@@ -92,3 +98,11 @@
   </div>
 </div>
 {{/wave}}
+
+<script type="module">
+  import { initAudioReplay } from "./_audioAutoplay.js";
+
+  initAudioReplay({ selector: "#audiomoney", key: "9" });
+</script>
+
+<script defer src="_mermaidRenderer_v2.js"></script>

@@ -1,12 +1,11 @@
 {{#reversed_3}}
-<b>TRUE or FALSE? / MC</b><br>
-<script defer src="_cloze_anything_0.4.js"></script>
+<script defer src="_cloze_anything_0.5.js"></script>
 
 <div id="tf-front">
   <div class="clozed-content">
   <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:Q}}
-	  <hr>
+	  <hr id=answer>
 	  {{edit:A}}
   </div>
 </div>
@@ -48,7 +47,8 @@
   <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
   <div id="controls">
     <button id="skipBackwardButton" type="button">-3s (g)</button>
-    <button id="prevMarkButton" type="button">Restart (h)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+
     <button id="playPauseButton" type="button">Play/Pause (k)</button>
     <button id="stopButton" type="button">Stop</button>
 
@@ -66,3 +66,5 @@
 {{/wave}}
 </div>
 {{/reversed_3}}
+
+<script defer src="_mermaidRenderer_v2.js"></script>

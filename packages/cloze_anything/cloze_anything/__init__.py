@@ -54,7 +54,7 @@ def get_cloze_nums(content):
     """
     # Match both ((c1::content)) and |(c1::content|) formats
     match1 = re.findall(r"\(\(c(\d+)::.+?\)\)", content)
-    match2 = re.findall(r"\|\(c(\d+)::.+?\|\\)", content)
+    match2 = re.findall(r"\|\(c(\d+)::.+?\|\)", content)
     all_matches = match1 + match2
     if all_matches:
         cloze_nums = {int(x) for x in all_matches}
@@ -209,47 +209,32 @@ def onBridgeCmd(*args, **kwargs):
     cmd = args[1]
 
     try:
-        # Update the numeric cloze fields to be consisent with the current state of the clozed expression whenever
-        # a blur or key event occurs on the clozed expression field.
-        # - A "blur" command happens when the field loses focus.
-        # - A "key" command happens when the field still has focus but some seconds elapsed since the last key press.
+        # Update the numeric cloze fields to be consistent with the current state
+        # whenever a blur or key event occurs on the clozed expression field.
         if self.note and (cmd.startswith("blur:") or cmd.startswith("key:")):
-            _, field_idx, nid, content = cmd.split(":", 3)
-            field_idx = int(field_idx)
-            try:
-                nid = int(nid)
-            except ValueError:
-                nid = None
-
-            # TODO This doesn't work when adding a note because the new note won't have a note ID.  This means that we can't
-            # ensure consistency between the clozed expression and numeric cloze fields when blur or key events occur.
+            parts = cmd.split(":", 3)
+            if len(parts) != 4:
+                raise ValueError("bridge command must contain four fields")
+            _, field_idx_text, nid_text, content = parts
+            field_idx = int(field_idx_text)
+            nid = int(nid_text) if nid_text else None
 
             if nid and nid == self.note.id:
                 model = self.note.model()
                 current_field_name = model["flds"][field_idx]["name"]
                 if current_field_name.endswith("Cloze"):
                     cloze_nums = get_cloze_nums(content)
-
-                    update_cloze_fields(self, cloze_nums=cloze_nums, cloze_field_name=current_field_name,
-                                        model=model)
-
-                    # Update the numeric cloze fields in the UI by executing a setFields JavaScript command with the note's field values.
-                    # This makes the UI consistent with the note field values we just set above.
-                    # We need to provide the current content when getting the command to set the field names due to a possible a race condition.
-                    # Typing in the field updates the note after a delay.  But losing focus causes a blur event without delay.
-                    # If you type in a field and then immediately hit tab to have the field lose focus, the timing of these two events would result
-                    # in an inconsistent state.
-                    # get_set_fields_command uses the current value of the fields when generating the command.  Due to the field update being delayed,
-                    # this data can be out of date.  The blur command has the most current value, so we override with it.
-                    # We can only execute this command for blur events, not key events.  The reason is that setting the fields causes the editor
-                    # to lose focus, which would be annoying while typing.  We need a way to selectively update fields, but at the moment Anki
-                    # only provides a way to update them all together.
+                    update_cloze_fields(
+                        self,
+                        cloze_nums=cloze_nums,
+                        cloze_field_name=current_field_name,
+                        model=model,
+                    )
                     if cmd.startswith("blur:"):
                         self.web.eval(get_set_fields_command(
                             self, field_overrides={current_field_name: content}))
-    except Exception:
-        # Suppress any exceptions so we don't break Anki.
-        pass
+    except (IndexError, KeyError, TypeError, ValueError) as error:
+        tooltip("Cloze Anything bridge sync failed: {}".format(error))
 
     old(self, cmd)
 

@@ -8,9 +8,9 @@
  *
  * Contract:
  * - Expects DOM:
- *   - #cloze[data-card]
+ *   - #cloze[data-card] (template discriminator used in the session key)
  *   - #tf-items-raw (contains {{items}})
- * - Uses a deterministic sessionStorage key for the current card content
+ * - Session key is derived symmetrically from the template discriminator and matching payload.
  */
 
 /* packages/matching/_matching_front.js
@@ -65,8 +65,75 @@
     return res;
   }
 
-  function loadPlacement(clozeEl, rawItemsEl) {
-    var key = global.Matching.shared.storageKeyFromElements(clozeEl, rawItemsEl);
+  function hashString(value) {
+    var hash = 2166136261;
+    for (var i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16);
+  }
+
+  function getTemplateId(clozeEl) {
+    return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
+  }
+
+  function getPayloadSignature(clozeEl, rawItemsEl) {
+    var templateId = getTemplateId(clozeEl);
+    var matchingPayload = rawItemsEl ? rawItemsEl.innerHTML || '' : '';
+    return hashString(templateId + '\u001f' + matchingPayload);
+  }
+
+  function getSessionIndexKey(templateId) {
+    return 'tf_match:index:v2:' + (templateId || 'unknown');
+  }
+
+  function createSessionId() {
+    if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+      return global.crypto.randomUUID();
+    }
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  }
+
+  function storeSessionId(templateId, signature) {
+    var sessionId = createSessionId();
+    var ss = global.sessionStorage;
+    if (ss) {
+      try {
+        ss.setItem(getSessionIndexKey(templateId), JSON.stringify({ id: sessionId, signature: signature }));
+      } catch (_e) {}
+    }
+    return sessionId;
+  }
+
+  function startNewCardSession(clozeEl, rawItemsEl) {
+    return storeSessionId(getTemplateId(clozeEl), getPayloadSignature(clozeEl, rawItemsEl));
+  }
+
+  function getCardSessionId(clozeEl, rawItemsEl) {
+    var templateId = getTemplateId(clozeEl);
+    var signature = getPayloadSignature(clozeEl, rawItemsEl);
+    var ss = global.sessionStorage;
+    if (ss) {
+      try {
+        var current = JSON.parse(ss.getItem(getSessionIndexKey(templateId)) || 'null');
+        if (current && current.signature === signature && current.id) return current.id;
+        return storeSessionId(templateId, signature);
+      } catch (_e) {}
+    }
+    return 'fallback-' + signature;
+  }
+
+  function getMountSignature(clozeEl, rawItemsEl) {
+    return getPayloadSignature(clozeEl, rawItemsEl);
+  }
+
+  function storageKeyFromSessionId(sessionId) {
+    return 'tf_match:v2:' + (sessionId || 'unknown');
+  }
+
+  function loadPlacement(sessionId) {
+    var key = storageKeyFromSessionId(sessionId);
     try {
       var raw = global.sessionStorage && global.sessionStorage.getItem(key);
       if (!raw) return {};
@@ -77,8 +144,8 @@
     }
   }
 
-  function savePlacement(clozeEl, rawItemsEl, placed) {
-    var key = global.Matching.shared.storageKeyFromElements(clozeEl, rawItemsEl);
+  function savePlacement(sessionId, placed) {
+    var key = storageKeyFromSessionId(sessionId);
     try {
       if (global.sessionStorage) global.sessionStorage.setItem(key, JSON.stringify(placed || {}));
     } catch (_e) {}
@@ -136,15 +203,16 @@
     var pool = el('div', { class: 'tf-pool', id: 'tf-pool' });
     var cols = el('div', { class: 'tf-cols', id: 'tf-cols' });
 
+    var sessionId = getCardSessionId(clozeEl, rawItemsEl);
     var all = flattenAllItems(groups);
 
-    var placed = loadPlacement(clozeEl, rawItemsEl);
+    var placed = loadPlacement(sessionId);
     for (var ai = 0; ai < all.length; ai++) {
       if (typeof placed[all[ai].id] === 'undefined') placed[all[ai].id] = null;
     }
 
     function persist() {
-      savePlacement(clozeEl, rawItemsEl, placed);
+      savePlacement(sessionId, placed);
     }
 
     // Cache lookups: id -> chip, category -> drop
@@ -200,6 +268,34 @@
       persist();
     }
 
+    function chooseClickCategory() {
+      if (!groups.length) return '';
+
+      var counts = [];
+      for (var gi = 0; gi < groups.length; gi++) counts.push(0);
+
+      for (var ai = 0; ai < all.length; ai++) {
+        var placedCategory = placed[all[ai].id];
+        if (!placedCategory) continue;
+        for (var ci = 0; ci < groups.length; ci++) {
+          if (groups[ci].category === placedCategory) {
+            counts[ci] += 1;
+            break;
+          }
+        }
+      }
+
+      for (var ei = 0; ei < counts.length; ei++) {
+        if (counts[ei] === 0) return groups[ei].category;
+      }
+
+      var smallestIndex = 0;
+      for (var si = 1; si < counts.length; si++) {
+        if (counts[si] < counts[smallestIndex]) smallestIndex = si;
+      }
+      return groups[smallestIndex].category;
+    }
+
     function makeChip(label, id) {
       var chipNode = el('div', { class: 'tf-chip', 'data-id': id, draggable: 'true' }, [
         el('span', { text: label }),
@@ -207,7 +303,8 @@
 
       chipNode.addEventListener('click', function () {
         if (chipNode.getAttribute('data-disabled') === '1') return;
-        if (groups.length > 0) placeItem(id, groups[0].category);
+        var targetCategory = chooseClickCategory();
+        if (targetCategory) placeItem(id, targetCategory);
       });
 
       chipNode.addEventListener('dragstart', function (ev) {
@@ -290,6 +387,7 @@
     var previousState = previous && previous.state ? previous.state : {};
 
     var lastCardId = previousState.lastCardId || null;
+    var lastMountSignature = previousState.lastMountSignature || null;
     var lastClozeEl = previousState.lastClozeEl || null;
     var lastRawItemsEl = previousState.lastRawItemsEl || null;
     var lastRootEl = previousState.lastRootEl || null;
@@ -312,17 +410,21 @@
 
       var cardId = clozeEl.getAttribute('data-card') || '';
       if (!cardId) return false;
+      var mountSignature = getMountSignature(clozeEl, rawItemsEl);
 
       var rootEl = document.getElementById('tf-match-root');
       if (
         lastCardId === cardId &&
+        lastMountSignature === mountSignature &&
         lastClozeEl === clozeEl &&
         lastRawItemsEl === rawItemsEl &&
         lastRootEl === rootEl
       ) return true;
 
+      if (lastMountSignature !== null) startNewCardSession(clozeEl, rawItemsEl);
       mount({ clozeEl: clozeEl, rawItemsEl: rawItemsEl });
       lastCardId = cardId;
+      lastMountSignature = mountSignature;
       lastClozeEl = clozeEl;
       lastRawItemsEl = rawItemsEl;
       lastRootEl = document.getElementById('tf-match-root');
@@ -369,6 +471,7 @@
       dispose: dispose,
       state: {
         get lastCardId() { return lastCardId; },
+        get lastMountSignature() { return lastMountSignature; },
         get lastClozeEl() { return lastClozeEl; },
         get lastRawItemsEl() { return lastRawItemsEl; },
         get lastRootEl() { return lastRootEl; }

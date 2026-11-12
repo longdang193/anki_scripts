@@ -1,0 +1,121 @@
+<!--
+@meta
+name: ex_2_back
+type: template
+domain: speaking
+responsibility:
+  - Display German and English on back
+  - Audio playback with autoplay
+  - Pronunciation tooltips
+inputs:
+  - {{de_2}}
+  - {{en_2}}
+  - {{de_2_audio}}
+  - {{de_2_wave}}
+  - {{note_2}}
+outputs:
+  - Rendered card HTML with audio and tooltips
+ankiFields:
+  - de_2
+  - en_2
+  - de_2_audio
+  - de_2_wave
+  - note_2
+deploymentTarget: collection.media
+mediaFiles:
+  - _sa2_card-base.css
+  - _sa2_card-components.css
+  - _pronunciationTooltips.js
+  - _audioAutoplay.js
+  - _player.js (if de_2_wave is used)
+  - _player.css (if de_2_wave is used)
+tags:
+  - anki-card
+  - speaking
+lifecycle:
+  status: active
+-->
+
+<link rel="stylesheet" href="_sa2_card-base.css">
+<link rel="stylesheet" href="_sa2_card-components.css">
+{{#de_2_wave}}
+<link rel="stylesheet" href="_player.css">
+{{/de_2_wave}}
+
+<section class="sa2-card">
+  <div class="sa2-expression-text">
+    {{edit:de_2}}
+  </div>
+  
+  <div class="sa2-meaning-text">
+    {{edit:en_2}}
+  </div>
+  
+  <div id="audiomoney" class="sa2-audio-container linkRender">
+    {{de_2_audio}}
+  </div>
+  
+  {{#de_2_wave}}
+  <div class="sa2-audio-container">
+    <div id="playerSafetySpacer" aria-hidden="true"></div>
+    <div id="playerContainer">
+      <div id="speedRow" class="controls-row">
+        <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+      </div>
+      <div id="waveform"></div>
+      <div id="timestamp">0.0</div>
+      <div id="controls">
+        <button id="skipBackwardButton" type="button">-3s (g)</button>
+    <button id="prevMarkButton" type="button">Prev Mark (h)</button>
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
+        <button id="stopButton" type="button">Stop</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+        <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+        <button id="resetRegionButton" type="button">Reset Region</button>
+      </div>
+    </div>
+  </div>
+  {{/de_2_wave}}
+  
+  <hr class="sa2-separator" />
+  
+  {{#note_2}}
+  <div class="sa2-meaning-text" style="margin-top: 1rem;">
+    {{edit:note_2}}
+  </div>
+  {{/note_2}}
+</section>
+
+<script type="module">
+  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { initPronunciationAutoplay } from "./_audioAutoplay.js";
+  
+  // Initialize pronunciation tooltips
+  wrapPronunciations(".sa2-expression-text", false);
+  wrapPronunciations(".sa2-meaning-text", false);
+
+  // Initialize audio autoplay
+  initPronunciationAutoplay({ selector: "#audiomoney" });
+</script>
+
+{{#de_2_wave}}
+<script type="module">
+  import initPlayer from "./_player.js";
+  initPlayer({
+    wave: "{{de_2_wave}}".trim(),
+    start01: "",
+    end01: "",
+    start02: "",
+    pauseMarks: ""
+  });
+</script>
+{{/de_2_wave}}
