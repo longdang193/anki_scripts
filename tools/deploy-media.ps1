@@ -50,6 +50,61 @@ if (-not (Test-Path $configFile)) {
 
 $config = Get-Content $configFile | ConvertFrom-Json
 
+$packages = $config.packages.PSObject.Properties
+if ($Package -eq "all") {
+    $packagesToDeploy = @($packages | ForEach-Object { $_.Name })
+} else {
+    $packagesToDeploy = @($Package)
+}
+
+$expandedPackages = @()
+$packageQueue = [System.Collections.Generic.Queue[string]]::new()
+foreach ($pkgKey in $packagesToDeploy) { $packageQueue.Enqueue($pkgKey) }
+while ($packageQueue.Count -gt 0) {
+    $pkgKey = $packageQueue.Dequeue()
+    if ($expandedPackages -contains $pkgKey) { continue }
+    $expandedPackages += $pkgKey
+    foreach ($dependency in @($config.packageDependencies.$pkgKey)) {
+        if ($dependency) { $packageQueue.Enqueue([string]$dependency) }
+    }
+}
+$packagesToDeploy = $expandedPackages
+
+function Get-MissingConfiguredSources {
+    param([object]$Entries)
+
+    $missing = @()
+    foreach ($entry in $Entries) {
+        $relPath = ([string]$entry.Name) -replace '/', '\'
+        $source = Join-Path $root $relPath
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            $missing += $source
+        }
+    }
+    return $missing
+}
+
+$missingSources = @()
+$missingSources += Get-MissingConfiguredSources $config.sharedScripts.PSObject.Properties
+$missingSources += Get-MissingConfiguredSources $config.sharedScriptAliases.PSObject.Properties
+$missingSources += Get-MissingConfiguredSources $config.sharedStyles.PSObject.Properties
+$missingSources += Get-MissingConfiguredSources $config.sharedData.PSObject.Properties
+foreach ($pkgKey in $packagesToDeploy) {
+    if (-not $config.packages.$pkgKey) {
+        Write-Host "Error: Unknown package '$pkgKey'." -ForegroundColor Red
+        exit 1
+    }
+    $missingSources += Get-MissingConfiguredSources $config.packages.$pkgKey.styles.PSObject.Properties
+    $missingSources += Get-MissingConfiguredSources $config.packages.$pkgKey.scripts.PSObject.Properties
+}
+
+$missingSources = @($missingSources | Sort-Object -Unique)
+if ($missingSources.Count -gt 0) {
+    Write-Host "Error: deployment sources are missing; nothing was copied." -ForegroundColor Red
+    $missingSources | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+    exit 1
+}
+
 Write-Host "Deploying to: $ankiMedia" -ForegroundColor Green
 Write-Host "Package: $Package" -ForegroundColor Green
 Write-Host ""
@@ -68,8 +123,8 @@ foreach ($prop in $sharedScripts) {
     $dest = Join-Path $ankiMedia $destName
     
     if (-not (Test-Path $src)) {
-        Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-        continue
+        Write-Host "Error: missing source file $src" -ForegroundColor Red
+        exit 1
     }
     
     Copy-Item -Path $src -Destination $dest -Force
@@ -85,8 +140,8 @@ foreach ($prop in $sharedScriptAliases) {
     $src = Join-Path $root $relPath
 
     if (-not (Test-Path $src)) {
-        Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-        continue
+        Write-Host "Error: missing source file $src" -ForegroundColor Red
+        exit 1
     }
 
     $aliases = @($prop.Value)
@@ -112,8 +167,8 @@ foreach ($prop in $sharedStyles) {
     $dest = Join-Path $ankiMedia $destName
     
     if (-not (Test-Path $src)) {
-        Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-        continue
+        Write-Host "Error: missing source file $src" -ForegroundColor Red
+        exit 1
     }
     
     Copy-Item -Path $src -Destination $dest -Force
@@ -136,23 +191,13 @@ if ($config.sharedData) {
         $dest = Join-Path $ankiMedia $destName
         
         if (-not (Test-Path $src)) {
-            Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-            continue
+            Write-Host "Error: missing source file $src" -ForegroundColor Red
+            exit 1
         }
         
         Copy-Item -Path $src -Destination $dest -Force
         Write-Host "  Copied $(Split-Path -Leaf $src) -> $destName" -ForegroundColor Gray
     }
-}
-
-# Deploy package-specific files
-$packages = $config.packages.PSObject.Properties
-
-# Determine which packages to deploy
-if ($Package -eq "all") {
-    $packagesToDeploy = $packages | ForEach-Object { $_.Name }
-} else {
-    $packagesToDeploy = @($Package)
 }
 
 $pkgNameMap = @{
@@ -189,8 +234,8 @@ foreach ($pkgKey in $packagesToDeploy) {
             $dest = Join-Path $ankiMedia $destName
             
             if (-not (Test-Path $src)) {
-                Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-                continue
+            Write-Host "Error: missing source file $src" -ForegroundColor Red
+            exit 1
             }
             
             Copy-Item -Path $src -Destination $dest -Force
@@ -218,8 +263,8 @@ foreach ($pkgKey in $packagesToDeploy) {
             $dest = Join-Path $ankiMedia $destName
             
             if (-not (Test-Path $src)) {
-                Write-Host "Warning: missing source file $src" -ForegroundColor Yellow
-                continue
+            Write-Host "Error: missing source file $src" -ForegroundColor Red
+            exit 1
             }
             
             Copy-Item -Path $src -Destination $dest -Force

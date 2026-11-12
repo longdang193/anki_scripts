@@ -1,10 +1,14 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.export_live_template_manifest import (
     build_manifest,
     extract_fields,
     extract_references,
 )
+from tools.compare_live_template_manifest import compare
 
 
 class LiveTemplateManifestTests(unittest.TestCase):
@@ -45,6 +49,20 @@ class LiveTemplateManifestTests(unittest.TestCase):
         self.assertEqual(first["sides"][0]["template"], "A")
         self.assertEqual(first["sides"][0]["side"], "Front")
         self.assertEqual(len(first["sides"][0]["sha256"]), 64)
+
+    def test_compare_marks_hash_and_reference_drift(self):
+        before = {"models": {"Example": {"fieldNames": [], "sides": [{"template": "A", "side": "Front", "sha256": "a", "references": {"scripts": []}}]}}}
+        after = {"models": {"Example": {"fieldNames": [], "sides": [{"template": "A", "side": "Front", "sha256": "b", "references": {"scripts": ["_x.js"]}}]}}}
+        with tempfile.TemporaryDirectory() as directory:
+            before_path = Path(directory) / "before.json"
+            after_path = Path(directory) / "after.json"
+            before_path.write_text(json.dumps(before), encoding="utf-8")
+            after_path.write_text(json.dumps(after), encoding="utf-8")
+            result = compare(before_path, after_path)
+        self.assertFalse(result["driftFree"])
+        self.assertTrue(result["fieldDriftFree"])
+        self.assertEqual(result["Example"]["hashDrift"], ["A/Front"])
+        self.assertEqual(result["Example"]["referenceDrift"], ["A/Front"])
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@
  * - Expects DOM:
  *   - #cloze[data-card]
  *   - #tf-items-raw (contains {{items}})
- * - Previously used localStorage key: tf_match:v1:<CardId> (now disabled)
+ * - Uses a deterministic sessionStorage key for the current card content
  */
 
 /* packages/matching/_matching_front.js
@@ -65,16 +65,8 @@
     return res;
   }
 
-  function getCardIdFromCloze(clozeEl) {
-    return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
-  }
-
-  function storageKeyFromCardId(cardId) {
-    return 'tf_match:v1:' + (cardId || 'unknown');
-  }
-
-  function loadPlacement(cardId) {
-    var key = storageKeyFromCardId(cardId);
+  function loadPlacement(clozeEl, rawItemsEl) {
+    var key = global.Matching.shared.storageKeyFromElements(clozeEl, rawItemsEl);
     try {
       var raw = global.sessionStorage && global.sessionStorage.getItem(key);
       if (!raw) return {};
@@ -85,8 +77,8 @@
     }
   }
 
-  function savePlacement(cardId, placed) {
-    var key = storageKeyFromCardId(cardId);
+  function savePlacement(clozeEl, rawItemsEl, placed) {
+    var key = global.Matching.shared.storageKeyFromElements(clozeEl, rawItemsEl);
     try {
       if (global.sessionStorage) global.sessionStorage.setItem(key, JSON.stringify(placed || {}));
     } catch (_e) {}
@@ -144,16 +136,15 @@
     var pool = el('div', { class: 'tf-pool', id: 'tf-pool' });
     var cols = el('div', { class: 'tf-cols', id: 'tf-cols' });
 
-    var cardId = getCardIdFromCloze(clozeEl);
     var all = flattenAllItems(groups);
 
-    var placed = loadPlacement(cardId);
+    var placed = loadPlacement(clozeEl, rawItemsEl);
     for (var ai = 0; ai < all.length; ai++) {
       if (typeof placed[all[ai].id] === 'undefined') placed[all[ai].id] = null;
     }
 
     function persist() {
-      savePlacement(cardId, placed);
+      savePlacement(clozeEl, rawItemsEl, placed);
     }
 
     // Cache lookups: id -> chip, category -> drop

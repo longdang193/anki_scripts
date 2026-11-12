@@ -299,7 +299,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
   }
 
   // If no hide tokens, rely on CSS blur (Card 1 style) - nothing more to do
-  if (hideTokens.size === 0) return;
+  if (hideTokens.size === 0) return keyboardCleanup;
 
   // Build regex to match hide tokens
   let wordRegex;
@@ -310,7 +310,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
     );
   } catch (e) {
     console.error("hintReveal (show-all): failed to build regex:", e);
-    return;
+    return keyboardCleanup;
   }
 
   // Process containers - wrap matching words in concealed spans
@@ -630,6 +630,28 @@ export async function initHintReveal({
         }, keyboardKey)
       : null;
 
+  // Get hide targets from data cache
+  const dataCache = document.querySelector("#gv-data-cache");
+  const readValue = (key) =>
+    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+
+  const hideTokens = new Set();
+  hideTargets.forEach(({ field, optional }) => {
+    const value = readValue(field);
+    if (value) {
+      value.split(VALUE_SPLIT_RX).forEach((v) => {
+        const trimmed = v.trim();
+        if (trimmed) hideTokens.add(trimmed.toLowerCase());
+      });
+    } else if (!optional) {
+      console.warn(`initHintReveal: required field "${field}" not found`);
+    }
+  });
+
+  if (mode === "show-all") {
+    return initShowAllMode(containers, hideTokens, keyboardKey);
+  }
+
   // Load exclusion words (reuse from blurReveal.js)
   let finalExcludeWords = excludeWords;
   if (!finalExcludeWords) {
@@ -649,32 +671,8 @@ export async function initHintReveal({
       )
     : new Set();
 
-  // Get hide targets from data cache
-  const dataCache = document.querySelector("#gv-data-cache");
-  const readValue = (key) =>
-    dataCache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
-
-  const hideTokens = new Set();
-  hideTargets.forEach(({ field, optional }) => {
-    const value = readValue(field);
-    if (value) {
-      value.split(VALUE_SPLIT_RX).forEach((v) => {
-        const trimmed = v.trim();
-        if (trimmed) hideTokens.add(trimmed.toLowerCase());
-      });
-    } else if (!optional) {
-      console.warn(`initHintReveal: required field "${field}" not found`);
-    }
-  });
-
   // Route to appropriate mode and return combined cleanup
-  let cleanup = null;
-  if (mode === "show-all") {
-    cleanup = initShowAllMode(containers, hideTokens, keyboardKey);
-  } else {
-    // Progressive mode (default)
-    cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
-  }
+  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
 
   if (cachedButton) {
     for (let index = 0; index < pendingKeyboardPresses.count; index++) {

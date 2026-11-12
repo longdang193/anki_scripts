@@ -197,7 +197,7 @@
 
   function cleanupMermaidArtifacts() {
     for (const element of document.querySelectorAll('[id^="anki-mermaid-"]')) {
-      element.remove();
+      if (!element.closest(".mermaid")) element.remove();
     }
   }
 
@@ -349,7 +349,6 @@
         codeBlock.dataset.mermaidRendered = "true";
       } catch (error) {
         console.error("Mermaid block rendering failed", error);
-        cleanupMermaidArtifacts();
       }
 
       const svg = container.querySelector("svg");

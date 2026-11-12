@@ -24,6 +24,7 @@ const deployConfig = JSON.parse(fs.readFileSync(deployConfigPath, 'utf-8'));
 // Build set of all deployed filenames
 const deployedFiles = new Set();
 Object.values(deployConfig.sharedScripts || {}).forEach(name => deployedFiles.add(name));
+Object.values(deployConfig.sharedScriptAliases || {}).flat().forEach(name => deployedFiles.add(name));
 Object.values(deployConfig.sharedStyles || {}).forEach(name => deployedFiles.add(name));
 Object.values(deployConfig.packages || {}).forEach(pkg => {
   if (pkg.scripts) {
@@ -79,6 +80,16 @@ function extractScriptSources(filePath) {
   return scripts;
 }
 
+function extractCSSImports(filePath) {
+  const content = fs.readFileSync(filePath, 'utf-8');
+  const importRegex = /@import\s+(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?/gi;
+  const imports = [];
+  let match;
+
+  while ((match = importRegex.exec(content)) !== null) imports.push(match[1]);
+  return imports;
+}
+
 /**
  * Test all template files
  */
@@ -101,11 +112,11 @@ function testTemplates() {
       } else if (entry.name.endsWith('.html')) {
         const imports = extractImports(fullPath);
         const scriptSources = extractScriptSources(fullPath);
-        const cssLinks = extractCSSLinks(fullPath);
+        const cssLinks = [...extractCSSLinks(fullPath), ...extractCSSImports(fullPath)];
         
         // Check JavaScript imports and ordinary script sources
         [...imports, ...scriptSources].forEach(importPath => {
-          if (importPath.startsWith('./') || importPath.startsWith('../')) {
+          if (!importPath.startsWith('http')) {
             const importedFile = path.basename(importPath);
             
             // Skip if it's a note-type-specific file (starts with _gv_, _sa2_, etc.)
@@ -128,7 +139,7 @@ function testTemplates() {
         
         // Check CSS links
         cssLinks.forEach(linkPath => {
-          if (linkPath.startsWith('./') || linkPath.startsWith('../') || !linkPath.startsWith('http')) {
+          if (!linkPath.startsWith('http')) {
             const cssFile = path.basename(linkPath);
             
             // Skip if it's a note-type-specific file

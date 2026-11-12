@@ -200,9 +200,13 @@ assert.equal(front.intervals.size, 0, 'same-card DOM replacement should mount im
 assert.equal(front.context.Matching.front.autoMountController.state.lastClozeEl, newFrontCloze);
 
 const back = backFixture();
-back.storage.set('tf_match:v1:card-1', JSON.stringify({ 'Category::One': 'Category' }));
+runMatching(sharedScript, back);
+const originalBackKey = back.context.Matching.shared.storageKeyFromElements(back.cloze, back.items);
+back.storage.set(originalBackKey, JSON.stringify({ 'Category::One': 'Category' }));
+back.cloze.innerHTML = 'Changed question';
 runMatching(backScript, back);
-assert.equal(back.storage.has('tf_match:v1:card-1'), false, 'back placement must be consumed once');
+assert.equal(back.storage.has(originalBackKey), true, 'changed question must not consume prior placement');
+assert.equal(back.storage.has(back.context.Matching.shared.storageKeyFromElements(back.cloze, back.items)), false, 'back placement must be absent for changed content');
 const firstBackWriteCount = back.root.innerHTMLWrites;
 runMatching(backScript, back);
 assert.equal(back.root.innerHTMLWrites, firstBackWriteCount, 'double evaluation must not consume placement twice');

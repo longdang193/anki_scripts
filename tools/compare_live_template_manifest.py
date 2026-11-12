@@ -46,7 +46,12 @@ def compare(before_path: Path, after_path: Path) -> dict[str, Any]:
     after = json.loads(after_path.read_text(encoding="utf-8"))["models"]
     models = sorted(set(before) | set(after))
     result = {model: compare_model(before[model], after[model]) for model in models}
-    result["fieldDriftFree"] = all(not item["fieldDrift"] for item in result.values())
+    model_results = list(result.values())
+    result["driftFree"] = all(
+        not item["hashDrift"] and not item["referenceDrift"] and not item["fieldDrift"]
+        for item in model_results
+    )
+    result["fieldDriftFree"] = all(not item["fieldDrift"] for item in model_results)
     return result
 
 
@@ -57,7 +62,7 @@ def main() -> int:
     args = parser.parse_args()
     result = compare(args.before, args.after)
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0 if result["fieldDriftFree"] else 1
+    return 0 if result["driftFree"] else 1
 
 
 if __name__ == "__main__":

@@ -29,6 +29,8 @@ assert.match(renderer, /function highlightClozeText\(container, clozeTexts, dark
 assert.match(renderer, /function replaceTextTokens\(container, replacements, darkMode\)/);
 assert.match(renderer, /function cleanupMermaidArtifacts\(\)/);
 assert.match(renderer, /\[id\^="anki-mermaid-"\]/);
+assert.match(renderer, /if \(!element\.closest\("\.mermaid"\)\) element\.remove\(\)/);
+assert.doesNotMatch(renderer, /Mermaid block rendering failed", error\);\s*cleanupMermaidArtifacts\(\)/);
 assert.match(renderer, /anki-mermaid-cloze-text/);
 assert.match(renderer, /anki-mermaid-cloze-placeholder/);
 assert.match(renderer, /#ff5722/);

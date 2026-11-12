@@ -11,7 +11,7 @@
  *   - #cloze[data-card]
  *   - #tf-items-solution-raw (contains {{items}})
  *   - #tf-match-back (render target)
- * - Uses sessionStorage key: tf_match:v1:<CardId>
+ * - Uses a deterministic sessionStorage key for the current card content
  */
 
 /* packages/matching/_matching_back.js
@@ -29,16 +29,8 @@
     return;
   }
 
-  function getCardIdFromCloze(clozeEl) {
-    return clozeEl ? clozeEl.getAttribute('data-card') || '' : '';
-  }
-
-  function storageKeyFromCardId(cardId) {
-    return 'tf_match:v1:' + (cardId || 'unknown');
-  }
-
-  function loadPlacementOnce(cardId) {
-    var key = storageKeyFromCardId(cardId);
+  function loadPlacementOnce(clozeEl, rawItemsEl) {
+    var key = global.Matching.shared.storageKeyFromElements(clozeEl, rawItemsEl);
     try {
       var ss = global.sessionStorage;
       var raw = ss && ss.getItem(key);
@@ -100,8 +92,7 @@
       }
     }
 
-    var cardId = getCardIdFromCloze(clozeEl);
-    var placed = loadPlacementOnce(cardId);
+    var placed = loadPlacementOnce(clozeEl, rawItemsEl);
 
     // Evaluate
     var perCat = Object.create(null);
