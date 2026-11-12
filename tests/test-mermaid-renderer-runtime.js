@@ -25,7 +25,7 @@ const mermaidStub = `
       globalThis.__mermaidInitializeOptions.push(options);
     },
     render(_id, source) {
-      const token = source.match(/ANKI_CLOZE_\\d+_[A-Z]*/)?.[0] || "ANKI_CLOZE_1_";
+      const token = source.match(/ANKI_CLOZE_\\d+_[A-Z]*/)?.[0] || source.match(/\\[([^\\]]+)\\]/)?.[1] || "...";
       return Promise.resolve({
       svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + token + '</text></g></g></svg>'
       });
@@ -76,7 +76,7 @@ const ownershipMermaidStub = `
     render(_id, source) {
       globalThis.__mermaidSources.push(source);
       const tokens = [...source.matchAll(/ANKI_CLOZE_\\d+_[A-Z]*/g)].map((match) => match[0]);
-      const labels = tokens.map((token) =>
+      const labels = (tokens.length ? tokens : [...source.matchAll(/\\[([^\\]]+)\\]/g)].map((match) => match[1])).map((token) =>
         '<g class="node"><g class="nodeLabel"><text>' + token + '</text></g></g>'
       ).join('');
       return Promise.resolve({
@@ -145,6 +145,23 @@ async function run() {
       "dark mode should apply text-level highlight styling"
     );
     await diagramPage.close();
+
+    const lightHighlightPage = await browser.newPage();
+    await lightHighlightPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
+    });
+    await setCard(lightHighlightPage, '<div id="back"></div><pre><code class="mermaid">graph TD; A--&gt;B[|(c1::Node|)]</code></pre>');
+    await lightHighlightPage.addScriptTag({ content: renderer });
+    await lightHighlightPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await lightHighlightPage.locator(".anki-mermaid-cloze-text").evaluate((element) => {
+        const styles = getComputedStyle(element);
+        return element.namespaceURI === "http://www.w3.org/2000/svg" ? styles.fill : styles.color;
+      }),
+      "rgb(255, 69, 0)",
+      "revealed Mermaid clozes must use the TF orange-red accent in light mode"
+    );
+    await lightHighlightPage.close();
 
     const processedPlaceholderPage = await browser.newPage();
     await processedPlaceholderPage.route("**/_mermaid.min.js", async (route) => {
@@ -386,6 +403,54 @@ async function run() {
       "desktop diagrams should preserve their intrinsic SVG width instead of stretching to the card width"
     );
     await intrinsicSizePage.close();
+
+    const clozeSizingPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await clozeSizingPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      clozeSizingPage,
+      '<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Node::INEND] --&gt; B[Node]</code></pre></div>'
+    );
+    await clozeSizingPage.addScriptTag({ content: renderer });
+    await clozeSizingPage.waitForSelector(".mermaid svg");
+    const clozeNodeWidths = await clozeSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map((node) => node.getBoundingClientRect().width)
+    );
+    const clozeLabelOverflow = await clozeSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".anki-mermaid-cloze-text")].map((mark) => ({
+        scrollWidth: mark.scrollWidth,
+        clientWidth: mark.clientWidth,
+      }))
+    );
+    assert.ok(
+      Math.abs(clozeNodeWidths[0] - clozeNodeWidths[1]) <= 1,
+      "back-side cloze nodes must use the actual text width for Mermaid layout"
+    );
+    assert.ok(
+      clozeLabelOverflow.every(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth + 1),
+      "back-side highlighted cloze text must fit its Mermaid label box"
+    );
+    await clozeSizingPage.close();
+
+    const processedClozeSizingPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await processedClozeSizingPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      processedClozeSizingPage,
+      '<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[<span class="current-cloze">Node</span>] --&gt; B[Node]</code></pre></div>'
+    );
+    await processedClozeSizingPage.addScriptTag({ content: renderer });
+    await processedClozeSizingPage.waitForSelector(".mermaid svg");
+    const processedClozeNodeWidths = await processedClozeSizingPage.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map((node) => node.getBoundingClientRect().width)
+    );
+    assert.ok(
+      Math.abs(processedClozeNodeWidths[0] - processedClozeNodeWidths[1]) <= 1,
+      "processed back-side cloze nodes must use the actual text width for Mermaid layout"
+    );
+    await processedClozeSizingPage.close();
 
     const graphPage = await browser.newPage({ viewport: { width: 1836, height: 980 } });
     await graphPage.route("**/_mermaid.min.js", async (route) => {

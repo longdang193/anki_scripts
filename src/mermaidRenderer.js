@@ -2,6 +2,7 @@
   const selector = "pre > code.mermaid, pre > code.language-mermaid";
   const rawClozePattern = /\(\(c\d+::[\s\S]*?\)\)|\|\(c\d+::[\s\S]*?\|\)|INSTARTc\d+::[\s\S]*?::INEND|INSTARTc\d+::[\s\S]*?INEND/;
   const rawClozeGlobalPattern = /\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)::INEND|INSTARTc(\d+)::([\s\S]*?)INEND/g;
+  const mermaidLayoutMarker = "\u2060";
   const darkModeSelector = [
     "html.nightMode",
     "body.nightMode",
@@ -58,8 +59,7 @@
         }
         if (!isOwnedByCard) return content;
 
-        clozeIndex += 1;
-        const token = `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
+        const token = `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`;
         clozeReplacements.push({ token, text: content, highlight: true });
         return token;
       }
@@ -71,6 +71,7 @@
   function normalizeProcessedClozes(codeBlock) {
     const sourceClone = codeBlock.cloneNode(true);
     const clozeReplacements = [];
+    const isBack = Boolean(document.getElementById("back"));
     let clozeIndex = 0;
 
     for (const element of sourceClone.querySelectorAll(".current-cloze")) {
@@ -78,7 +79,9 @@
       if (!content) continue;
 
       clozeIndex += 1;
-      const token = `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
+      const token = isBack
+        ? `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`
+        : `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
       element.textContent = token;
       clozeReplacements.push({ token, text: content, highlight: true });
     }
@@ -97,7 +100,7 @@
         ? normalizeProcessedClozes(codeBlock)
         : { source, clozeReplacements: [] };
       if (document.getElementById("back")) {
-        return { ...processedClozes, source: processedClozes.source, clozeTexts: [] };
+        return { ...processedClozes, source: processedClozes.source };
       }
 
       let placeholderIndex = processedClozes.clozeReplacements.length;
@@ -169,18 +172,18 @@
   }
 
   function setHighlightStyle(element, darkMode) {
-    const color = darkMode ? "#ff8a8a" : "#b00020";
-    const underline = darkMode ? "#ff6b6b" : "#b00020";
+    const color = darkMode ? "#ff8a8a" : "#ff4500";
+    const underline = darkMode ? "#ff6b6b" : "#ff4500";
 
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");
-      element.style.setProperty("font-weight", "700", "important");
+      element.style.setProperty("font-weight", "normal", "important");
       element.style.setProperty("white-space", "nowrap", "important");
       return;
     }
 
     element.style.setProperty("color", color, "important");
-    element.style.setProperty("font-weight", "700", "important");
+    element.style.setProperty("font-weight", "normal", "important");
     element.style.setProperty("text-decoration", "underline", "important");
     element.style.setProperty("text-decoration-color", underline, "important");
     element.style.setProperty("text-decoration-thickness", "2px", "important");
@@ -227,6 +230,11 @@
     labelContent.style.setProperty("width", "100%", "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("text-align", "center", "important");
+    if (mark.namespaceURI !== "http://www.w3.org/2000/svg") {
+      mark.style.setProperty("display", "block", "important");
+      mark.style.setProperty("width", "100%", "important");
+      mark.style.setProperty("text-align", "center", "important");
+    }
   }
 
   function highlightTextInLabel(label, text, darkMode) {
