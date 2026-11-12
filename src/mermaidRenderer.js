@@ -98,21 +98,25 @@
   function normalizeProcessedClozes(codeBlock) {
     const sourceClone = codeBlock.cloneNode(true);
     const clozeReplacements = [];
-    const isBack = Boolean(document.getElementById("back"));
-    let clozeIndex = 0;
+
+    for (const element of sourceClone.querySelectorAll(".cloze-anything-hidden[data-cloze-layout-content]")) {
+      if (element.textContent.trim() !== "[...]") continue;
+
+      const content = element.getAttribute("data-cloze-layout-content")?.trim();
+      if (!content) continue;
+
+      const replacement = createBackClozeReplacement(content);
+      element.textContent = replacement.sourceToken;
+      clozeReplacements.push({ ...replacement, text: "...", kind: "placeholder" });
+    }
 
     for (const element of sourceClone.querySelectorAll(".current-cloze")) {
       const content = element.textContent.trim();
       if (!content) continue;
 
-      clozeIndex += 1;
-      const replacement = isBack
-        ? createBackClozeReplacement(content)
-        : `ANKI_CLOZE_${clozeIndex}_${"W".repeat(Math.max(12, content.length + 4))}`;
-      element.textContent = isBack ? replacement.sourceToken : replacement;
-      clozeReplacements.push(
-        isBack ? replacement : { token: replacement, text: content, highlight: true }
-      );
+      const replacement = createBackClozeReplacement(content);
+      element.textContent = replacement.sourceToken;
+      clozeReplacements.push(replacement);
     }
 
     return { source: sourceClone.textContent.trim(), clozeReplacements };
@@ -124,7 +128,9 @@
       .filter(Boolean);
     const source = codeBlock.textContent.trim();
 
-    const processedClozes = currentClozeTexts.length
+    const hasProcessedClozes = currentClozeTexts.length > 0 ||
+      codeBlock.querySelector(".cloze-anything-hidden[data-cloze-layout-content]");
+    const processedClozes = hasProcessedClozes
       ? normalizeProcessedClozes(codeBlock)
       : { source, clozeReplacements: [] };
     const rawClozes = normalizeRawClozes(processedClozes.source);
@@ -222,7 +228,7 @@
   }
 
   function setPlaceholderStyle(element, darkMode) {
-    const color = darkMode ? "#ffab7a" : "#ff4500";
+    const color = "#b00020";
 
     if (element.namespaceURI === "http://www.w3.org/2000/svg") {
       element.style.setProperty("fill", color, "important");

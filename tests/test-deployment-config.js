@@ -70,6 +70,13 @@ function testConfiguredSources() {
   return errors;
 }
 
+function testLegacyMermaidRendererAlias() {
+  const aliases = deployConfig.sharedScriptAliases?.['src/mermaidRenderer.js'] || [];
+  return aliases.includes('_mermaidRenderer.js')
+    ? []
+    : ['missing legacy Mermaid renderer alias: src/mermaidRenderer.js -> _mermaidRenderer.js'];
+}
+
 /**
  * Extract all import statements from a file
  */
@@ -210,7 +217,11 @@ function runTests() {
   console.log('='.repeat(60));
   
   const { errors: templateErrors, warnings } = testTemplates();
-  const errors = [...templateErrors, ...testConfiguredSources()];
+  const errors = [
+    ...templateErrors,
+    ...testConfiguredSources(),
+    ...testLegacyMermaidRendererAlias(),
+  ];
   
   console.log('\n' + '='.repeat(60));
   console.log(`\n📊 Results: ${errors.length} error(s), ${warnings.length} warning(s)\n`);

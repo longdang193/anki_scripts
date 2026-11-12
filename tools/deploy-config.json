@@ -26,6 +26,9 @@
     ],
     "src/separators.js": [
       "_gv_separators.js"
+    ],
+    "src/mermaidRenderer.js": [
+      "_mermaidRenderer.js"
     ]
   },
   "sharedData": {

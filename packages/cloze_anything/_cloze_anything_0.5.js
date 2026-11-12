@@ -188,7 +188,7 @@
       ].filter(Boolean).join(' ');
       const visible = revealed
         ? `<span class="current-cloze">${stripKeepChars(text)}</span>`
-        : `<span class="cloze-anything-hidden">${profile.renderer === 'blur' ? stripKeepChars(text) : '[...]'}</span>`;
+        : `<span class="cloze-anything-hidden" data-cloze-layout-content="${escapeAttribute(stripKeepChars(text))}">${profile.renderer === 'blur' ? stripKeepChars(text) : '[...]'}</span>`;
       const hintHTML = !revealed && hint ? ` <span class="cloze-anything-hint">${hint}</span>` : '';
       return `<span class="${classes}" data-cloze-unit="${unitIndex}" data-cloze-index="${item.index}" role="button" tabindex="0" aria-label="${escapeAttribute(revealed ? 'Revealed cloze' : 'Reveal cloze')}">${visible}${hintHTML}</span>`;
     });

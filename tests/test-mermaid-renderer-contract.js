@@ -39,6 +39,7 @@ assert.doesNotMatch(renderer, /\[id\^="anki-mermaid-"\]/);
 assert.match(renderer, /anki-mermaid-cloze-text/);
 assert.match(renderer, /anki-mermaid-cloze-placeholder/);
 assert.match(renderer, /#ff4500/);
+assert.match(renderer, /#b00020/);
 assert.match(renderer, /kind: "placeholder"/);
 assert.doesNotMatch(renderer, /waitForClozeReady/);
 assert.match(renderer, /Mermaid block rendering failed/);

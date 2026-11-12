@@ -199,8 +199,8 @@ async function run() {
     );
     assert.match(
       await processedPlaceholderPage.locator(".anki-mermaid-cloze-placeholder").getAttribute("style"),
-      /fill:\s*rgb\(255,\s*69,\s*0\)/,
-      "processed front-side cloze placeholders must use the TF orange-red color"
+      /fill:\s*rgb\(176,\s*0,\s*32\)/,
+      "processed front-side cloze placeholders must use the TF dark-red color"
     );
     await processedPlaceholderPage.close();
 
@@ -301,8 +301,8 @@ async function run() {
         const styles = getComputedStyle(element);
         return element.namespaceURI === "http://www.w3.org/2000/svg" ? styles.fill : styles.color;
       }),
-      "rgb(255, 69, 0)",
-      "hidden cloze placeholders must use the orange-red accent"
+      "rgb(176, 0, 32)",
+      "hidden cloze placeholders must use the dark-red accent"
     );
     await ownershipFrontPage.close();
 
@@ -723,6 +723,53 @@ async function run() {
       "one cloze refresh event must trigger one Mermaid render"
     );
     await revealPage.close();
+
+    const revealGeometryPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const answerGeometryPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    for (const page of [revealGeometryPage, answerGeometryPage]) {
+      await page.route("**/_mermaid.min.js", async (route) => {
+        await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+      });
+    }
+    const geometrySource = "flowchart LR; A[INSTARTc1::A deliberately long cloze label::INEND] --> B[Stable node]";
+    await setCard(
+      revealGeometryPage,
+      `<button id="cloze-action" type="button">Reveal next</button><div id="cloze" data-card="clozeanything1" data-cloze-profile="basic"><pre><code class="mermaid">${geometrySource}</code></pre></div>`
+    );
+    await setCard(
+      answerGeometryPage,
+      `<div id="back"></div><div id="cloze" data-card="clozeanything1" data-cloze-profile="basic"><pre><code class="mermaid">${geometrySource}</code></pre></div>`
+    );
+    for (const page of [revealGeometryPage, answerGeometryPage]) {
+      await page.addScriptTag({ content: clozeAnythingRuntime });
+      await page.addScriptTag({ content: renderer });
+      await page.waitForSelector(".mermaid svg");
+    }
+    const readNodeGeometry = page => page.evaluate(() =>
+      [...document.querySelectorAll(".mermaid .node")].map(node => {
+        const rect = node.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      })
+    );
+    const initialQuestionGeometry = await readNodeGeometry(revealGeometryPage);
+    await revealGeometryPage.locator("#cloze-action").click();
+    await revealGeometryPage.waitForTimeout(150);
+    const revealedQuestionGeometry = await readNodeGeometry(revealGeometryPage);
+    const answerGeometry = await readNodeGeometry(answerGeometryPage);
+    assert.equal(initialQuestionGeometry.length, answerGeometry.length, "hidden question and answer must render the same Mermaid nodes");
+    assert.deepEqual(
+      initialQuestionGeometry,
+      answerGeometry,
+      "hidden question and answer Mermaid geometry must remain identical"
+    );
+    assert.equal(revealedQuestionGeometry.length, answerGeometry.length, "question and answer must render the same Mermaid nodes");
+    assert.deepEqual(
+      revealedQuestionGeometry,
+      answerGeometry,
+      "Reveal Next and answer Mermaid geometry must remain identical"
+    );
+    await revealGeometryPage.close();
+    await answerGeometryPage.close();
 
     const subgraphLabelPage = await browser.newPage({ viewport: { width: 1214, height: 500 } });
     await subgraphLabelPage.route("**/_mermaid.min.js", async (route) => {
