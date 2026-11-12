@@ -101,6 +101,14 @@ def read_template_file(file_path):
         return f.read()
 
 
+def prepare_styling(config):
+    """Read optional model styling from the configured package file."""
+    styling_file = config.get("styling_file")
+    if not styling_file:
+        return ""
+    return read_template_file(get_package_dir(config) / styling_file)
+
+
 def load_note_type_config(config_path=None):
     """Load note type configuration from JSON file."""
     if config_path is None:
@@ -181,17 +189,23 @@ def validate_config(config):
     field_names = [field["name"] for field in fields]
     if len(field_names) != len(set(field_names)):
         raise ValueError(f"Duplicate field names in configuration: {field_names}")
+    prepare_styling(config)
     return prepare_templates(config)
 
 
-def get_model_snapshot(invoke_fn, model_name):
-    return {
+def get_model_snapshot(invoke_fn, model_name, include_styling=False):
+    snapshot = {
         "fields": list(invoke_fn("modelFieldNames", modelName=model_name) or []),
         "templates": invoke_fn("modelTemplates", modelName=model_name) or {},
     }
+    if include_styling:
+        snapshot["styling"] = (invoke_fn("modelStyling", modelName=model_name) or {}).get("css", "")
+    return snapshot
 
 
-def validate_model_state(invoke_fn, model_name, expected_fields, expected_templates):
+def validate_model_state(
+    invoke_fn, model_name, expected_fields, expected_templates, expected_styling=None
+):
     actual_fields = list(invoke_fn("modelFieldNames", modelName=model_name) or [])
     missing_fields = sorted(set(expected_fields) - set(actual_fields))
     if missing_fields:
@@ -205,11 +219,15 @@ def validate_model_state(invoke_fn, model_name, expected_fields, expected_templa
             raise RuntimeError(
                 f"{model_name} read-back does not match template '{template_name}'"
             )
+    if expected_styling is not None:
+        actual_styling = (invoke_fn("modelStyling", modelName=model_name) or {}).get("css", "")
+        if actual_styling != expected_styling:
+            raise RuntimeError(f"{model_name} read-back does not match model styling")
     return actual_fields, actual_templates
 
 
-def rollback_model(invoke_fn, model_name, before, mutations):
-    current = get_model_snapshot(invoke_fn, model_name)
+def rollback_model(invoke_fn, model_name, before, mutations, include_styling=False):
+    current = get_model_snapshot(invoke_fn, model_name, include_styling=include_styling)
     before_templates = before["templates"]
     current_templates = current["templates"]
     conflicts = []
@@ -247,15 +265,40 @@ def rollback_model(invoke_fn, model_name, before, mutations):
             fieldName=field_name,
         )
 
+    if include_styling and mutations.get("updated_styling") is not None:
+        current_styling = current["styling"]
+        candidate = mutations["updated_styling"]
+        if current_styling == candidate:
+            invoke_fn(
+                "updateModelStyling",
+                model={"name": model_name, "css": before["styling"]},
+            )
+        elif current_styling != before["styling"]:
+            conflicts.append("model styling changed concurrently")
+
     if conflicts:
         raise RuntimeError("concurrent changes preserved: " + "; ".join(conflicts))
 
-    validate_model_state(invoke_fn, model_name, before["fields"], before["templates"])
+    validate_model_state(
+        invoke_fn,
+        model_name,
+        before["fields"],
+        before["templates"],
+        before.get("styling") if include_styling else None,
+    )
 
 
-def raise_with_rollback(invoke_fn, model_name, before, mutations, error):
+def raise_with_rollback(
+    invoke_fn, model_name, before, mutations, error, include_styling=False
+):
     try:
-        rollback_model(invoke_fn, model_name, before, mutations)
+        rollback_model(
+            invoke_fn,
+            model_name,
+            before,
+            mutations,
+            include_styling=include_styling,
+        )
     except Exception as rollback_error:
         raise RuntimeError(
             f"note type update failed and rollback failed: {rollback_error}"
@@ -266,6 +309,7 @@ def raise_with_rollback(invoke_fn, model_name, before, mutations, error):
 def create_note_type(config):
     """Create a note type with all fields and templates."""
     card_templates, _ = validate_config(config)
+    styling = prepare_styling(config)
     print(f"Reading templates:")
     for template in card_templates:
         print(f"  Template '{template['Name']}' is ready")
@@ -276,7 +320,7 @@ def create_note_type(config):
         "createModel",
         modelName=config["name"],
         inOrderFields=[field["name"] for field in config["fields"]],
-        css="",  # We use external CSS files
+        css=styling,
         isCloze=False,
         cardTemplates=card_templates,
     )
@@ -289,7 +333,11 @@ def create_note_type(config):
 def update_note_type(config):
     """Update existing note type with latest templates and ensure all fields exist."""
     _, template_map = validate_config(config)
-    before = get_model_snapshot(invoke, config["name"])
+    styling = prepare_styling(config)
+    include_styling = bool(config.get("styling_file"))
+    before = get_model_snapshot(
+        invoke, config["name"], include_styling=include_styling
+    )
     current_field_names = set(before["fields"])
     print(f"  [INFO] Found {len(current_field_names)} existing field(s)")
 
@@ -321,6 +369,7 @@ def update_note_type(config):
     mutations = {
         "added_fields": [],
         "added_templates": {},
+        "updated_styling": styling if include_styling and before["styling"] != styling else None,
         "updated_templates": {
             name: template
             for name, template in templates_to_update.items()
@@ -360,11 +409,31 @@ def update_note_type(config):
             )
             print(f"  [OK] Added new template: '{template['Name']}'")
 
+        if mutations["updated_styling"] is not None:
+            invoke(
+                "updateModelStyling",
+                model={"name": config["name"], "css": styling},
+            )
+            print("  [OK] Updated model styling")
+
         expected_fields = list(before["fields"])
         expected_fields.extend(field["name"] for field in missing_fields)
-        validate_model_state(invoke, config["name"], expected_fields, template_map)
+        validate_model_state(
+            invoke,
+            config["name"],
+            expected_fields,
+            template_map,
+            styling if include_styling else None,
+        )
     except Exception as error:
-        raise_with_rollback(invoke, config["name"], before, mutations, error)
+        raise_with_rollback(
+            invoke,
+            config["name"],
+            before,
+            mutations,
+            error,
+            include_styling=include_styling,
+        )
 
     total_templates = len(templates_to_update) + len(templates_to_add)
     if total_templates > 0:

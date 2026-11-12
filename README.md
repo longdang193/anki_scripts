@@ -416,3 +416,7 @@ The file is loaded asynchronously and cached. If the file cannot be loaded, the 
 - **[note_types/speaking_a2/README.md](note_types/speaking_a2/README.md)**: Speaking practice card documentation
 - **[packages/wavesurfer_anki/README.md](packages/wavesurfer_anki/README.md)**: Audio player library documentation
 - **[packages/cloze_anything/README.md](packages/cloze_anything/README.md)**: Cloze patterns with blur/reveal functionality
+
+## Anki Template SSOT Management
+
+Use [the Anki template management skill](.agents/skills/anki-template-management/SKILL.md) and [the Anki Template SSOT Rule](docs/superpowers/rules/anki-template-ssot.md) when maintaining `VOCAB (German) v3`, `TF_Obsidian-v2`, or another note type. Git-tracked templates, styles, shared media, and `tools/note-type-config.json` are canonical; Anki and `collection.media` are generated runtime state.

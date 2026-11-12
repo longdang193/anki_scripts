@@ -16,6 +16,9 @@ CONFIG = {
     }],
 }
 
+STYLED_CONFIG = copy.deepcopy(CONFIG)
+STYLED_CONFIG["styling_file"] = "styles/card-base.css"
+
 
 class FakeAnki:
     def __init__(self, fail_update=False):
@@ -23,6 +26,7 @@ class FakeAnki:
         self.templates = {
             "Expression_1": {"Front": "old front", "Back": "old back"},
         }
+        self.styling = "old styling"
         self.fail_update = fail_update
         self.update_attempts = 0
         self.on_update_failure = None
@@ -33,6 +37,8 @@ class FakeAnki:
             return list(self.fields)
         if action == "modelTemplates":
             return copy.deepcopy(self.templates)
+        if action == "modelStyling":
+            return {"css": self.styling}
         if action == "modelFieldAdd":
             if self.on_field_add:
                 self.on_field_add()
@@ -42,6 +48,9 @@ class FakeAnki:
             return None
         if action == "modelFieldRemove":
             self.fields.remove(params["fieldName"])
+            return None
+        if action == "updateModelStyling":
+            self.styling = params["model"]["css"]
             return None
         if action == "updateModelTemplates":
             self.update_attempts += 1
@@ -66,6 +75,17 @@ class FakeAnki:
 
 
 class SetupNoteTypesTests(unittest.TestCase):
+    def test_update_applies_configured_model_styling(self):
+        fake = FakeAnki()
+
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(STYLED_CONFIG)
+
+        expected = setup_note_types.read_template_file(
+            setup_note_types.get_package_dir(STYLED_CONFIG) / STYLED_CONFIG["styling_file"]
+        )
+        self.assertEqual(fake.styling, expected)
+
     def test_preflight_reads_all_template_files_before_mutation(self):
         invalid = copy.deepcopy(CONFIG)
         invalid["templates"][0]["front_template"] = "does-not-exist.html"

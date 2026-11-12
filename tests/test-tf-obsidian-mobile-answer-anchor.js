@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const templateDir = path.join(rootDir, "note_types", "TF");
-const styling = fs.readFileSync(path.join(templateDir, "TF_styling.html"), "utf8");
+const styling = fs.readFileSync(path.join(templateDir, "styles", "model.css"), "utf8");
 const backTemplates = [
   "TF_clozeanything1_02_back.html",
   "TF_reversed_clozeanything1_02_back.html",

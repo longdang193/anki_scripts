@@ -67,8 +67,14 @@ function visit(dir) {
 visit(noteTypesDir);
 assert.ok(sharedPlayerTemplates.length > 0, "expected shared player templates");
 for (const [templatePath, template] of sharedPlayerTemplates) {
-  assert.doesNotMatch(template, /Play\/Pause \(j\)/,
-    `${path.relative(rootDir, templatePath)} must advertise K for Play/Pause`);
+  const playPauseLabel = template.match(/Play\/Pause \(([^)]+)\)/)?.[1];
+  if (playPauseLabel === "j") {
+    assert.match(template, /playPause:\s*["']j["']/,
+      `${path.relative(rootDir, templatePath)} must keep its explicit J shortcut`);
+  } else {
+    assert.equal(playPauseLabel, "k",
+      `${path.relative(rootDir, templatePath)} must advertise its shared K shortcut`);
+  }
   assert.doesNotMatch(template, /id="nextMarkButton"/,
     `${path.relative(rootDir, templatePath)} must omit the removed Next Mark media-bar button`);
   if (templatePath.includes(`${path.sep}note_types${path.sep}TF${path.sep}`)) {

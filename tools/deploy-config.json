@@ -15,21 +15,33 @@
     "packages/cloze_anything/_cloze_anything_blur_0.1.js": "_cloze_anything_blur_0.1.js"
   },
   "sharedScriptAliases": {
-    "src/audioAutoplay.js": ["_gv_audioAutoplay.js"],
-    "src/contextHighlighter.js": ["_gv_contextHighlighter.js"],
-    "src/pronunciationTooltips.js": ["_gv_pronunciationTooltips.js"],
-    "src/separators.js": ["_gv_separators.js"]
+    "src/audioAutoplay.js": [
+      "_gv_audioAutoplay.js"
+    ],
+    "src/contextHighlighter.js": [
+      "_gv_contextHighlighter.js"
+    ],
+    "src/pronunciationTooltips.js": [
+      "_gv_pronunciationTooltips.js"
+    ],
+    "src/separators.js": [
+      "_gv_separators.js"
+    ]
   },
   "sharedData": {
     "src/blur-exclude-words.txt": "_blur-exclude-words.txt"
   },
   "sharedDataAliases": {
-    "src/blur-exclude-words.txt": ["_gv_blur-exclude-words.txt"]
+    "src/blur-exclude-words.txt": [
+      "_gv_blur-exclude-words.txt"
+    ]
   },
   "sharedStyles": {
     "src/styles/card-base-shared.css": "_card-base-shared.css",
     "src/styles/tooltip-shared.css": "_tooltip-shared.css",
-    "src/styles/matching-tf-shared.css": "_matching-tf-shared.css"
+    "src/styles/matching-tf-shared.css": "_matching-tf-shared.css",
+    "src/styles/editor_button_styles.css": "_editor_button_styles.css",
+    "src/styles/atelier-cave-light.min.css": "_atelier-cave-light.min.css"
   },
   "packages": {
     "gv": {
