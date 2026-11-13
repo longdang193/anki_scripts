@@ -4,43 +4,23 @@
 <div class="clozed-content">
 <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:side_Q5}}
-
-    {{#side_items5}}
-    <style>
-      .hidden { display: none; }
-    </style>
-
-    <div id="tf-items-solution-raw" class="hidden">{{side_items5}}</div>
-    <div id="tf-match-back"></div>
-
-    <script src="_matching_shared.js"></script>
-    <script src="_matching_back.js"></script>
-    {{/side_items5}}
-
-    <hr>
-
-    <div id="boolContainer">{{edit:side_A5}}</div>
   </div>
+
+  {{#side_items5}}
+  <div id="tf-items-solution-raw" class="tf-matching-hidden">{{side_items5}}</div>
+  <div id="tf-match-back"></div>
+
+  <script src="_matching_shared.js"></script>
+  <script src="_matching_back.js"></script>
+  {{/side_items5}}
+
+  <hr>
+
+  <div id="boolContainer">{{edit:side_A5}}</div>
 </div>
 
 
-<script>
-(function(){
-    const c = document.getElementById('boolContainer');
-    if (!c) return;
-    const t = c.textContent.trim().toUpperCase();
-
-    // Reset styles
-    c.style.color = '';
-    c.style.fontWeight = 'normal';
-
-    if (t === 'TRUE') {
-        c.style.color = 'green';
-    } else if (t === 'FALSE') {
-        c.style.color = 'red';
-    }
-})();
-</script>
+<script defer src="_tfAnswerColor.js"></script>
 
 {{#Obsidian_Link}}
 <div class="obsidian-link-field">{{Obsidian_Link}}</div>

@@ -77,6 +77,20 @@ function testLegacyMermaidRendererAlias() {
     : ['missing legacy Mermaid renderer alias: src/mermaidRenderer.js -> _mermaidRenderer.js'];
 }
 
+function testConfiguredCssImports() {
+  const errors = [];
+  for (const [source] of Object.entries(deployConfig.sharedStyles || {})) {
+    const sourcePath = path.join(rootDir, source);
+    for (const imported of extractCSSImports(sourcePath)) {
+      const importedFile = path.basename(imported);
+      if (!deployedFiles.has(importedFile)) {
+        errors.push(`CSS import is not deployed: ${source} -> ${imported}`);
+      }
+    }
+  }
+  return errors;
+}
+
 /**
  * Extract all import statements from a file
  */
@@ -220,6 +234,7 @@ function runTests() {
   const errors = [
     ...templateErrors,
     ...testConfiguredSources(),
+    ...testConfiguredCssImports(),
     ...testLegacyMermaidRendererAlias(),
   ];
   

@@ -9,6 +9,7 @@
     "src/hintReveal.js": "_gv_hintReveal.js",
     "src/domUtils.js": "_domUtils.js",
     "src/stringUtils.js": "_stringUtils.js",
+    "src/tfAnswerColor.js": "_tfAnswerColor.js",
     "src/mermaidRenderer.js": "_mermaidRenderer_v2.js",
     "packages/cloze_anything/_cloze_anything_0.4.js": "_cloze_anything_0.4.js",
     "packages/cloze_anything/_cloze_anything_0.5.js": "_cloze_anything_0.5.js",

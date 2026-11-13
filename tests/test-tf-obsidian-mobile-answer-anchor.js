@@ -38,27 +38,27 @@ assert.doesNotMatch(
 );
 assert.match(
   styling,
-  /(?:^|\n)#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*block\s*;/m,
+  /(?:^|\n)#back\s+\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*block\s*;/m,
   "desktop styling must show the plain answer divider",
 );
 assert.match(
   styling,
-  /(?:^|\n)#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*none\s*;/m,
+  /(?:^|\n)#back\s+\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*none\s*;/m,
   "desktop styling must hide the mobile-only answer divider",
 );
 const mobileAnswerRule = styling.match(
-  /(?:^|\n)(\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*none\s*;[\s\S]*?\.mobile\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*,[\s\S]*?\.android\s+#back\s+#cloze\s*>\s*\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*block\s*;)/m,
+  /(?:^|\n)(\.mobile\s+#back\s+\.tf-answer-block\s*>\s*hr:first-child\s*,[\s\S]*?\.android\s+#back\s+\.tf-answer-block\s*>\s*hr:first-child\s*\{[^}]*display:\s*none\s*;[\s\S]*?\.mobile\s+#back\s+\.tf-answer-block\s*>\s*#answer\s*,[\s\S]*?\.android\s+#back\s+\.tf-answer-block\s*>\s*#answer\s*\{[^}]*display:\s*block\s*;)/m,
 );
 assert.ok(mobileAnswerRule, "mobile styling must hide the plain divider and show the mobile answer divider");
 for (const platform of ["mobile", "iphone", "ipad", "android"]) {
   assert.match(
     mobileAnswerRule[1],
-    new RegExp(`\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*hr:first-child`),
+    new RegExp(`\\.${platform}\\s+#back\\s+\\.tf-answer-block\\s*>\\s*hr:first-child`),
     `${platform} styling must hide the plain answer divider on mobile`,
   );
   assert.match(
     mobileAnswerRule[1],
-    new RegExp(`\\.${platform}\\s+#back\\s+#cloze\\s*>\\s*\\.tf-answer-block\\s*>\\s*#answer`),
+    new RegExp(`\\.${platform}\\s+#back\\s+\\.tf-answer-block\\s*>\\s*#answer`),
     `${platform} styling must show the answer divider on mobile`,
   );
 }

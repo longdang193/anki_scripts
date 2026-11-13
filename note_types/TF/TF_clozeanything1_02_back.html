@@ -4,55 +4,34 @@
 <div class="clozed-content">
   <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:Q}}
-  
+  </div>
 
-    {{#items}}
-    <style>
-      .hidden { display: none; }
-    </style>
+  {{#items}}
+  <div id="tf-items-solution-raw" class="tf-matching-hidden">{{items}}</div>
+  <div id="tf-match-back"></div>
 
-    <div id="tf-items-solution-raw" class="hidden">{{items}}</div>
-    <div id="tf-match-back"></div>
+  <script src="_matching_shared.js"></script>
+  <script src="_matching_back.js"></script>
+  {{/items}}
 
-    <script src="_matching_shared.js"></script>
-    <script src="_matching_back.js"></script>
-    {{/items}}
+  {{#Obsidian_Link}}
+  <div class="obsidian-link-field">{{Obsidian_Link}}</div>
+  {{/Obsidian_Link}}
 
-    {{#Obsidian_Link}}
-    <div class="obsidian-link-field">{{Obsidian_Link}}</div>
-    {{/Obsidian_Link}}
+  {{#AUDIO}}
+  <div id="audiomoney" class="tf-audio-container linkRender">{{AUDIO}}</div>
+  {{/AUDIO}}
 
-    {{#AUDIO}}
-    <div id="audiomoney" class="tf-audio-container linkRender">{{AUDIO}}</div>
-    {{/AUDIO}}
-
-    <div class="tf-answer-block">
-      <hr>
-      <hr id="answer">
-    {{#A}}
-    <b id="boolContainer">{{edit:A}}</b>
-    {{/A}}
-    </div>
+  <div class="tf-answer-block">
+    <hr>
+    <hr id="answer">
+  {{#A}}
+  <b id="boolContainer">{{edit:A}}</b>
+  {{/A}}
   </div>
 </div>
 
-<script>
-(function(){
-    const c = document.getElementById('boolContainer');
-    if (!c) return;
-    const t = c.textContent.trim().toUpperCase();
-
-    // Reset styles
-    c.style.color = '';
-    c.style.fontWeight = 'normal';
-
-    if (t === 'TRUE') {
-        c.style.color = 'green';
-    } else if (t === 'FALSE') {
-        c.style.color = 'red';
-    }
-})();
-</script>
+<script defer src="_tfAnswerColor.js"></script>
 
 {{#E}}
 <hr>

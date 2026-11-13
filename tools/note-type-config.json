@@ -694,12 +694,12 @@
         {
           "template_name": "TF-reversed_clozeanything2",
           "front_template": "TF_reversed_clozeanything2_01_front.html",
-          "back_template": "TF_reversed_clozeanything2_02_back.html"
+          "back_template": "TF_reversed_clozeanything1_02_back.html"
         },
         {
           "template_name": "TF-reversed-clozeanything3",
           "front_template": "TF_reversed_clozeanything3_01_front.html",
-          "back_template": "TF_reversed_clozeanything3_02_back.html"
+          "back_template": "TF_reversed_clozeanything1_02_back.html"
         },
         {
           "template_name": "TF_SideQ-clozeanything1",

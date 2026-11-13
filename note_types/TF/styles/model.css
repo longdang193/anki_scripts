@@ -65,25 +65,29 @@
   line-height: 1.2;
 }
 
-#back #cloze > .tf-answer-block > hr:first-child {
+.tf-matching-hidden {
+  display: none;
+}
+
+#back .tf-answer-block > hr:first-child {
   display: block;
 }
 
-#back #cloze > .tf-answer-block > #answer {
+#back .tf-answer-block > #answer {
   display: none;
 }
 
-.mobile #back #cloze > .tf-answer-block > hr:first-child,
-.iphone #back #cloze > .tf-answer-block > hr:first-child,
-.ipad #back #cloze > .tf-answer-block > hr:first-child,
-.android #back #cloze > .tf-answer-block > hr:first-child {
+.mobile #back .tf-answer-block > hr:first-child,
+.iphone #back .tf-answer-block > hr:first-child,
+.ipad #back .tf-answer-block > hr:first-child,
+.android #back .tf-answer-block > hr:first-child {
   display: none;
 }
 
-.mobile #back #cloze > .tf-answer-block > #answer,
-.iphone #back #cloze > .tf-answer-block > #answer,
-.ipad #back #cloze > .tf-answer-block > #answer,
-.android #back #cloze > .tf-answer-block > #answer {
+.mobile #back .tf-answer-block > #answer,
+.iphone #back .tf-answer-block > #answer,
+.ipad #back .tf-answer-block > #answer,
+.android #back .tf-answer-block > #answer {
   display: block;
 }
 

@@ -17,6 +17,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.anki_connect_template_patch import transactional_update, validate_model_candidate
+from tools.setup_note_types import load_note_type_config, prepare_templates
 
 
 ANKICONNECT_URL = "http://localhost:8765"
@@ -65,20 +66,31 @@ def patch_template(template: str) -> str:
     return f"{cleaned.rstrip()}\n\n{MERMAID_MARKUP}\n"
 
 
+def load_source_templates(model_name: str, config_path: Path | None = None) -> dict[str, dict[str, str]]:
+    for config in load_note_type_config(config_path).values():
+        if config.get("name") == model_name:
+            _, templates = prepare_templates(config)
+            return templates
+    raise ValueError(f"No configured note type matches model {model_name!r}")
+
+
 def build_candidate_templates(
     templates: dict[str, dict[str, str]],
+    source_templates: dict[str, dict[str, str]] | None = None,
 ) -> tuple[dict[str, dict[str, str]], list[str]]:
-    updated: dict[str, dict[str, str]] = {}
-    candidate = {name: dict(template) for name, template in templates.items()}
+    baseline = source_templates or templates
+    if set(templates) != set(baseline):
+        raise ValueError("configured and live template names do not match")
 
-    for name, template in templates.items():
+    candidate: dict[str, dict[str, str]] = {}
+
+    for name, template in baseline.items():
         front = patch_template(template["Front"])
         back = patch_template(template["Back"])
-        if front != template["Front"] or back != template["Back"]:
-            updated[name] = {"Front": front, "Back": back}
-            candidate[name] = {"Front": front, "Back": back}
+        candidate[name] = {"Front": front, "Back": back}
 
-    return candidate, sorted(updated)
+    updated = sorted(name for name in templates if templates[name] != candidate[name])
+    return candidate, updated
 
 
 def verify_templates(model_name: str, templates: dict[str, dict[str, str]]) -> None:
@@ -109,7 +121,8 @@ def patch_model(
     snapshot_dir: Path | None = None,
 ) -> list[str]:
     templates = invoke("modelTemplates", modelName=model_name)
-    candidate, changed = build_candidate_templates(templates)
+    source_templates = load_source_templates(model_name)
+    candidate, changed = build_candidate_templates(templates, source_templates)
     verify_templates(model_name, candidate)
 
     if apply:

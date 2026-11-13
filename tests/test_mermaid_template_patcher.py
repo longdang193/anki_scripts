@@ -1,6 +1,11 @@
 import unittest
 
-from tools.patch_mermaid_templates import patch_template
+from tools.patch_mermaid_templates import (
+    MODEL_NAME,
+    build_candidate_templates,
+    load_source_templates,
+    patch_template,
+)
 
 
 class MermaidTemplatePatcherTests(unittest.TestCase):
@@ -47,6 +52,31 @@ class MermaidTemplatePatcherTests(unittest.TestCase):
         patched = patch_template(template)
 
         self.assertEqual(patched.count('<script defer src="_mermaidRenderer_v2.js"></script>'), 1)
+
+    def test_source_templates_are_loaded_from_note_type_config(self):
+        templates = load_source_templates(MODEL_NAME)
+
+        self.assertEqual(len(templates), 9)
+        self.assertIn("TF_clozeanything1", templates)
+        self.assertIn("{{edit:Q}}", templates["TF_clozeanything1"]["Front"])
+
+    def test_candidate_is_derived_from_source_not_live_template(self):
+        live = {
+            "Card": {"Front": "old front", "Back": "old back"},
+        }
+        source = {
+            "Card": {
+                "Front": '{{edit:Q}}\n<script src="_mermaid.min.js"></script>',
+                "Back": "canonical back",
+            },
+        }
+
+        candidate, changed = build_candidate_templates(live, source)
+
+        self.assertEqual(changed, ["Card"])
+        self.assertNotEqual(candidate["Card"]["Front"], live["Card"]["Front"])
+        self.assertIn('_mermaidRenderer_v2.js', candidate["Card"]["Front"])
+        self.assertEqual(candidate["Card"]["Back"], "canonical back")
 
 
 if __name__ == '__main__':

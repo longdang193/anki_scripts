@@ -34,7 +34,7 @@ assert.match(
 );
 assert.match(
   clozeAddon,
-  /match2 = re\.findall\(r"\\\|\\\(c\(\\d\+\)::\.\+\?\\\|\\\)"/,
+  /CLOZE_PATTERN\s*=\s*re\.compile\([\s\S]*?\\\|\\\(c\(\\d\+\)::/,
   "Cloze add-on must match pipe-delimited cloze syntax"
 );
 assert.doesNotMatch(

@@ -26,6 +26,12 @@ from aqt.utils import tooltip
 # Any field whose name matches r".*_clozeanything(\d+)$" (case-insensitive) will be treated as a
 # cloze toggle field for that number, in addition to the legacy pattern "<ClozeFieldName><num>".
 CLOZE_TOGGLE_MARKER = "_clozeanything"
+CLOZE_PATTERN = re.compile(
+    r"(?:\(\(c(\d+)::([\s\S]*?)\)\)|"
+    r"\|\(c(\d+)::([\s\S]*?)\|\)|"
+    r"INSTARTc(\d+)::([\s\S]*?)::INEND|"
+    r"INSTARTc(\d+)::([\s\S]*?)INEND)"
+)
 
 
 def _base_numeric_toggle_regex(cloze_field_name: str) -> re.Pattern:
@@ -52,16 +58,12 @@ def get_cloze_nums(content):
 
     This would return {1, 2}.
     """
-    # Match both ((c1::content)) and |(c1::content|) formats
-    match1 = re.findall(r"\(\(c(\d+)::.+?\)\)", content)
-    match2 = re.findall(r"\|\(c(\d+)::.+?\|\)", content)
-    all_matches = match1 + match2
-    if all_matches:
-        cloze_nums = {int(x) for x in all_matches}
-    else:
-        cloze_nums = set()
-
-    return cloze_nums
+    return {
+        int(number)
+        for match in CLOZE_PATTERN.finditer(content)
+        for number in (match.group(1), match.group(3), match.group(5), match.group(7))
+        if number
+    }
 
 
 def get_set_fields_command(editor, *, field_overrides=None):

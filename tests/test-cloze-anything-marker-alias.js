@@ -11,6 +11,19 @@ const scriptPaths = [
   path.resolve(__dirname, '..', 'packages', 'cloze_anything', '_cloze_anything_blur_0.1.js'),
 ];
 
+const modernWindow = {};
+vm.runInNewContext(
+  fs.readFileSync(path.resolve(__dirname, '..', 'packages', 'cloze_anything', '_cloze_anything_0.5.js'), 'utf8'),
+  { window: modernWindow, document: undefined }
+);
+assert.equal(
+  JSON.stringify(modernWindow.ClozeAnything.parseClozeOccurrences(
+    '((c1::one\ntwo)) |(c2::three|) INSTARTc3::four::INEND INSTARTc4::fiveINEND'
+  ).map(({ number, text }) => [number, text])),
+  JSON.stringify([[1, 'one\ntwo'], [2, 'three'], [3, 'four'], [4, 'five']]),
+  'ClozeAnything 0.5 must parse all supported marker forms'
+);
+
 function render(script, html, back) {
   const cloze = {
     innerHTML: html,

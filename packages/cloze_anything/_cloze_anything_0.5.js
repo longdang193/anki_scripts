@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const CLOZE_PATTERN = /(?:\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)INEND)/g;
+  const CLOZE_PATTERN = /(?:\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)::INEND|INSTARTc(\d+)::([\s\S]*?)INEND)/g;
   const KEEP_PATTERN = /`([\s\S]+?)`/g;
 
   const PROFILE_REGISTRY = Object.freeze({
@@ -16,8 +16,8 @@
     let match;
     CLOZE_PATTERN.lastIndex = 0;
     while ((match = CLOZE_PATTERN.exec(String(source))) !== null) {
-      const number = Number(match[1] || match[3] || match[5]);
-      const raw = match[2] || match[4] || match[6] || '';
+      const number = Number(match[1] || match[3] || match[5] || match[7]);
+      const raw = match[2] || match[4] || match[6] || match[8] || '';
       const separator = raw.indexOf('::');
       occurrences.push({
         number,

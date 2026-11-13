@@ -4,33 +4,17 @@
 <div class="clozed-content">
   <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:Q}}
+  </div>
 
-    <div class="tf-answer-block">
-      <hr>
-      <hr id="answer">
-    <div id="boolContainer">{{edit:A}}</div>
-    </div>
+  <div class="tf-answer-block">
+    <hr>
+    <hr id="answer">
+  <div id="boolContainer">{{edit:A}}</div>
   </div>
 </div>
 
 
-<script>
-(function(){
-    const c = document.getElementById('boolContainer');
-    if (!c) return;
-    const t = c.textContent.trim().toUpperCase();
-
-    // Reset styles
-    c.style.color = '';
-    c.style.fontWeight = 'normal';
-
-    if (t === 'TRUE') {
-        c.style.color = 'green';
-    } else if (t === 'FALSE') {
-        c.style.color = 'red';
-    }
-})();
-</script>
+<script defer src="_tfAnswerColor.js"></script>
 
 {{#Obsidian_Link}}
 <div class="obsidian-link-field">{{Obsidian_Link}}</div>
