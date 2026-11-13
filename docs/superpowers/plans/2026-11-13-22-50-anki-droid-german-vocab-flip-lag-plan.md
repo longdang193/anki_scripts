@@ -2,7 +2,7 @@
 layer: change
 artifact_type: plan
 contract_version: "1"
-status: proposed
+status: active
 template_id: implementation-plan
 name: anki-droid-german-vocab-flip-lag
 targets:
@@ -68,12 +68,12 @@ Focused tests cover repeated player init/destroy, old-XHR abort, registry/observ
 - Branch: `main`
 - Base commit: `b77eadefcf50ccd227404b521f985b23ef071531`
 - Expected workspace: `main` synchronized with `origin/main`, preserving unrelated pre-existing entries listed in Review Evidence.
-- Next action: review and approve this proposed plan, then execute Task 1 on the same device/card workload.
-- Blockers: none for plan creation; live AnkiDroid/WebView measurement is required before accepting a runtime optimization.
+- Next action: obtain an AnkiDroid/WebView session with repeatable card access, then resume Task 1 without changing runtime code.
+- Blockers: this host has Anki desktop and AnkiConnect but no AnkiDroid/WebView session and no `adb`; desktop timing is not valid mobile evidence.
 
 | Task | State | Workspace | Executor | Depends On | Required Proof | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| Task 1 | `pending` | current | `unresolved` | none | reproducible baseline and A/B results | pending |
+| Task 1 | `blocked` | current | `Codex` | none | reproducible baseline and A/B results | blocked: mobile measurement unavailable |
 | Task 2 | `pending` | current | `unresolved` | Task 1 | selected measured optimization and focused regression proof | pending |
 | Task 3 | `pending` | current | `unresolved` | Task 1 | lifecycle/DOM trace or explicit no-change evidence | pending |
 | Task 4 | `pending` | current | `unresolved` | Tasks 2-3 | alias/SSOT and deployment parity proof | pending |
@@ -120,11 +120,17 @@ Focused tests cover repeated player init/destroy, old-XHR abort, registry/observ
 - [ ] Step 4: Record the dominant cost and exact acceptance threshold for the next task; do not change code based on a single outlier.
 
 **Verification:**
+- [x] `node tests/test-german-vocab-word-wave-contract.js`
+- [x] `node tests/test-german-vocab-audio-contract.js`
+- [x] `node tests/test-wavesurfer-lifecycle-contract.js`
+- [x] `node tests/test-wavesurfer-reinit-contract.js`
+- [x] `node tests/test-wavesurfer-first-render-contract.js`
 - [ ] Benchmark log has at least 30 cycles per variant, p50/p95 metrics, workload identity, device/AnkiDroid version, and no collection mutation.
+- Evidence: AnkiConnect found 143 `VOCAB (German) ver 3` notes in `German_Vocab::Words` with non-empty `word_wave`; representative live media files were present at 3,744–5,088 bytes. `adb` is unavailable and only Anki desktop is running, so no mobile/WebView timing was collected.
 - Expected: next implementation lane is selected from evidence, or runtime change is rejected and only observability/tests proceed.
 
 **Exit Criteria:**
-- Reproducible baseline and two controlled A/B variants exist, with dominant cost and acceptance threshold recorded.
+- Reproducible baseline and two controlled A/B variants exist, with dominant cost and acceptance threshold recorded. Current exit is blocked until the mobile/WebView prerequisite is available.
 
 ### Task 2: Apply the smallest measured WaveSurfer/audio optimization
 
