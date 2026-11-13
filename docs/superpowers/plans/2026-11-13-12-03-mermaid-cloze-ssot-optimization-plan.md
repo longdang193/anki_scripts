@@ -47,7 +47,15 @@ Mermaid traversal/initialization and media deployment are evaluated only after a
 - `GPT-6`, `High`: completed in chat `6af6e8dd-9754-83ed-be07-7eb236f7ceef`; visible final response was final and actionable, with commit-pinned blob/hash evidence for the reviewed revision.
 - Both runs were rechecked through the same authenticated repository-bound profile `C:\Users\HOANG PHI LONG DANG\.codex\profiles\github-review\longdang193-anki_scripts`; loopback `/json/version` and `/json/list`, authenticated composers, review context, model, effort, tab identity, and final response evidence were present.
 - Validated findings only: destructive `#cloze` subtree replacement; independent Mermaid template writer; parser syntax/multiline drift; three byte-identical reversed backs; repeated inline/static CSS; repeated TF player and answer-coloring markup; incomplete integrated ownership/deployment/CSS-import tests; benchmark-gated Mermaid traversal and deployment-copy optimizations.
-- Excluded from implementation scope: deleting `_cloze_anything_0.4.js`, `_cloze_anything_blur_0.1.js`, `_mermaidRenderer.js`, or `__init__ (original)(.py)` without live-consumer evidence; treating benchmark candidates as confirmed regressions; changing unrelated pre-existing workspace entries.
+- At review time, deletion of `_cloze_anything_0.4.js`, `_cloze_anything_blur_0.1.js`, and `_mermaidRenderer.js` was excluded pending live-consumer evidence; the first two remain required by live models, while the Mermaid alias was later proven unused and removed during deployment validation.
+- Excluded from scope: deleting `__init__ (original)(.py)` without consumer evidence; treating benchmark candidates as confirmed regressions; changing unrelated pre-existing workspace entries.
+
+## Live Deployment Evidence
+
+- On November 13, 2026, `tools/deploy-media.ps1 all` deployed the committed source to `C:\Users\HOANG PHI LONG DANG\AppData\Roaming\Anki2\User 1\collection.media`.
+- Read-only AnkiConnect inspection covered every current model: `_cloze_anything_0.4.js` remained referenced by `FITB_basic`/`FITB_cloze`, `_cloze_anything_blur_0.1.js` remained referenced by `Lazy_Speaking`, and `_mermaidRenderer.js` had zero template consumers.
+- `_mermaidRenderer.js` was removed with AnkiConnect `deleteMediaFile`; post-delete media inspection returned no match, while `_mermaidRenderer_v2.js` and both ClozeAnything legacy files remained present.
+- `tools/deploy-config.json` no longer recreates the unused Mermaid alias; the deployment validator now asserts that the alias is absent.
 
 ## Execution Approach
 

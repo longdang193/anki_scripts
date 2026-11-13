@@ -70,11 +70,11 @@ function testConfiguredSources() {
   return errors;
 }
 
-function testLegacyMermaidRendererAlias() {
+function testRemovedLegacyMermaidRendererAlias() {
   const aliases = deployConfig.sharedScriptAliases?.['src/mermaidRenderer.js'] || [];
   return aliases.includes('_mermaidRenderer.js')
-    ? []
-    : ['missing legacy Mermaid renderer alias: src/mermaidRenderer.js -> _mermaidRenderer.js'];
+    ? ['legacy Mermaid renderer alias still configured: src/mermaidRenderer.js -> _mermaidRenderer.js']
+    : [];
 }
 
 function testConfiguredCssImports() {
@@ -235,7 +235,7 @@ function runTests() {
     ...templateErrors,
     ...testConfiguredSources(),
     ...testConfiguredCssImports(),
-    ...testLegacyMermaidRendererAlias(),
+    ...testRemovedLegacyMermaidRendererAlias(),
   ];
   
   console.log('\n' + '='.repeat(60));
