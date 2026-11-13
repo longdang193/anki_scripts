@@ -22,4 +22,11 @@ for (const relativePath of templates) {
     `${relativePath} must omit the removed Next Mark media-bar button`);
 }
 
+const wordFront = fs.readFileSync(
+  path.join(rootDir, "note_types/german_vocab/german_vocab_card_1_01_front.html"),
+  "utf8"
+);
+assert.doesNotMatch(wordFront, /_gv_(?:audioAutoplay|contextHighlighter|pronunciationTooltips)\.js/,
+  "German vocab WORD front must use canonical shared module filenames");
+
 console.log("German vocab WORD waveform contract tests passed");

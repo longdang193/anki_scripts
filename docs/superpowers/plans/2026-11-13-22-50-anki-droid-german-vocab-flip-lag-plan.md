@@ -47,6 +47,7 @@ Focused tests cover repeated player init/destroy, old-XHR abort, registry/observ
 - Both chats were reopened through loopback TCP-CDP without resubmission. `/json/version`, `/json/list`, authenticated composer `Ask ChatGPT`, authenticated account indicators, review context, commit SHA, requested model, `Reasoning: High`, and final response text were visible for both chats.
 - Validated shared findings: both WORD templates call `initPlayer(cfg)` under `{{#word_wave}}`; Android local loading uses XHR `responseType = "blob"` and `ws.loadBlob(blob)`; player setup performs a second resolution adjustment; the back runs broad synchronous DOM scans/mutations; the player observes `document.body` subtree mutations; front autoplay/hint cleanup is not retained by the template; deployment keeps canonical and `_gv_` aliases.
 - Validated negative finding: the pinned WORD templates do not import Mermaid or ClozeAnything 0.5. Deployment presence alone does not prove execution during this flip.
+- Alias reconciliation: `VOCAB (German) ver 3` `WORD/Front` now uses canonical `_contextHighlighter.js`, `_pronunciationTooltips.js`, and `_audioAutoplay.js`; deployment aliases remain because live `Lazy_Speaking`, `Listening`, and `VOCAB (German) ver 2 LITE` templates still consume `_gv_*` names.
 - Excluded: unverified device-specific claims, generic memory-leak rewrites, deletion of `_cloze_anything_0.4.js` or `_cloze_anything_blur_0.1.js`, and unrelated entries `? packages/score_answer_anki`, `?? .serena/`, `?? tests/__pycache__/`, and `?? tools/__pycache__/`.
 
 ## Execution Approach
@@ -268,8 +269,8 @@ Focused tests cover repeated player init/destroy, old-XHR abort, registry/observ
 - Stop for: unresolved consumer, generated/runtime mismatch, or request to delete collection assets without explicit approval.
 
 **Steps:**
-- [ ] Step 1: Build import-to-deployment mapping and record every canonical/`_gv_` consumer before changing names.
-- [ ] Step 2: Converge a shared alias only when all consumers can use the canonical filename and module identity without package collision; update templates, manifest, and tests together.
+- [x] Step 1: Build import-to-deployment mapping and record every canonical/`_gv_` consumer before changing names.
+- [x] Step 2: Converge the `VOCAB (German) ver 3` WORD front to canonical shared filenames; retain manifest aliases required by other live models and add a regression assertion.
 - [ ] Step 3: Consolidate duplicated CSS only when output and measured style/layout cost justify it; keep `styles/model.css` as configured note-type styling owner and package CSS as package-specific input.
 - [ ] Step 4: Leave Mermaid/ClozeAnything runtime and live-required media untouched unless direct consumer evidence proves participation in the affected WORD flip.
 
