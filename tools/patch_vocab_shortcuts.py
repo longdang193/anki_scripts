@@ -51,7 +51,8 @@ def patch_listening_front(template: str) -> str:
     patched = patched.replace('keyboardKey: "l"', 'keyboardKey: "8"', 1)
     patched = patched.replace(
         'import { initPronunciationAutoplay } from "./_audioAutoplay.js";',
-        'import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";',
+        'import { initPronunciationAutoplay } from "./_audioAutoplay.js";\n'
+        '  import { initAudioReplay } from "./_audioReplay.js";',
         1,
     )
     if 'initAudioReplay({ selector: ".sa2-audio-container", key: "9" });' not in patched:
@@ -69,7 +70,13 @@ def patch_vocab_back(template: str) -> str:
     """Make key 9 replay the first available native audio block."""
     patched = template.replace(
         'import { initPronunciationAutoplay } from "./_gv_audioAutoplay.js";',
-        'import { initAudioReplay, initPronunciationAutoplay } from "./_gv_audioAutoplay.js";',
+        'import { initPronunciationAutoplay } from "./_gv_audioAutoplay.js";\n'
+        'import { initAudioReplay } from "./_audioReplay.js";',
+        1,
+    )
+    patched = patched.replace(
+        'import { initAudioReplay } from "./_audioAutoplay.js";',
+        'import { initAudioReplay } from "./_audioReplay.js";',
         1,
     )
     return patched.replace(NATIVE_AUDIO_REPLAY, PATCHED_NATIVE_AUDIO_REPLAY)

@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const expectedExports = {
-  "src/audioAutoplay.js": ["initAudioReplay", "initPronunciationAutoplay"],
+  "src/audioAutoplay.js": ["initPronunciationAutoplay"],
+  "src/audioReplay.js": ["initAudioReplay"],
   "src/contextHighlighter.js": ["boldMatchingContext"],
   "src/pronunciationTooltips.js": ["wrapPronunciations"],
   "src/separators.js": ["applySeparators"]

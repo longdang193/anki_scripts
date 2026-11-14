@@ -23,6 +23,7 @@ const tests = [
   'test-cloze-anything-profile.js',
   'test-tf-cloze-runtime-contract.js',
   'test-audio-autoplay-contract.js',
+  'test-audio-replay-template-imports.js',
   'test-tf-obsidian-audio-contract.js',
   'test-tf-obsidian-mobile-answer-anchor.js',
   'test-context-highlighter-contract.js',

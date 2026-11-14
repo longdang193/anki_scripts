@@ -1,6 +1,7 @@
 {
   "sharedScripts": {
     "src/audioAutoplay.js": "_audioAutoplay.js",
+    "src/audioReplay.js": "_audioReplay.js",
     "src/pronunciationTooltips.js": "_pronunciationTooltips.js",
     "src/contextHighlighter.js": "_contextHighlighter.js",
     "src/separators.js": "_separators.js",

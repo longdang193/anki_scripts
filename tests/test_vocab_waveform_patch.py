@@ -31,7 +31,7 @@ class VocabWaveformPatchTests(unittest.TestCase):
             '  <div id="playerContainer"></div>\n'
             '</div>\n'
             '<script type="module">\n'
-            '  import { initAudioReplay } from "./_audioAutoplay.js";\n'
+            '  import { initAudioReplay } from "./_audioReplay.js";\n'
             '</script>'
         )
 
@@ -90,9 +90,24 @@ class VocabWaveformPatchTests(unittest.TestCase):
     def test_word_templates_are_not_changed(self):
         self.assertEqual(patch_template(WAVE_BLOCK, "WORD", "Back"), WAVE_BLOCK)
 
+    def test_word_front_removes_competing_autoplay(self):
+        template = (
+            '<div class="audio">{{word_audio}}</div>\n'
+            'import { initPronunciationAutoplay } from "./_audioAutoplay.js";\n'
+            'initPronunciationAutoplay({ selector: ".gv-pronunciation" });\n'
+            + WAVE_BLOCK
+        )
+
+        patched = patch_template(template, "WORD", "Front")
+
+        self.assertIn("{{word_audio}}", patched)
+        self.assertNotIn("initPronunciationAutoplay", patched)
+        self.assertNotIn("_audioAutoplay.js", patched)
+
     def test_wave_cards_keep_native_audio_without_competing_autoplay(self):
         template = (
-            'import { initAudioReplay, initPronunciationAutoplay } from "./_audioAutoplay.js";\n'
+            'import { initAudioReplay } from "./_audioReplay.js";\n'
+            'import { initPronunciationAutoplay } from "./_audioAutoplay.js";\n'
             'initPronunciationAutoplay({ selector: ".sa2-audio-container" });\n'
             'initAudioReplay({ selector: ".sa2-audio-container", key: "9" });\n'
             + WAVE_BLOCK

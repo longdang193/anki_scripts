@@ -29,12 +29,10 @@ const wordFront = fs.readFileSync(
 assert.doesNotMatch(wordFront, /_gv_(?:audioAutoplay|contextHighlighter|pronunciationTooltips)\.js/,
   "German vocab WORD front must use canonical shared module filenames");
 
-const autoplayCall = 'initPronunciationAutoplay({ selector: ".gv-pronunciation" });';
-const autoplayPosition = wordFront.indexOf(autoplayCall);
-const waveGateStart = wordFront.indexOf("{{#word_wave}}");
-assert.ok(
-  autoplayPosition >= 0 && autoplayPosition < waveGateStart,
-  "German vocab WORD front must keep native audio autoplay before the optional WaveSurfer player"
+assert.doesNotMatch(
+  wordFront,
+  /initPronunciationAutoplay\(|_audioAutoplay\.js/,
+  "German vocab WORD front must rely on AnkiDroid/Anki native autoplay"
 );
 
 console.log("German vocab WORD waveform contract tests passed");

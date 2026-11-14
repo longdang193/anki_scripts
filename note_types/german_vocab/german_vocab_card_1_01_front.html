@@ -69,7 +69,6 @@
 <script type="module">
   import { boldMatchingContext } from "./_contextHighlighter.js";
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
-  import { initPronunciationAutoplay } from "./_audioAutoplay.js";
   import { initHintReveal } from "./_gv_hintReveal.js";
 
   const cache = document.querySelector("#gv-data-cache");
@@ -84,7 +83,6 @@
 
   boldMatchingContext(data);
   wrapPronunciations();
-  initPronunciationAutoplay({ selector: ".gv-pronunciation" });
   // Show-all mode: reveal all hidden context on keyboard press
   initHintReveal({
     content: [".hide_context"],

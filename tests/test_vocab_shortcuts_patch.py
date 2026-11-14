@@ -21,7 +21,7 @@ class VocabShortcutPatchTests(unittest.TestCase):
 
         self.assertIn('Show Hint (8)', patched)
         self.assertIn('keyboardKey: "8"', patched)
-        self.assertIn('initAudioReplay, initPronunciationAutoplay', patched)
+        self.assertIn('import { initAudioReplay } from "./_audioReplay.js";', patched)
         self.assertIn('initAudioReplay({ selector: ".sa2-audio-container", key: "9" });', patched)
 
     def test_patches_any_hint_reveal_front_to_key_8(self):
@@ -49,13 +49,13 @@ class VocabShortcutPatchTests(unittest.TestCase):
 
         patched = patch_vocab_back(template)
 
-        self.assertIn('initAudioReplay, initPronunciationAutoplay', patched)
+        self.assertIn('import { initAudioReplay } from "./_audioReplay.js";', patched)
         self.assertIn('initAudioReplay({ selector: ".gv-context-audio, .gv-pronunciation", key: "9" });', patched)
 
     def test_native_audio_scope_excludes_speaking_back_without_word_audio(self):
         speaking_back = (
             '<div class="sa2-audio-container">{{de_1_speaking}}</div>\n'
-            'import { initAudioReplay } from "./_audioAutoplay.js";\n'
+            'import { initAudioReplay } from "./_audioReplay.js";\n'
         )
         native_audio_back = (
             '<div class="gv-context-audio">{{de_1_audio}}</div>\n'

@@ -82,8 +82,30 @@ def collapse_field_gates(template: str, field: str) -> str:
 
 
 def patch_template(template: str, template_name: str, side: str) -> str:
-    """Use the dedicated waveform field for LISTENING/SPEAKING only."""
+    """Use dedicated waveform fields and keep native audio as the autoplay owner."""
     patched = patch_hint_reference(template)
+    if 'id="waveform"' in patched:
+        patched = re.sub(
+            r"\s*initPronunciationAutoplay\([^;]*\);\s*",
+            "\n",
+            patched,
+        )
+        patched = re.sub(
+            r'import\s*\{\s*initAudioReplay\s*,\s*initPronunciationAutoplay\s*\}\s*from\s*["\']\.\/\_audioAutoplay\.js["\'];',
+            'import { initAudioReplay } from "./_audioReplay.js";',
+            patched,
+        )
+        patched = re.sub(
+            r'import\s*\{\s*initAudioReplay\s*\}\s*from\s*["\']\.\/\_audioAutoplay\.js["\'];',
+            'import { initAudioReplay } from "./_audioReplay.js";',
+            patched,
+        )
+        patched = re.sub(
+            r'(?m)^\s*import\s*\{\s*initPronunciationAutoplay\s*\}\s*from\s*["\']\.\/_audioAutoplay\.js["\'];\s*\r?\n?',
+            "",
+            patched,
+        )
+
     wave_field = SIDE_WAVE_FIELDS.get((template_name, side))
     if not wave_field:
         return patched
@@ -92,17 +114,6 @@ def patch_template(template: str, template_name: str, side: str) -> str:
         patched = patched.replace("word_wave", wave_field)
 
     patched = collapse_field_gates(patched, wave_field)
-
-    if 'id="waveform"' in patched:
-        patched = re.sub(
-            r"\s*initPronunciationAutoplay\([^;]*\);\s*",
-            "\n",
-            patched,
-        )
-        patched = patched.replace(
-            "initAudioReplay, initPronunciationAutoplay",
-            "initAudioReplay",
-        )
 
     return patched
 

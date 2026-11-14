@@ -8,6 +8,7 @@ A collection of modular, reusable Anki card templates with shared scripts and st
 anki_scrips/
 ├── src/                         # Shared JavaScript modules and styles (used by all card types)
 │   ├── audioAutoplay.js        # Auto-play pronunciation audio
+│   ├── audioReplay.js          # Keyboard replay for native audio
 │   ├── pronunciationTooltips.js # Convert [(...)] markers to tooltips
 │   ├── contextHighlighter.js   # Bold matching words in contexts
 │   ├── separators.js           # Apply separators to <br>-delimited content
@@ -53,6 +54,7 @@ This is the **single source of truth** for file naming conventions. All packages
 - **Deployment**: Copied to `collection.media` root as `_scriptname.js` (with `_` prefix)
 - **Examples**:
   - Source: `src/audioAutoplay.js` → Deployed: `collection.media/_audioAutoplay.js`
+  - Source: `src/audioReplay.js` → Deployed: `collection.media/_audioReplay.js`
   - Source: `src/blurReveal.js` → Deployed: `collection.media/_blurReveal.js`
 
 ### Package-Specific Styles
@@ -94,6 +96,7 @@ All shared scripts and styles are located in the root `src/` directory (source c
 ### Available Modules
 
 - **`audioAutoplay.js`**: Automatically plays pronunciation audio when card is shown using Anki's `onShownHook`
+- **`audioReplay.js`**: Replays native audio from a keyboard shortcut without owning autoplay
 - **`pronunciationTooltips.js`**: Converts `[(...)]` markers in text into hoverable tooltip dots
 - **`contextHighlighter.js`**: Bolds matching words (word, base form, variants) in context examples
 - **`separators.js`**: Applies visual separators to content delimited by `<br>` tags

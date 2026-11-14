@@ -7,6 +7,9 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const sourcePath = path.join(rootDir, "src", "audioAutoplay.js");
 const source = fs.readFileSync(sourcePath, "utf8");
 
+assert.doesNotMatch(source, /export\s+function\s+initAudioReplay\b/,
+  "legacy autoplay must not own keyboard replay");
+
 assert.match(source, /const pronunciationAutoplayRegistry = new Map\(\);/,
   "pronunciation autoplay must keep one cleanup owner per selector");
 assert.match(source, /pronunciationAutoplayRegistry\.get\(selector\)\?\.\(\);/,

@@ -22,7 +22,7 @@ for (const name of backTemplates) {
   );
   assert.match(
     template,
-    /import\s*\{\s*initAudioReplay\s*\}\s*from\s*["']\.\/\_audioAutoplay\.js["'];/,
+    /import\s*\{\s*initAudioReplay\s*\}\s*from\s*["']\.\/\_audioReplay\.js["'];/,
     `${name} must import the shared audio replay helper`,
   );
   assert.match(
