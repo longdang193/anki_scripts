@@ -29,4 +29,13 @@ const wordFront = fs.readFileSync(
 assert.doesNotMatch(wordFront, /_gv_(?:audioAutoplay|contextHighlighter|pronunciationTooltips)\.js/,
   "German vocab WORD front must use canonical shared module filenames");
 
+const autoplayCall = 'initPronunciationAutoplay({ selector: ".gv-pronunciation" });';
+const autoplayPosition = wordFront.indexOf(autoplayCall);
+const noWaveGuardStart = wordFront.indexOf("{{^word_wave}}");
+const noWaveGuardEnd = wordFront.indexOf("{{/word_wave}}", noWaveGuardStart);
+assert.ok(
+  noWaveGuardStart >= 0 && noWaveGuardStart < autoplayPosition && autoplayPosition < noWaveGuardEnd,
+  "German vocab WORD front must not autoplay native audio when WaveSurfer owns the same word audio"
+);
+
 console.log("German vocab WORD waveform contract tests passed");

@@ -84,7 +84,9 @@
 
   boldMatchingContext(data);
   wrapPronunciations();
+  {{^word_wave}}
   initPronunciationAutoplay({ selector: ".gv-pronunciation" });
+  {{/word_wave}}
   // Show-all mode: reveal all hidden context on keyboard press
   initHintReveal({
     content: [".hide_context"],
