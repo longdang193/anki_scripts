@@ -678,6 +678,22 @@
         {
           "name": "side_A5",
           "ord": 30
+        },
+        {
+          "name": "Q_cloze2",
+          "ord": 31
+        },
+        {
+          "name": "Q_cloze3",
+          "ord": 32
+        },
+        {
+          "name": "side_Q_cloze2",
+          "ord": 33
+        },
+        {
+          "name": "side_Q_cloze3",
+          "ord": 34
         }
       ],
       "templates": [
@@ -725,6 +741,26 @@
           "template_name": "TF_sideQ5-clozeanything1",
           "front_template": "TF_sideQ5-clozeanything1_01_front.html",
           "back_template": "TF_sideQ5-clozeanything1_02_back.html"
+        },
+        {
+          "template_name": "TF_clozeanything2",
+          "front_template": "TF_clozeanything2_01_front.html",
+          "back_template": "TF_clozeanything2_02_back.html"
+        },
+        {
+          "template_name": "TF_clozeanything3",
+          "front_template": "TF_clozeanything3_01_front.html",
+          "back_template": "TF_clozeanything3_02_back.html"
+        },
+        {
+          "template_name": "TF_sideQ_clozeanything2",
+          "front_template": "TF_sideQ_clozeanything2_01_front.html",
+          "back_template": "TF_sideQ_clozeanything2_02_back.html"
+        },
+        {
+          "template_name": "TF_sideQ_clozeanything3",
+          "front_template": "TF_sideQ_clozeanything3_01_front.html",
+          "back_template": "TF_sideQ_clozeanything3_02_back.html"
         }
       ]
     }

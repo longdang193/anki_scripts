@@ -82,8 +82,6 @@ const cleanAudioUrl = (raw) =>
 const isLikelyAudio = (url) => /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)$/i.test(url);
 
 function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } = {}) {
-  if (!useLocalMediaLoader) return ws.load(url);
-
   let resolvedUrl;
   try {
     resolvedUrl = new URL(url, document.baseURI).href;
@@ -104,11 +102,11 @@ function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } =
       if ((xhr.status >= 200 && xhr.status < 300) || localFileLoaded) {
         resolve(response);
       } else {
-        reject(new Error(`Failed to load local audio: ${xhr.status} ${resolvedUrl}`));
+        reject(new Error(`Failed to load waveform audio: ${xhr.status} ${resolvedUrl}`));
       }
     };
-    xhr.onerror = () => reject(new Error(`Failed to load local audio: ${resolvedUrl}`));
-    xhr.onabort = () => reject(Object.assign(new Error(`Aborted local audio load: ${resolvedUrl}`), { name: "AbortError" }));
+    xhr.onerror = () => reject(new Error(`Failed to load waveform audio: ${resolvedUrl}`));
+    xhr.onabort = () => reject(Object.assign(new Error(`Aborted waveform audio load: ${resolvedUrl}`), { name: "AbortError" }));
     xhr.send();
   })
     .then((blob) => {
@@ -117,7 +115,7 @@ function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } =
     })
     .catch((error) => {
       if (!isActive() || error?.name === "AbortError") return;
-      console.warn("[player] Local waveform load failed; retrying WaveSurfer URL loader", error);
+      console.warn("[player] Waveform Blob load failed; retrying WaveSurfer URL loader", error);
       return ws.load(url);
     });
 }
@@ -279,6 +277,8 @@ export default function initPlayer(userCfg = {}) {
     cleanups: [],
     waveCleanups: [],
     _reloadWave: null,
+    _ensureWaveformLoaded: null,
+    waveformReady: false,
   };
 
   /* ---------- Small helpers ---------- */
@@ -592,13 +592,35 @@ export default function initPlayer(userCfg = {}) {
     window.__ankiWaveRegistry.add(registryEntry);
     ensureWaveRegistryObserver();
 
-    // Android/file-backed WebViews can reject WaveSurfer's internal fetch for local media.
-    void loadWaveformSource(ws, url, {
-      isActive,
-      registerCancel: (cancel) => addWaveCleanup(cancel),
-    }).catch((error) => {
-      if (isActive()) console.error("[player] Waveform load failed:", error);
-    });
+    let waveformLoadPromise = null;
+    const ensureWaveformLoaded = () => {
+      if (!isActive()) return Promise.resolve();
+      if (S.waveformReady) return Promise.resolve();
+      if (waveformLoadPromise) return waveformLoadPromise;
+
+      waveformLoadPromise = loadWaveformSource(ws, url, {
+        isActive,
+        registerCancel: (cancel) => addWaveCleanup(cancel),
+      }).then(() => {
+        if (!isActive() || S.waveformReady) return;
+        return new Promise((resolve) => {
+          const onReady = () => {
+            ws.un?.("ready", onReady);
+            resolve();
+          };
+          ws.once("ready", onReady);
+          addWaveCleanup(() => {
+            ws.un?.("ready", onReady);
+            if (!isActive()) resolve();
+          });
+        });
+      }).finally(() => {
+        if (!S.waveformReady) waveformLoadPromise = null;
+      });
+
+      return waveformLoadPromise;
+    };
+    S._ensureWaveformLoaded = ensureWaveformLoaded;
 
     const regions = ws.registerPlugin(RegionsPlugin.create({ dragSelection: Boolean(userCfg.dragSelection) }));
     S.ws = ws; S.regions = regions; window.currentWaveSurfer = ws;
@@ -619,6 +641,7 @@ export default function initPlayer(userCfg = {}) {
     ws.once("ready", () => {
       if (!isActive()) return;
 
+      S.waveformReady = true;
       S.duration = ws.getDuration(); S.rate = initialRate;
       ws.setPlaybackRate(initialRate, true);
 
@@ -790,6 +813,8 @@ export default function initPlayer(userCfg = {}) {
       if (S.regions === regions) S.regions = null;
       if (S.audio === audio) S.audio = null;
       if (S._reloadWave === destroyWave) S._reloadWave = null;
+      if (S._ensureWaveformLoaded === ensureWaveformLoaded) S._ensureWaveformLoaded = null;
+      S.waveformReady = false;
     }
 
     let killed = false;
@@ -829,8 +854,8 @@ export default function initPlayer(userCfg = {}) {
 
   /* ---------- Controls (public API) ---------- */
 
-  function playPause() {
-    const ws = S.ws; if (!ws) return;
+  function playPauseReady(ws) {
+    if (!isActive() || S.ws !== ws) return;
     if (ws.isPlaying()) { ws.pause(); return; }
 
     const r = S.region;
@@ -854,6 +879,20 @@ export default function initPlayer(userCfg = {}) {
     S.suppressPausesUntil = nowMs() + suppressPauseDurationMs();
     requestAnimationFrame(() => playSafe(ws));
     scheduleNextPause();
+  }
+
+  function playPause() {
+    const ws = S.ws; if (!ws) return;
+    if (ws.isPlaying()) { ws.pause(); return; }
+    if (!S.waveformReady) {
+      S._ensureWaveformLoaded?.()
+        .then(() => playPauseReady(ws))
+        .catch((error) => {
+          if (isActive()) console.error("[player] Waveform load failed:", error);
+        });
+      return;
+    }
+    playPauseReady(ws);
   }
 
   function stopPlayback() {

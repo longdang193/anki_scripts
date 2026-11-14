@@ -16,6 +16,10 @@ const templates = [
   "TF_sideQ4-clozeanything1_02_back.html",
   "TF_sideQ5-clozeanything1_01_front.html",
   "TF_sideQ5-clozeanything1_02_back.html",
+  "TF_sideQ_clozeanything2_01_front.html",
+  "TF_sideQ_clozeanything2_02_back.html",
+  "TF_sideQ_clozeanything3_01_front.html",
+  "TF_sideQ_clozeanything3_02_back.html",
 ];
 
 for (const templateName of templates) {

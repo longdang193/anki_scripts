@@ -11,6 +11,8 @@ const backTemplates = [
   "TF_reversed_clozeanything1_02_back.html",
   "TF_reversed_clozeanything2_02_back.html",
   "TF_reversed_clozeanything3_02_back.html",
+  "TF_clozeanything2_02_back.html",
+  "TF_clozeanything3_02_back.html",
 ];
 
 for (const name of backTemplates) {

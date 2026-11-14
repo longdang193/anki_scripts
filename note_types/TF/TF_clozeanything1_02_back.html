@@ -2,9 +2,7 @@
 <script defer src="_cloze_anything_0.5.js"></script>
 
 <div class="clozed-content">
-  <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
     {{edit:Q}}
-  </div>
 
   {{#items}}
   <div id="tf-items-solution-raw" class="tf-matching-hidden">{{items}}</div>
@@ -26,7 +24,11 @@
     <hr>
     <hr id="answer">
   {{#A}}
-  <b id="boolContainer">{{edit:A}}</b>
+  <div id="boolContainer">
+    <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf">
+      {{edit:A}}
+    </div>
+  </div>
   {{/A}}
   </div>
 </div>
