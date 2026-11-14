@@ -249,6 +249,8 @@ export default function initPlayer(userCfg = {}) {
     return;
   }
 
+  if (timestampEl) timestampEl.textContent = "0.0";
+
   /* ---------- Tunables ---------- */
   const CLICK_GRACE_SEC     = 0.03;
   const DESKTOP_SUPPRESS_MS = 140;

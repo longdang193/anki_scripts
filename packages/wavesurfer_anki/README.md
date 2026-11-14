@@ -94,7 +94,7 @@ The unified script:
   </div>
 
   <div id="waveform"></div>
-  <div id="timestamp">Current Time: 0.00s</div>
+  <div id="timestamp"></div>
 
   <div id="controls">
     <button id="skipBackwardButton" type="button">-3s (g)</button>
