@@ -22,3 +22,7 @@ immer
 nicht
 Frau
 Meier
+auch
+dass
+nur
+zu
