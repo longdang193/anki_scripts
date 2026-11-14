@@ -24,5 +24,15 @@ assert.match(
   /function waitForWaveformLayout[\s\S]*?waitForWaveformLayout\(\);/s,
   "player boot must use the layout wait path"
 );
+assert.match(
+  player,
+  /function createWaveSurfer[\s\S]*?ensureWaveformLoaded\(\)\.catch\(/,
+  "initial WaveSurfer boot must load and decode the waveform without user interaction"
+);
+assert.doesNotMatch(
+  player,
+  /waveformLoadPromise = loadWaveformSource\([\s\S]*?\.then\(\(\) => \{[\s\S]*?ws\.once\("ready"/s,
+  "waveform loading must not wait for a ready event that already fired"
+);
 
 console.log("WaveSurfer first-render contract tests passed");

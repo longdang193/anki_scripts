@@ -601,19 +601,6 @@ export default function initPlayer(userCfg = {}) {
       waveformLoadPromise = loadWaveformSource(ws, url, {
         isActive,
         registerCancel: (cancel) => addWaveCleanup(cancel),
-      }).then(() => {
-        if (!isActive() || S.waveformReady) return;
-        return new Promise((resolve) => {
-          const onReady = () => {
-            ws.un?.("ready", onReady);
-            resolve();
-          };
-          ws.once("ready", onReady);
-          addWaveCleanup(() => {
-            ws.un?.("ready", onReady);
-            if (!isActive()) resolve();
-          });
-        });
       }).finally(() => {
         if (!S.waveformReady) waveformLoadPromise = null;
       });
@@ -850,6 +837,12 @@ export default function initPlayer(userCfg = {}) {
 
     // Also return a local cleanup in case your template calls it
     S._kill = killSelf;
+
+    ensureWaveformLoaded().catch((error) => {
+      if (isActive() && error?.name !== "AbortError") {
+        console.error("[player] Initial waveform load failed:", error);
+      }
+    });
   }
 
   /* ---------- Controls (public API) ---------- */
