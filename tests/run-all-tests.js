@@ -40,6 +40,7 @@ const tests = [
   'test-wavesurfer-player-contract.js',
   'test-wavesurfer-waveform-source-contract.js',
   'test-wavesurfer-demand-load-contract.js',
+  'test-wavesurfer-timestamp-contract.js',
   'test-wavesurfer-mobile-contract.js',
   'test-wavesurfer-lifecycle-contract.js',
   'test-wavesurfer-reinit-contract.js',
