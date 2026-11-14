@@ -31,11 +31,10 @@ assert.doesNotMatch(wordFront, /_gv_(?:audioAutoplay|contextHighlighter|pronunci
 
 const autoplayCall = 'initPronunciationAutoplay({ selector: ".gv-pronunciation" });';
 const autoplayPosition = wordFront.indexOf(autoplayCall);
-const noWaveGuardStart = wordFront.indexOf("{{^word_wave}}");
-const noWaveGuardEnd = wordFront.indexOf("{{/word_wave}}", noWaveGuardStart);
+const waveGateStart = wordFront.indexOf("{{#word_wave}}");
 assert.ok(
-  noWaveGuardStart >= 0 && noWaveGuardStart < autoplayPosition && autoplayPosition < noWaveGuardEnd,
-  "German vocab WORD front must not autoplay native audio when WaveSurfer owns the same word audio"
+  autoplayPosition >= 0 && autoplayPosition < waveGateStart,
+  "German vocab WORD front must keep native audio autoplay before the optional WaveSurfer player"
 );
 
 console.log("German vocab WORD waveform contract tests passed");
