@@ -789,7 +789,7 @@ export default function initPlayer(userCfg = {}) {
       destroyed = true;
       drainCleanups(S.waveCleanups);
       try { ws.unAll(); ws.destroy(); } catch {}
-      try { audio.pause(); audio.src = ""; audio.load?.(); } catch {}
+      try { audio.pause(); audio.removeAttribute("src"); } catch {}
       if (mediaSrc.startsWith("blob:")) {
         try { URL.revokeObjectURL(mediaSrc); } catch {}
       }

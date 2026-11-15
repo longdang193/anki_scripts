@@ -31,6 +31,10 @@ assert.match(player, /if \(!isActive\(\) \|\| error\?\.name === "AbortError"\) r
   "stale or cancelled waveform loads must not restart fallback work");
 assert.match(player, /URL\.revokeObjectURL\(mediaSrc\)/,
   "teardown must release blob-backed media URLs");
+assert.doesNotMatch(player, /audio\.src = ""; audio\.load\?\.\(\)/,
+  "teardown must not load an empty media source and emit a false MediaError");
+assert.match(player, /audio\.removeAttribute\("src"\)/,
+  "teardown must clear the media source without loading an empty src attribute");
 assert.match(player, /addWaveCleanup\(\(\) => removeEventListener\("pagehide", handlePageHide\)\)/,
   "wave teardown must remove its pagehide listener");
 assert.match(player, /S\._reloadWave\?\.\(\);\s*S\.ws = null;\s*S\.regions = null;\s*S\.region = null;\s*S\.audio = null;/s,
