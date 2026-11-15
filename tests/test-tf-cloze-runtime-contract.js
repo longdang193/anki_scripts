@@ -6,6 +6,14 @@ import { fileURLToPath } from 'node:url';
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tfDir = path.join(rootDir, 'note_types', 'TF');
 const config = JSON.parse(fs.readFileSync(path.join(rootDir, 'tools', 'note-type-config.json'), 'utf8'));
+const waveDivider = '<hr style="border: none; height: 1px; background-color: #777; margin: 10px 0;">';
+for (const template of fs.readdirSync(tfDir).filter(file => file.endsWith('.html'))) {
+  const source = fs.readFileSync(path.join(tfDir, template), 'utf8');
+  if (source.includes('{{#wave}}')) {
+    assert.equal(source.includes(waveDivider), false,
+      `${template} must not render a divider above the waveform`);
+  }
+}
 const templates = fs.readdirSync(tfDir)
   .filter(file => file.endsWith('.html'))
   .filter(file => fs.readFileSync(path.join(tfDir, file), 'utf8').includes('id="cloze"'));
