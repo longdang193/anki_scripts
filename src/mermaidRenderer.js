@@ -514,10 +514,7 @@
       answer.style.fontSize = labelStyle.fontSize;
       answer.style.fontWeight = labelStyle.fontWeight;
       answer.style.fontStyle = labelStyle.fontStyle;
-      const lineHeight = labelStyle.lineHeight === "normal"
-        ? getComputedStyle(label.parentElement || label).lineHeight
-        : labelStyle.lineHeight;
-      answer.style.setProperty("line-height", lineHeight, "important");
+      answer.style.setProperty("line-height", labelStyle.lineHeight, "important");
     }
 
     const anchorRect = anchor.getBoundingClientRect();

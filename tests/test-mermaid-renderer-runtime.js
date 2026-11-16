@@ -1046,6 +1046,9 @@ async function run() {
          <div id="cloze-input-review"></div>
        </div>`
     );
+    await crossFieldAnswerPage.addStyleTag({
+      content: `.nodeLabel { font-family: Georgia, serif !important; font-size: 19px !important; font-weight: 700 !important; font-style: italic !important; line-height: normal !important; }`
+    });
     await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
     await crossFieldAnswerPage.addScriptTag({ content: renderer });
     await crossFieldAnswerPage.waitForSelector("#cloze-question-source .mermaid svg");
