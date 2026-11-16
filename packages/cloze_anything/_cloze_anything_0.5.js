@@ -294,9 +294,36 @@
       if (parent && parent.closest && parent.closest('pre > code.mermaid, pre > code.language-mermaid')) continue;
       textNodes.push(walker.currentNode);
     }
-    textNodes.forEach(node => {
-      node.nodeValue = renderPlainClozeText(node.nodeValue);
-    });
+    const source = textNodes.map(node => node.nodeValue || '').join('');
+    const matches = [...source.matchAll(CLOZE_PATTERN)];
+    const removeRange = (start, end) => {
+      let offset = 0;
+      for (const node of textNodes) {
+        const nodeStart = offset;
+        const nodeEnd = offset + (node.nodeValue || '').length;
+        const overlapStart = Math.max(start, nodeStart);
+        const overlapEnd = Math.min(end, nodeEnd);
+        if (overlapStart < overlapEnd) {
+          const value = node.nodeValue || '';
+          node.nodeValue = value.slice(0, overlapStart - nodeStart) + value.slice(overlapEnd - nodeStart);
+        }
+        offset = nodeEnd;
+      }
+    };
+
+    for (const match of matches.reverse()) {
+      const full = match[0];
+      const contentStart = match.index + full.indexOf('::') + 2;
+      const suffix = full.endsWith('))') || full.endsWith('|)')
+        ? 2
+        : full.endsWith('::INEND') ? 7 : 5;
+      const contentEnd = match.index + full.length - suffix;
+      const raw = source.slice(contentStart, contentEnd);
+      const hintIndex = raw.indexOf('::');
+      const visibleEnd = hintIndex < 0 ? contentEnd : contentStart + hintIndex;
+      removeRange(visibleEnd, match.index + full.length);
+      removeRange(match.index, contentStart);
+    }
   }
 
   function sanitizeVisibleClozeMarkers() {
@@ -342,9 +369,11 @@
       for (const input of codeBlock.querySelectorAll('.cloze-anything-input')) {
         const occurrence = occurrences[Number(input.dataset.clozeInputIndex)];
         if (!occurrence) continue;
-        input.replaceWith(document.createTextNode(
-          `INSTARTc${occurrence.number}::${occurrence.text}::INEND`
-        ));
+        const marker = document.createElement('span');
+        marker.className = 'cloze-anything-mermaid-input-marker';
+        marker.dataset.clozeInputIndex = String(input.dataset.clozeInputIndex);
+        marker.textContent = `INSTARTc${occurrence.number}::${occurrence.text}::INEND`;
+        input.replaceWith(marker);
       }
     }
   }

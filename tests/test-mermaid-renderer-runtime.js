@@ -795,6 +795,70 @@ async function run() {
     );
     await inputMermaidPage.close();
 
+    const mixedInputPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await mixedInputPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      mixedInputPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="mixed-1">
+        <p>Plain ((c1::plain answer))</p>
+        <pre><code class="mermaid">flowchart LR; A[INSTARTc1::first diagram::INEND]</code></pre>
+        <pre><code class="mermaid">flowchart LR; B[INSTARTc1::second diagram::INEND]</code></pre>
+      </div>`
+    );
+    await mixedInputPage.addScriptTag({ content: clozeAnythingRuntime });
+    await mixedInputPage.addScriptTag({ content: renderer });
+    await mixedInputPage.waitForSelector(".mermaid svg");
+    assert.deepEqual(
+      await mixedInputPage.locator(".cloze-anything-input").evaluateAll((inputs) =>
+        inputs.map((input) => input.dataset.clozeInputIndex)
+      ),
+      ["0", "1", "2"],
+      "Mermaid inputs must retain question-wide occurrence indexes"
+    );
+    const mixedInputs = mixedInputPage.locator(".cloze-anything-input");
+    await mixedInputs.nth(0).fill("typed plain");
+    await mixedInputs.nth(1).fill("typed first");
+    await mixedInputs.nth(2).fill("typed second");
+    await mixedInputs.nth(2).press("Enter");
+    assert.deepEqual(
+      await mixedInputPage.locator(".cloze-anything-input-review-item input").evaluateAll((inputs) =>
+        inputs.map((input) => input.value)
+      ),
+      ["typed plain", "typed first", "typed second"],
+      "mixed plain and Mermaid answers must remain distinct in review"
+    );
+    await mixedInputPage.close();
+
+    const inputGeometryPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await inputGeometryPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: clippingMermaidStub });
+    });
+    await setCard(
+      inputGeometryPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="geometry-1"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::typed answer::INEND]</code></pre></div>`
+    );
+    await inputGeometryPage.addScriptTag({ content: clozeAnythingRuntime });
+    await inputGeometryPage.addScriptTag({ content: renderer });
+    await inputGeometryPage.waitForSelector(".mermaid .cloze-anything-input");
+    await inputGeometryPage.waitForTimeout(50);
+    const inputGeometry = await inputGeometryPage.locator(".cloze-anything-input").evaluate((input) => {
+      const inputRect = input.getBoundingClientRect();
+      const foreignObjectRect = input.closest("foreignObject").getBoundingClientRect();
+      return {
+        inputRight: inputRect.right,
+        inputBottom: inputRect.bottom,
+        foreignObjectRight: foreignObjectRect.right,
+        foreignObjectBottom: foreignObjectRect.bottom,
+      };
+    });
+    assert.ok(inputGeometry.inputRight <= inputGeometry.foreignObjectRight + 1,
+      "Mermaid input must fit horizontally inside its foreignObject");
+    assert.ok(inputGeometry.inputBottom <= inputGeometry.foreignObjectBottom + 1,
+      "Mermaid input must fit vertically inside its foreignObject");
+    await inputGeometryPage.close();
+
     const inputLifecyclePage = await browser.newPage();
     await setCard(
       inputLifecyclePage,
@@ -819,6 +883,29 @@ async function run() {
       /Expected: expected/
     );
     await inputLifecyclePage.close();
+
+    const emptyAnswerPage = await browser.newPage();
+    await setCard(
+      emptyAnswerPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source">Cue INSTARTc1::decision::INEND.</div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="empty-a" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await emptyAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    assert.match(
+      await emptyAnswerPage.locator("#cloze-input-review").textContent(),
+      /Expected: decision/,
+      "empty A must still initialize the back-side input review"
+    );
+    assert.equal(
+      await emptyAnswerPage.locator("#cloze-question-source").textContent(),
+      "Cue decision.",
+      "empty A back sides must still sanitize visible cloze markers"
+    );
+    await emptyAnswerPage.close();
 
     const subgraphLabelPage = await browser.newPage({ viewport: { width: 1214, height: 500 } });
     await subgraphLabelPage.route("**/_mermaid.min.js", async (route) => {

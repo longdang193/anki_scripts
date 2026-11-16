@@ -80,7 +80,19 @@ const managedAnswerText = {
   nodeValue: 'INSTARTc1::answer::INEND',
   parentElement: { closest: selector => selector === '#cloze' ? {} : null }
 };
-const visibleContent = { textNodes: [cueText, mermaidText, managedAnswerText] };
+const formattedStart = {
+  nodeValue: 'Cue INSTARTc1::',
+  parentElement: { closest: () => null }
+};
+const formattedAnswer = {
+  nodeValue: 'bold answer',
+  parentElement: { closest: () => null }
+};
+const formattedEnd = {
+  nodeValue: '::INEND.',
+  parentElement: { closest: () => null }
+};
+const visibleContent = { textNodes: [cueText, mermaidText, managedAnswerText, formattedStart, formattedAnswer, formattedEnd] };
 context.document = {
   querySelectorAll(selector) {
     return selector === '.clozed-content' ? [visibleContent] : [];
@@ -104,6 +116,12 @@ assert.equal(mermaidText.nodeValue, 'INSTARTc2::Entscheidung treffen::INEND',
   'Mermaid source must remain raw for Mermaid normalization');
 assert.equal(managedAnswerText.nodeValue, 'INSTARTc1::answer::INEND',
   'managed cloze answer content must remain available to ClozeAnything');
+assert.equal(formattedStart.nodeValue, 'Cue ',
+  'formatted cloze prefixes must be removed without flattening inline content');
+assert.equal(formattedAnswer.nodeValue, 'bold answer',
+  'formatted cloze answer text must remain intact');
+assert.equal(formattedEnd.nodeValue, '.',
+  'formatted cloze suffixes must be removed across text nodes');
 cueText.nodeValue = 'Cue INSTARTc1::decision::INEND.';
 sanitizeVisibleClozeMarkers();
 assert.equal(cueText.nodeValue, 'Cue decision.',
@@ -162,7 +180,9 @@ assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
 assert.match(back, /id="cloze-question-source">\{\{edit:Q\}\}/);
 assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
 assert.match(back, /data-cloze-input-review="#cloze-input-review"/);
-assert.match(back, /\{\{edit:A\}\}/);
+assert.match(back, /\{\{#A\}\}\{\{edit:A\}\}\{\{\/A\}\}/);
+assert.doesNotMatch(back, /\{\{#A\}\}\s*<div id="boolContainer"/,
+  'the input runtime root must exist when A is empty');
 assert.ok(back.indexOf('id="boolContainer"') < back.indexOf('id="cloze-input-review"'),
   'review UI must remain outside the TF answer-color container');
 

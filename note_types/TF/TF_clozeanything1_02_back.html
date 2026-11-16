@@ -23,13 +23,11 @@
   <div class="tf-answer-block">
     <hr>
     <hr id="answer">
-  {{#A}}
   <div id="boolContainer">
     <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="{{nodeid}}" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review">
-      {{edit:A}}
+      {{#A}}{{edit:A}}{{/A}}
     </div>
   </div>
-  {{/A}}
   </div>
   <div id="cloze-input-review" class="cloze-anything-input-review" aria-live="polite"></div>
 </div>

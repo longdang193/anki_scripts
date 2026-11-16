@@ -63,12 +63,16 @@
     };
   }
 
-  function normalizeRawClozes(source) {
+  function normalizeRawClozes(source, codeBlock) {
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
     let clozeIndex = 0;
     let occurrenceIndex = 0;
     let inputOrdinal = 0;
+    const inputIndexes = [...(codeBlock?.querySelectorAll?.('[data-cloze-input-index]') || [])]
+      .map((element) => Number(element.getAttribute('data-cloze-input-index')))
+      .filter(Number.isInteger);
+    let inputMarkerIndex = 0;
 
     const normalizedSource = source.replace(
       rawClozeGlobalPattern,
@@ -76,7 +80,9 @@
         const clozeNum = Number.parseInt(number1 ?? number2 ?? number3 ?? number4, 10);
         const rawContent = (content1 ?? content2 ?? content3 ?? content4 ?? "").trim();
         const content = rawContent.split("::", 2)[0].trim();
-        const currentOccurrenceIndex = occurrenceIndex++;
+        const currentOccurrenceIndex = context.inputMode && inputIndexes.length
+          ? inputIndexes[inputMarkerIndex++]
+          : occurrenceIndex++;
         const hasCardOwner = Number.isInteger(context.currentClozeNum);
         const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
 
@@ -143,7 +149,7 @@
     const processedClozes = hasProcessedClozes
       ? normalizeProcessedClozes(codeBlock)
       : { source, clozeReplacements: [] };
-    const rawClozes = normalizeRawClozes(processedClozes.source);
+    const rawClozes = normalizeRawClozes(processedClozes.source, codeBlock);
     const clozeReplacements = [
       ...processedClozes.clozeReplacements,
       ...rawClozes.clozeReplacements,
@@ -359,7 +365,11 @@
           fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
-        if (replacement.kind !== "input") centerClozeLabel(mark);
+        if (replacement.kind === "input") {
+          const fit = () => fitMermaidInput(mark);
+          if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(fit);
+          else setTimeout(fit, 0);
+        } else centerClozeLabel(mark);
         replacedTexts.add(replacement.text);
       }
     }
@@ -403,6 +413,36 @@
     const values = runtime?.readInputValues?.(storageKey) || {};
     input.value = values[replacement.inputIndex] || "";
     return input;
+  }
+
+  function fitMermaidInput(input) {
+    const foreignObject = input.closest("foreignObject");
+    const labelContent = foreignObject?.firstElementChild;
+    if (!foreignObject || !labelContent) return;
+
+    const inputRect = input.getBoundingClientRect();
+    const currentWidth = Number(foreignObject.getAttribute("width")) || foreignObject.getBoundingClientRect().width;
+    const currentHeight = Number(foreignObject.getAttribute("height")) || foreignObject.getBoundingClientRect().height;
+    const foreignObjectRect = foreignObject.getBoundingClientRect();
+    const scaleX = currentWidth > 0 && foreignObjectRect.width > 0 ? foreignObjectRect.width / currentWidth : 1;
+    const scaleY = currentHeight > 0 && foreignObjectRect.height > 0 ? foreignObjectRect.height / currentHeight : 1;
+    const width = Math.ceil(inputRect.width / scaleX + 8);
+    const height = Math.ceil(inputRect.height / scaleY + 8);
+    const x = Number(foreignObject.getAttribute("x"));
+    const y = Number(foreignObject.getAttribute("y"));
+
+    if (Number.isFinite(x)) foreignObject.setAttribute("x", String(x - (width - currentWidth) / 2));
+    if (Number.isFinite(y)) foreignObject.setAttribute("y", String(y - (height - currentHeight) / 2));
+    foreignObject.setAttribute("width", String(width));
+    foreignObject.setAttribute("height", String(height));
+    foreignObject.style.overflow = "visible";
+    labelContent.style.setProperty("display", "flex", "important");
+    labelContent.style.setProperty("align-items", "center", "important");
+    labelContent.style.setProperty("justify-content", "center", "important");
+    labelContent.style.setProperty("width", `${width}px`, "important");
+    labelContent.style.setProperty("height", `${height}px`, "important");
+    labelContent.style.setProperty("max-width", "none", "important");
+    labelContent.style.setProperty("overflow", "visible", "important");
   }
 
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {
