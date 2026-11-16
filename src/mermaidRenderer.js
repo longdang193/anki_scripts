@@ -636,7 +636,7 @@
       startOnLoad: false,
       securityLevel: "strict",
       theme: darkMode ? "dark" : "base",
-      flowchart: { useMaxWidth: !isNarrowViewport }
+      flowchart: { useMaxWidth: !isNarrowViewport, htmlLabels: true }
     });
 
     for (const codeBlock of codeBlocks) {

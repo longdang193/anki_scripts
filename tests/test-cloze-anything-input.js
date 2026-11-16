@@ -60,14 +60,15 @@ assert.doesNotMatch(inputHTML, /role="button"|cloze-anything-unit/,
 
 const reviewHTML = renderAnswer(source, 1, { 0: 'one', 2: 'wrong' });
 assert.match(reviewHTML, /current-cloze">one<\/span>/);
-assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*style="width:3ch">one<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*style="width:3ch;white-space:nowrap">one<\/span>/);
 assert.match(reviewHTML, /current-cloze">three<\/span>/);
-assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*style="width:5ch">wrong<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*style="width:5ch;white-space:nowrap">wrong<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer[^>]*style="width:3ch;white-space:nowrap"/);
 assert.doesNotMatch(reviewHTML, /<input/);
 assert.doesNotMatch(reviewHTML, /Cloze answer|Expected:/);
 assert.doesNotMatch(reviewHTML, /Expected: other/);
 const neutralReviewHTML = renderAnswer(source, 1, { 0: '' });
-assert.match(neutralReviewHTML, /cloze-anything-input-answer--neutral[^>]*style="width:1ch"><\/span>/);
+assert.match(neutralReviewHTML, /cloze-anything-input-answer--neutral[^>]*style="width:1ch;white-space:nowrap"><\/span>/);
 
 const reorderedAnswerHTML = renderAnswer(
   'Hidden INSTARTc2::unrelated::INEND shown INSTARTc1::visible answer::INEND extra INSTARTc1::not on front::INEND',

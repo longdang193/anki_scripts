@@ -452,6 +452,11 @@ async function run() {
       false,
       "narrow cards should preserve Mermaid intrinsic width"
     );
+    assert.equal(
+      await narrowPage.evaluate(() => globalThis.__mermaidInitializeOptions.at(-1).flowchart.htmlLabels),
+      true,
+      "Mermaid cloze labels should use inline HTML controls"
+    );
     assert.equal(await narrowPage.locator(".mermaid").evaluate((element) => element.style.overflowX), "auto");
     assert.equal(await narrowPage.locator(".mermaid svg").evaluate((element) => element.style.maxWidth), "none");
     assert.equal(await narrowPage.locator(".mermaid svg").evaluate((element) => element.style.width), "auto");
@@ -1048,6 +1053,11 @@ async function run() {
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").textContent(),
       "45",
       "typed answers must survive final Mermaid rendering beside the front-visible cloze"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).whiteSpace),
+      "nowrap",
+      "Mermaid cloze answers must remain inline instead of wrapping"
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),

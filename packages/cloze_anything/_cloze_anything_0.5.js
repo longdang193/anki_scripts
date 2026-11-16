@@ -205,7 +205,7 @@
       '.cloze-anything-live { font-size: .85em; opacity: .75; white-space: nowrap; }',
       '.cloze-anything-input { min-width: 5em; max-width: 16em; padding: .15em .35em; font: inherit; }',
       '.cloze-anything-input-review { margin-top: .75em; }',
-      '.cloze-anything-input-answer { display: inline-block; min-width: 1ch; max-width: none; margin-left: .35em; padding: .15em .35em; font: inherit; border: 2px solid #9ca3af; border-radius: .25em; box-sizing: border-box; vertical-align: baseline; }',
+      '.cloze-anything-input-answer { display: inline-block; min-width: 1ch; max-width: none; margin-left: .35em; padding: .15em .35em; font: inherit; border: 2px solid #9ca3af; border-radius: .25em; box-sizing: border-box; vertical-align: baseline; white-space: nowrap; }',
       '.cloze-anything-input-answer--correct { border-color: #16a34a; }',
       '.cloze-anything-input-answer--incorrect { border-color: #dc2626; }',
       '.cloze-anything-input-answer--neutral { border-color: #9ca3af; }',
@@ -333,7 +333,7 @@
               ? answer === expected ? 'correct' : 'incorrect'
               : 'neutral';
             const width = Math.max(answer.length, 1);
-            return `<span class="cloze-anything-input-answer cloze-anything-input-answer--${status}" data-cloze-input-index="${answerIndex}" aria-label="Your answer ${currentOccurrenceOrdinal + 1}" style="width:${width}ch">${escapeAttribute(answer)}</span>`;
+            return `<span class="cloze-anything-input-answer cloze-anything-input-answer--${status}" data-cloze-input-index="${answerIndex}" aria-label="Your answer ${currentOccurrenceOrdinal + 1}" style="width:${width}ch;white-space:nowrap">${escapeAttribute(answer)}</span>`;
           })()
         : '';
       if (number === currentClozeNum) currentOccurrenceOrdinal += 1;
