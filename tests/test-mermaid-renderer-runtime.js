@@ -1135,9 +1135,9 @@ async function run() {
       "legacy review container must remain empty"
     );
     assert.equal(
-      await emptyAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--neutral")),
-      true,
-      "blank answers must use the neutral review state"
+      await emptyAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").count(),
+      0,
+      "blank answers must not render an empty review field"
     );
     assert.equal(
       await emptyAnswerPage.locator("#cloze-question-source").textContent(),

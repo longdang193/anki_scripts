@@ -68,7 +68,8 @@ assert.doesNotMatch(reviewHTML, /<input/);
 assert.doesNotMatch(reviewHTML, /Cloze answer|Expected:/);
 assert.doesNotMatch(reviewHTML, /Expected: other/);
 const neutralReviewHTML = renderAnswer(source, 1, { 0: '' });
-assert.match(neutralReviewHTML, /cloze-anything-input-answer--neutral[^>]*style="width:1ch;white-space:nowrap"><\/span>/);
+assert.doesNotMatch(neutralReviewHTML, /cloze-anything-input-answer/,
+  'blank answers must not render an empty review field');
 
 const reorderedAnswerHTML = renderAnswer(
   'Hidden INSTARTc2::unrelated::INEND shown INSTARTc1::visible answer::INEND extra INSTARTc1::not on front::INEND',

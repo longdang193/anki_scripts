@@ -326,7 +326,7 @@
       const answer = values && Number.isInteger(answerIndex) && typeof values[answerIndex] === 'string'
         ? values[answerIndex]
         : '';
-      const answerHTML = values && Number.isInteger(answerIndex)
+      const answerHTML = values && Number.isInteger(answerIndex) && answer
         ? (() => {
             const expected = stripKeepChars(text);
             const status = answer
