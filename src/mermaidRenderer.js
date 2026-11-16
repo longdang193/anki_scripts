@@ -46,6 +46,7 @@
     return {
       isBack: Boolean(document.getElementById("back")),
       currentClozeNum: cardMatch ? Number.parseInt(cardMatch[1], 10) : null,
+      inputMode: cloze?.getAttribute("data-cloze-input") === "true",
     };
   }
 
@@ -62,10 +63,16 @@
     };
   }
 
-  function normalizeRawClozes(source) {
+  function normalizeRawClozes(source, codeBlock) {
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
     let clozeIndex = 0;
+    let occurrenceIndex = 0;
+    let inputOrdinal = 0;
+    const inputIndexes = [...(codeBlock?.querySelectorAll?.('[data-cloze-input-index]') || [])]
+      .map((element) => Number(element.getAttribute('data-cloze-input-index')))
+      .filter(Number.isInteger);
+    let inputMarkerIndex = 0;
 
     const normalizedSource = source.replace(
       rawClozeGlobalPattern,
@@ -73,6 +80,9 @@
         const clozeNum = Number.parseInt(number1 ?? number2 ?? number3 ?? number4, 10);
         const rawContent = (content1 ?? content2 ?? content3 ?? content4 ?? "").trim();
         const content = rawContent.split("::", 2)[0].trim();
+        const currentOccurrenceIndex = context.inputMode && inputIndexes.length
+          ? inputIndexes[inputMarkerIndex++]
+          : occurrenceIndex++;
         const hasCardOwner = Number.isInteger(context.currentClozeNum);
         const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
 
@@ -81,7 +91,13 @@
 
           clozeIndex += 1;
           const token = `ANKI_CLOZE_${clozeIndex}_P`;
-          clozeReplacements.push({ token, text: "...", kind: "placeholder" });
+          clozeReplacements.push({
+            token,
+            text: "...",
+            kind: context.inputMode ? "input" : "placeholder",
+            inputIndex: currentOccurrenceIndex,
+            inputOrdinal: ++inputOrdinal
+          });
           return token;
         }
         if (!isOwnedByCard) return encodeMermaidLayoutText(content);
@@ -133,7 +149,7 @@
     const processedClozes = hasProcessedClozes
       ? normalizeProcessedClozes(codeBlock)
       : { source, clozeReplacements: [] };
-    const rawClozes = normalizeRawClozes(processedClozes.source);
+    const rawClozes = normalizeRawClozes(processedClozes.source, codeBlock);
     const clozeReplacements = [
       ...processedClozes.clozeReplacements,
       ...rawClozes.clozeReplacements,
@@ -327,15 +343,20 @@
 
         const fragment = document.createDocumentFragment();
         if (index > 0) fragment.appendChild(document.createTextNode(value.slice(0, index)));
-        const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
-        const mark = tagName === "tspan"
-          ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
-          : document.createElement("span");
-        mark.textContent = replacement.text;
+        const mark = replacement.kind === "input"
+          ? createInputReplacement(replacement, textNode)
+          : (() => {
+              const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
+              const element = tagName === "tspan"
+                ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
+                : document.createElement("span");
+              element.textContent = replacement.text;
+              return element;
+            })();
         if (replacement.kind === "placeholder") {
           mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
           setPlaceholderStyle(mark, darkMode);
-        } else if (replacement.highlight !== false) {
+        } else if (replacement.kind !== "input" && replacement.highlight !== false) {
           mark.setAttribute("class", "anki-mermaid-cloze-text");
           setHighlightStyle(mark, darkMode);
         }
@@ -344,7 +365,13 @@
           fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
-        centerClozeLabel(mark);
+        if (replacement.kind === "input") {
+          const fit = () => mark.namespaceURI === "http://www.w3.org/2000/svg"
+            ? positionSvgInput(mark, replacement)
+            : fitMermaidInput(mark);
+          if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(fit);
+          else setTimeout(fit, 0);
+        } else centerClozeLabel(mark);
         replacedTexts.add(replacement.text);
       }
     }
@@ -362,6 +389,105 @@
     for (const label of labels) {
       for (const text of uniqueTexts) highlightTextInLabel(label, text, darkMode);
     }
+  }
+
+  function createInputElement(replacement) {
+    const input = document.createElement("input");
+    input.className = "cloze-anything-input";
+    input.type = "text";
+    input.dataset.clozeInputIndex = String(replacement.inputIndex);
+    input.setAttribute("aria-label", `Cloze answer ${replacement.inputOrdinal}`);
+    input.autocomplete = "off";
+
+    const root = document.getElementById("cloze");
+    const runtime = globalThis.ClozeAnything || window.ClozeAnything;
+    const storageKey = runtime?.getInputStorageKey?.(
+      root,
+      root?.dataset.clozeInputIdentity || ""
+    );
+    const values = runtime?.readInputValues?.(storageKey) || {};
+    input.value = values[replacement.inputIndex] || "";
+    return input;
+  }
+
+  function createInputReplacement(replacement, textNode) {
+    if (textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg") {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+      mark.textContent = "...";
+      mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
+      mark.dataset.clozeInputAnchorIndex = String(replacement.inputIndex);
+      mark.style.setProperty("visibility", "hidden", "important");
+      return mark;
+    }
+
+    return createInputElement(replacement);
+  }
+
+  function positionSvgInput(anchor, replacement) {
+    const container = anchor.closest(".mermaid");
+    if (!container) return;
+
+    container.style.position = "relative";
+    let input = [...container.querySelectorAll(".cloze-anything-mermaid-input")]
+      .find((candidate) => candidate.dataset.clozeInputIndex === String(replacement.inputIndex));
+    if (!input) {
+      input = createInputElement(replacement);
+      input.classList.add("cloze-anything-mermaid-input");
+      input.style.position = "absolute";
+      input.style.zIndex = "2";
+      input.style.boxSizing = "border-box";
+      container.appendChild(input);
+    }
+
+    const anchorRect = anchor.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    if (!anchorRect.width || !anchorRect.height) return;
+
+    input.style.left = `${anchorRect.left - containerRect.left}px`;
+    input.style.top = `${anchorRect.top - containerRect.top - 2}px`;
+    input.style.width = `${Math.max(anchorRect.width + 16, 80)}px`;
+    input.style.height = `${Math.max(anchorRect.height + 4, 24)}px`;
+  }
+
+  function fitMermaidInput(input) {
+    const foreignObject = input.closest("foreignObject");
+    const labelContent = foreignObject?.firstElementChild;
+    if (!foreignObject || !labelContent) return;
+
+    const currentWidth = Number(foreignObject.getAttribute("width")) || foreignObject.getBoundingClientRect().width;
+    const currentHeight = Number(foreignObject.getAttribute("height")) || foreignObject.getBoundingClientRect().height;
+    const foreignObjectRect = foreignObject.getBoundingClientRect();
+    const scaleX = currentWidth > 0 && foreignObjectRect.width > 0 ? foreignObjectRect.width / currentWidth : 1;
+    const scaleY = currentHeight > 0 && foreignObjectRect.height > 0 ? foreignObjectRect.height / currentHeight : 1;
+    const inputs = [...labelContent.querySelectorAll(".cloze-anything-input")];
+    labelContent.style.setProperty("display", "flex", "important");
+    labelContent.style.setProperty("align-items", "center", "important");
+    labelContent.style.setProperty("justify-content", "center", "important");
+    labelContent.style.setProperty("flex-wrap", "nowrap", "important");
+    labelContent.style.setProperty("white-space", "nowrap", "important");
+    labelContent.style.setProperty("width", "max-content", "important");
+    labelContent.style.setProperty("height", "max-content", "important");
+    labelContent.style.setProperty("max-width", "none", "important");
+    labelContent.style.setProperty("overflow", "visible", "important");
+
+    const contentRect = labelContent.getBoundingClientRect();
+    const inputRects = inputs.map((candidate) => candidate.getBoundingClientRect());
+    const inputWidth = inputRects.reduce((total, rect) => total + rect.width, 0);
+    const inputHeight = inputRects.reduce((height, rect) => Math.max(height, rect.height), 0);
+    const width = Math.ceil(Math.max(currentWidth, contentRect.width / scaleX, inputWidth / scaleX + 8) + 8);
+    const height = Math.ceil(Math.max(currentHeight, contentRect.height / scaleY, inputHeight / scaleY) + 8);
+    const x = Number(foreignObject.getAttribute("x"));
+    const y = Number(foreignObject.getAttribute("y"));
+
+    if (Number.isFinite(x)) foreignObject.setAttribute("x", String(x - (width - currentWidth) / 2));
+    if (Number.isFinite(y)) foreignObject.setAttribute("y", String(y - (height - currentHeight) / 2));
+    foreignObject.setAttribute("width", String(width));
+    foreignObject.setAttribute("height", String(height));
+    foreignObject.style.overflow = "visible";
+    labelContent.style.setProperty("width", `${width}px`, "important");
+    labelContent.style.setProperty("height", `${height}px`, "important");
+    labelContent.style.setProperty("max-width", "none", "important");
+    labelContent.style.setProperty("overflow", "visible", "important");
   }
 
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {

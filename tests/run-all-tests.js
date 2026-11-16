@@ -21,6 +21,7 @@ const tests = [
   'test-cloze-anything-block-content.js',
   'test-cloze-anything-marker-alias.js',
   'test-cloze-anything-profile.js',
+  'test-cloze-anything-input.js',
   'test-tf-cloze-runtime-contract.js',
   'test-audio-autoplay-contract.js',
   'test-audio-replay-template-imports.js',
