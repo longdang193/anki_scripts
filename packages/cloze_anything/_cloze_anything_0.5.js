@@ -76,7 +76,8 @@
   }
 
   function getInputStorageKey(root, fallbackIdentity = '') {
-    const identity = String(root.getAttribute('data-cloze-input-id') || fallbackIdentity || '').trim();
+    const explicitIdentity = String(root.getAttribute('data-cloze-input-id') || '').trim();
+    const identity = explicitIdentity || normalizeInputIdentity(fallbackIdentity);
     if (!identity) return null;
     return [
       'cloze-anything-input-v1',
@@ -92,16 +93,33 @@
     ));
   }
 
-  function getSessionStorage() {
-    try {
-      return typeof window === 'undefined' ? null : window.sessionStorage;
-    } catch (_error) {
-      return null;
+  function normalizeInputIdentity(value) {
+    const source = String(value || '');
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return source.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     }
+    const container = document.createElement('div');
+    container.innerHTML = source;
+    return (container.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function getInputStorage() {
+    if (typeof window === 'undefined') return null;
+    const storageNames = isMobile()
+      ? ['localStorage', 'sessionStorage']
+      : ['sessionStorage', 'localStorage'];
+    for (const name of storageNames) {
+      try {
+        if (window[name]) return window[name];
+      } catch (_error) {
+        continue;
+      }
+    }
+    return null;
   }
 
   function readInputValues(storageKey) {
-    const storage = getSessionStorage();
+    const storage = getInputStorage();
     if (!storageKey || !storage) return {};
     try {
       return normalizeInputValues(JSON.parse(storage.getItem(storageKey) || '{}'));
@@ -111,7 +129,7 @@
   }
 
   function writeInputValues(storageKey, values) {
-    const storage = getSessionStorage();
+    const storage = getInputStorage();
     if (!storageKey || !storage) return false;
     try {
       storage.setItem(storageKey, JSON.stringify(normalizeInputValues(values)));
@@ -122,7 +140,7 @@
   }
 
   function clearInputValues(storageKey) {
-    const storage = getSessionStorage();
+    const storage = getInputStorage();
     if (!storageKey || !storage) return;
     try {
       storage.removeItem(storageKey);
@@ -582,6 +600,7 @@
     advanceState,
     hashString,
     getInputStorageKey,
+    normalizeInputIdentity,
     normalizeInputValues,
     readInputValues,
     writeInputValues,

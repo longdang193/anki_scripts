@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -123,6 +124,12 @@ async function setCard(page, content) {
 
 async function run() {
   const browser = await chromium.launch({ headless: true });
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end("<!doctype html><html><body></body></html>");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const mobileOrigin = `http://127.0.0.1:${server.address().port}`;
   try {
     const noDiagramPage = await browser.newPage();
     let noDiagramRequests = 0;
@@ -884,6 +891,56 @@ async function run() {
     );
     await inputLifecyclePage.close();
 
+    const mobileLifecyclePage = await browser.newPage();
+    await mobileLifecyclePage.addInitScript(() => {
+      const mobileStorage = new Map();
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        value: {
+          getItem: (key) => mobileStorage.get(key) || null,
+          setItem: (key, value) => mobileStorage.set(key, value),
+          removeItem: (key) => mobileStorage.delete(key),
+        },
+      });
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        value: {
+          getItem: () => { throw new Error("sessionStorage should not be used on mobile"); },
+          setItem: () => { throw new Error("sessionStorage should not be used on mobile"); },
+          removeItem: () => { throw new Error("sessionStorage should not be used on mobile"); },
+        },
+      });
+      window.matchMedia = (query) => ({
+        matches: query.includes("pointer: coarse") || query.includes("max-width: 768px"),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      });
+      window.showAnswer = () => true;
+    });
+    await mobileLifecyclePage.goto(mobileOrigin);
+    await mobileLifecyclePage.evaluate(() => {
+      document.body.innerHTML = `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id=""><p>Cue INSTARTc1::decision::INEND</p></div>`;
+    });
+    await mobileLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
+    await mobileLifecyclePage.locator(".cloze-anything-input").fill("typed mobile answer");
+    await mobileLifecyclePage.locator(".cloze-anything-input").press("Enter");
+    await mobileLifecyclePage.evaluate(() => {
+      document.body.innerHTML = `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source"><p>Cue INSTARTc1::decision::INEND</p></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`;
+    });
+    await mobileLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
+    assert.equal(
+      await mobileLifecyclePage.locator(".cloze-anything-input-review-item input").inputValue(),
+      "typed mobile answer",
+      "mobile front input must survive navigation to the back side"
+    );
+    await mobileLifecyclePage.close();
+
     const emptyAnswerPage = await browser.newPage();
     await setCard(
       emptyAnswerPage,
@@ -945,6 +1002,7 @@ async function run() {
     await subgraphLabelPage.close();
   } finally {
     await browser.close();
+    await new Promise((resolve) => server.close(resolve));
   }
 }
 

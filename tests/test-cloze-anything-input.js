@@ -19,6 +19,7 @@ const {
   sanitizeQuestionSource,
   sanitizeVisibleClozeMarkers,
   getInputStorageKey,
+  normalizeInputIdentity,
   normalizeInputValues,
   readInputValues,
   writeInputValues,
@@ -152,6 +153,16 @@ const fallbackKey = getInputStorageKey(fallbackRoot, '<div>Question source</div>
 assert.match(fallbackKey, /^cloze-anything-input-v1:/,
   'cards without nodeid must still receive a front/back storage key');
 assert.equal(fallbackKey, getInputStorageKey(fallbackRoot, '<div>Question source</div>'));
+assert.equal(
+  normalizeInputIdentity('<p>Cue INSTARTc1::decision::INEND</p>'),
+  'Cue INSTARTc1::decision::INEND',
+  'fallback identities must ignore front/back markup wrappers'
+);
+assert.equal(
+  getInputStorageKey(fallbackRoot, '<p>Cue INSTARTc1::decision::INEND</p>'),
+  getInputStorageKey(fallbackRoot, 'Cue INSTARTc1::decision::INEND'),
+  'front/back fallback identities must remain stable when only markup differs'
+);
 assert.equal(JSON.stringify(normalizeInputValues({ 0: 'ok', 1: 3, x: 'bad', 2: '' })), JSON.stringify({ 0: 'ok', 2: '' }));
 
 const storageData = new Map();
@@ -172,6 +183,21 @@ window.sessionStorage = {
 assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), {});
 assert.equal(writeInputValues(key, { 0: 'blocked' }), false);
 clearInputValues(key);
+
+const mobileStorageData = new Map();
+window.matchMedia = () => ({ matches: true });
+window.localStorage = {
+  getItem: key => mobileStorageData.get(key) || null,
+  setItem: (key, value) => mobileStorageData.set(key, value),
+  removeItem: key => mobileStorageData.delete(key)
+};
+assert.equal(writeInputValues(key, { 0: 'mobile saved' }), true,
+  'mobile input state must use storage that survives the front/back document transition');
+assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), { 0: 'mobile saved' });
+clearInputValues(key);
+assert.deepEqual([...mobileStorageData.keys()], []);
+delete window.matchMedia;
+delete window.localStorage;
 
 const front = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_01_front.html'), 'utf8');
 const back = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_02_back.html'), 'utf8');
