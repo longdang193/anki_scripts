@@ -1069,6 +1069,32 @@ async function run() {
       true,
       "Mermaid cloze answer text must stay inside its border"
     );
+    assert.deepEqual(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const anchor = answer.closest(".mermaid")?.querySelector(".nodeLabel");
+        const answerStyle = getComputedStyle(answer);
+        const anchorStyle = getComputedStyle(anchor);
+        return {
+          fontFamily: answerStyle.fontFamily,
+          fontSize: answerStyle.fontSize,
+          fontWeight: answerStyle.fontWeight,
+          fontStyle: answerStyle.fontStyle,
+          lineHeight: answerStyle.lineHeight,
+        };
+      }),
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const anchor = answer.closest(".mermaid")?.querySelector(".nodeLabel");
+        const anchorStyle = getComputedStyle(anchor);
+        return {
+          fontFamily: anchorStyle.fontFamily,
+          fontSize: anchorStyle.fontSize,
+          fontWeight: anchorStyle.fontWeight,
+          fontStyle: anchorStyle.fontStyle,
+          lineHeight: anchorStyle.lineHeight,
+        };
+      }),
+      "Mermaid cloze answers must match the diagram label typography"
+    );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
       0,

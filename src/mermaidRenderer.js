@@ -506,6 +506,20 @@
       container.appendChild(answer);
     }
 
+    const node = anchor.closest(".node");
+    const label = node?.querySelector(".nodeLabel") || node?.querySelector(".label");
+    if (label) {
+      const labelStyle = getComputedStyle(label);
+      answer.style.fontFamily = labelStyle.fontFamily;
+      answer.style.fontSize = labelStyle.fontSize;
+      answer.style.fontWeight = labelStyle.fontWeight;
+      answer.style.fontStyle = labelStyle.fontStyle;
+      const lineHeight = labelStyle.lineHeight === "normal"
+        ? getComputedStyle(label.parentElement || label).lineHeight
+        : labelStyle.lineHeight;
+      answer.style.setProperty("line-height", lineHeight, "important");
+    }
+
     const anchorRect = anchor.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
     if (!anchorRect.width || !anchorRect.height) return;
