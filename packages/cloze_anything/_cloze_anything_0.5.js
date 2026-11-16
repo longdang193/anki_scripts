@@ -554,11 +554,6 @@
         inputValues[event.target.dataset.clozeInputIndex] = event.target.value;
         writeInputValues(storageKey, inputValues);
       });
-      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !isBack) {
-        window.addEventListener('pagehide', () => {
-          if (!transitionRequested) clearInputValues(storageKey);
-        }, { once: true });
-      }
     }
     if (controls.button) controls.button.addEventListener('click', revealNext);
     if (typeof document.addEventListener === 'function' && document.documentElement.dataset.clozeAnythingKeyHandler !== 'true') {

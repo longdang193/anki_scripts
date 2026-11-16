@@ -366,7 +366,9 @@
         }
         textNode.parentNode.replaceChild(fragment, textNode);
         if (replacement.kind === "input") {
-          const fit = () => fitMermaidInput(mark);
+          const fit = () => mark.namespaceURI === "http://www.w3.org/2000/svg"
+            ? positionSvgInput(mark, replacement)
+            : fitMermaidInput(mark);
           if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(fit);
           else setTimeout(fit, 0);
         } else centerClozeLabel(mark);
@@ -389,14 +391,7 @@
     }
   }
 
-  function createInputReplacement(replacement, textNode) {
-    if (textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg") {
-      const mark = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
-      mark.textContent = "...";
-      mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
-      return mark;
-    }
-
+  function createInputElement(replacement) {
     const input = document.createElement("input");
     input.className = "cloze-anything-input";
     input.type = "text";
@@ -415,19 +410,72 @@
     return input;
   }
 
+  function createInputReplacement(replacement, textNode) {
+    if (textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg") {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+      mark.textContent = "...";
+      mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
+      mark.dataset.clozeInputAnchorIndex = String(replacement.inputIndex);
+      mark.style.setProperty("visibility", "hidden", "important");
+      return mark;
+    }
+
+    return createInputElement(replacement);
+  }
+
+  function positionSvgInput(anchor, replacement) {
+    const container = anchor.closest(".mermaid");
+    if (!container) return;
+
+    container.style.position = "relative";
+    let input = [...container.querySelectorAll(".cloze-anything-mermaid-input")]
+      .find((candidate) => candidate.dataset.clozeInputIndex === String(replacement.inputIndex));
+    if (!input) {
+      input = createInputElement(replacement);
+      input.classList.add("cloze-anything-mermaid-input");
+      input.style.position = "absolute";
+      input.style.zIndex = "2";
+      input.style.boxSizing = "border-box";
+      container.appendChild(input);
+    }
+
+    const anchorRect = anchor.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    if (!anchorRect.width || !anchorRect.height) return;
+
+    input.style.left = `${anchorRect.left - containerRect.left}px`;
+    input.style.top = `${anchorRect.top - containerRect.top - 2}px`;
+    input.style.width = `${Math.max(anchorRect.width + 16, 80)}px`;
+    input.style.height = `${Math.max(anchorRect.height + 4, 24)}px`;
+  }
+
   function fitMermaidInput(input) {
     const foreignObject = input.closest("foreignObject");
     const labelContent = foreignObject?.firstElementChild;
     if (!foreignObject || !labelContent) return;
 
-    const inputRect = input.getBoundingClientRect();
     const currentWidth = Number(foreignObject.getAttribute("width")) || foreignObject.getBoundingClientRect().width;
     const currentHeight = Number(foreignObject.getAttribute("height")) || foreignObject.getBoundingClientRect().height;
     const foreignObjectRect = foreignObject.getBoundingClientRect();
     const scaleX = currentWidth > 0 && foreignObjectRect.width > 0 ? foreignObjectRect.width / currentWidth : 1;
     const scaleY = currentHeight > 0 && foreignObjectRect.height > 0 ? foreignObjectRect.height / currentHeight : 1;
-    const width = Math.ceil(inputRect.width / scaleX + 8);
-    const height = Math.ceil(inputRect.height / scaleY + 8);
+    const inputs = [...labelContent.querySelectorAll(".cloze-anything-input")];
+    labelContent.style.setProperty("display", "flex", "important");
+    labelContent.style.setProperty("align-items", "center", "important");
+    labelContent.style.setProperty("justify-content", "center", "important");
+    labelContent.style.setProperty("flex-wrap", "nowrap", "important");
+    labelContent.style.setProperty("white-space", "nowrap", "important");
+    labelContent.style.setProperty("width", "max-content", "important");
+    labelContent.style.setProperty("height", "max-content", "important");
+    labelContent.style.setProperty("max-width", "none", "important");
+    labelContent.style.setProperty("overflow", "visible", "important");
+
+    const contentRect = labelContent.getBoundingClientRect();
+    const inputRects = inputs.map((candidate) => candidate.getBoundingClientRect());
+    const inputWidth = inputRects.reduce((total, rect) => total + rect.width, 0);
+    const inputHeight = inputRects.reduce((height, rect) => Math.max(height, rect.height), 0);
+    const width = Math.ceil(Math.max(currentWidth, contentRect.width / scaleX, inputWidth / scaleX + 8) + 8);
+    const height = Math.ceil(Math.max(currentHeight, contentRect.height / scaleY, inputHeight / scaleY) + 8);
     const x = Number(foreignObject.getAttribute("x"));
     const y = Number(foreignObject.getAttribute("y"));
 
@@ -436,9 +484,6 @@
     foreignObject.setAttribute("width", String(width));
     foreignObject.setAttribute("height", String(height));
     foreignObject.style.overflow = "visible";
-    labelContent.style.setProperty("display", "flex", "important");
-    labelContent.style.setProperty("align-items", "center", "important");
-    labelContent.style.setProperty("justify-content", "center", "important");
     labelContent.style.setProperty("width", `${width}px`, "important");
     labelContent.style.setProperty("height", `${height}px`, "important");
     labelContent.style.setProperty("max-width", "none", "important");
