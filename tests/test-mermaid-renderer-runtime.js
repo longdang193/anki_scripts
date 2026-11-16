@@ -771,6 +771,55 @@ async function run() {
     await revealGeometryPage.close();
     await answerGeometryPage.close();
 
+    const inputMermaidPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await inputMermaidPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    const inputMermaidSource = "flowchart LR; A[Stable node] --> B[INSTARTc1::typed answer::INEND]";
+    await setCard(
+      inputMermaidPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="node-1"><pre><code class="mermaid">${inputMermaidSource}</code></pre></div>`
+    );
+    await inputMermaidPage.addScriptTag({ content: clozeAnythingRuntime });
+    await inputMermaidPage.addScriptTag({ content: renderer });
+    await inputMermaidPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await inputMermaidPage.locator(".mermaid svg").count(),
+      1,
+      "input-mode clozes inside Mermaid diagrams must still render"
+    );
+    assert.equal(
+      await inputMermaidPage.locator(".mermaid .cloze-anything-input").count(),
+      1,
+      "input-mode Mermaid clozes must remain editable after rendering"
+    );
+    await inputMermaidPage.close();
+
+    const inputLifecyclePage = await browser.newPage();
+    await setCard(
+      inputLifecyclePage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id=""><p>Answer: ((c1::expected))</p></div>`
+    );
+    await inputLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
+    const lifecycleInput = inputLifecyclePage.locator(".cloze-anything-input");
+    await lifecycleInput.fill("typed answer");
+    await lifecycleInput.press("Enter");
+    assert.equal(
+      await inputLifecyclePage.locator("#cloze-input-review").count(),
+      0,
+      "standalone input mode should use the root review fallback when no target exists"
+    );
+    assert.equal(
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-review-item input").inputValue(),
+      "typed answer",
+      "empty nodeid input must survive the answer transition"
+    );
+    assert.match(
+      await inputLifecyclePage.locator("#cloze").textContent(),
+      /Expected: expected/
+    );
+    await inputLifecyclePage.close();
+
     const subgraphLabelPage = await browser.newPage({ viewport: { width: 1214, height: 500 } });
     await subgraphLabelPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });

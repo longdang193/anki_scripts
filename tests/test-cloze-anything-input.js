@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const runtime = fs.readFileSync(path.join(rootDir, 'packages', 'cloze_anything', '_cloze_anything_0.5.js'), 'utf8');
+const window = {};
+const context = { window, console };
+
+vm.runInNewContext(runtime, context);
+
+const {
+  parseClozeOccurrences,
+  renderInputQuestion,
+  renderInputReview,
+  renderPlainClozeText,
+  sanitizeQuestionSource,
+  sanitizeVisibleClozeMarkers,
+  getInputStorageKey,
+  normalizeInputValues,
+  readInputValues,
+  writeInputValues,
+  clearInputValues
+} = window.ClozeAnything;
+
+const source = [
+  'A ((c1::one::hint))',
+  'B |(c1::two|)',
+  'C INSTARTc1::three::INEND',
+  'D INSTARTc1::fourINEND',
+  'E ((c2::other))'
+].join(' ');
+const occurrences = parseClozeOccurrences(source);
+const inputHTML = renderInputQuestion(
+  source,
+  occurrences,
+  1,
+  { showBefore: 'all', showAfter: 'all' },
+  { 0: 'typed one', 2: 'typed three' }
+);
+
+assert.equal(occurrences.length, 5, 'all supported marker forms must parse');
+assert.equal(JSON.stringify(occurrences.map(({ number, text, hint, index }) => ({ number, text, hint, index }))), JSON.stringify([
+    { number: 1, text: 'one', hint: 'hint', index: 0 },
+    { number: 1, text: 'two', hint: '', index: 1 },
+    { number: 1, text: 'three', hint: '', index: 2 },
+    { number: 1, text: 'four', hint: '', index: 3 },
+    { number: 2, text: 'other', hint: '', index: 4 }
+  ]), 'marker parsing must preserve occurrence order and text');
+assert.equal((inputHTML.match(/class="cloze-anything-input"/g) || []).length, 4,
+  'input mode must render every active occurrence');
+assert.match(inputHTML, /value="typed one"/);
+assert.match(inputHTML, /placeholder="hint"/);
+assert.doesNotMatch(inputHTML, /role="button"|cloze-anything-unit/,
+  'input mode must not reuse reveal-button wrappers');
+
+const reviewHTML = renderInputReview(source, 1, { 0: 'typed one', 2: 'typed three' });
+assert.match(reviewHTML, /value="typed one"/);
+assert.match(reviewHTML, /Expected: one/);
+assert.match(reviewHTML, /Expected: three/);
+assert.doesNotMatch(reviewHTML, /Expected: other/);
+
+assert.equal(
+  renderPlainClozeText('Cue INSTARTc1::decision::INEND and INSTARTc2::choice::INEND.'),
+  'Cue decision and choice.',
+  'visible question text must remove marker syntax for every cloze number'
+);
+
+const cueText = {
+  nodeValue: 'Cue INSTARTc1::decision::INEND.',
+  parentElement: { closest: () => null }
+};
+const mermaidText = {
+  nodeValue: 'INSTARTc2::Entscheidung treffen::INEND',
+  parentElement: { closest: () => ({}) }
+};
+const managedAnswerText = {
+  nodeValue: 'INSTARTc1::answer::INEND',
+  parentElement: { closest: selector => selector === '#cloze' ? {} : null }
+};
+const visibleContent = { textNodes: [cueText, mermaidText, managedAnswerText] };
+context.document = {
+  querySelectorAll(selector) {
+    return selector === '.clozed-content' ? [visibleContent] : [];
+  },
+  createTreeWalker() {
+    let index = -1;
+    const nodes = visibleContent.textNodes;
+    return {
+      currentNode: null,
+      nextNode() {
+        index += 1;
+        this.currentNode = nodes[index] || null;
+        return this.currentNode;
+      }
+    };
+  }
+};
+sanitizeQuestionSource({});
+assert.equal(cueText.nodeValue, 'Cue decision.', 'back-side cue text must hide marker syntax');
+assert.equal(mermaidText.nodeValue, 'INSTARTc2::Entscheidung treffen::INEND',
+  'Mermaid source must remain raw for Mermaid normalization');
+assert.equal(managedAnswerText.nodeValue, 'INSTARTc1::answer::INEND',
+  'managed cloze answer content must remain available to ClozeAnything');
+cueText.nodeValue = 'Cue INSTARTc1::decision::INEND.';
+sanitizeVisibleClozeMarkers();
+assert.equal(cueText.nodeValue, 'Cue decision.',
+  'all visible content containers must sanitize non-managed cloze text');
+delete context.document;
+
+const root = {
+  getAttribute(name) {
+    return {
+      'data-cloze-input-id': 'node-123',
+      'data-card': 'Card 1'
+    }[name] || '';
+  }
+};
+const key = getInputStorageKey(root);
+assert.match(key, /^cloze-anything-input-v1:/);
+assert.equal(key, getInputStorageKey(root),
+  'front/back storage identity must not depend on markup formatting');
+const fallbackRoot = {
+  getAttribute(name) {
+    return {
+      'data-cloze-input-id': '',
+      'data-card': 'TF_clozeanything1'
+    }[name] || '';
+  }
+};
+const fallbackKey = getInputStorageKey(fallbackRoot, '<div>Question source</div>');
+assert.match(fallbackKey, /^cloze-anything-input-v1:/,
+  'cards without nodeid must still receive a front/back storage key');
+assert.equal(fallbackKey, getInputStorageKey(fallbackRoot, '<div>Question source</div>'));
+assert.equal(JSON.stringify(normalizeInputValues({ 0: 'ok', 1: 3, x: 'bad', 2: '' })), JSON.stringify({ 0: 'ok', 2: '' }));
+
+const storageData = new Map();
+window.sessionStorage = {
+  getItem: key => storageData.get(key) || null,
+  setItem: (key, value) => storageData.set(key, value),
+  removeItem: key => storageData.delete(key)
+};
+assert.equal(writeInputValues(key, { 0: 'saved', x: 'ignored' }), true);
+assert.equal(JSON.stringify(readInputValues(key)), JSON.stringify({ 0: 'saved' }));
+clearInputValues(key);
+assert.deepEqual([...storageData.keys()], []);
+window.sessionStorage = {
+  getItem() { throw new Error('blocked'); },
+  setItem() { throw new Error('blocked'); },
+  removeItem() { throw new Error('blocked'); }
+};
+assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), {});
+assert.equal(writeInputValues(key, { 0: 'blocked' }), false);
+clearInputValues(key);
+
+const front = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_01_front.html'), 'utf8');
+const back = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_02_back.html'), 'utf8');
+assert.match(front, /data-cloze-input="true"/);
+assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
+assert.match(back, /id="cloze-question-source">\{\{edit:Q\}\}/);
+assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
+assert.match(back, /data-cloze-input-review="#cloze-input-review"/);
+assert.match(back, /\{\{edit:A\}\}/);
+assert.ok(back.indexOf('id="boolContainer"') < back.indexOf('id="cloze-input-review"'),
+  'review UI must remain outside the TF answer-color container');
+
+const tfDir = path.join(rootDir, 'note_types', 'TF');
+for (const template of fs.readdirSync(tfDir).filter(file => file.endsWith('.html'))) {
+  if (template === 'TF_clozeanything1_01_front.html' || template === 'TF_clozeanything1_02_back.html') continue;
+  const sourceText = fs.readFileSync(path.join(tfDir, template), 'utf8');
+  assert.doesNotMatch(sourceText, /data-cloze-input="true"/,
+    `${template} must remain outside the TF1 input pilot`);
+}
+
+console.log('ClozeAnything inline input contract tests passed');

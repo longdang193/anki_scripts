@@ -46,6 +46,7 @@
     return {
       isBack: Boolean(document.getElementById("back")),
       currentClozeNum: cardMatch ? Number.parseInt(cardMatch[1], 10) : null,
+      inputMode: cloze?.getAttribute("data-cloze-input") === "true",
     };
   }
 
@@ -66,6 +67,8 @@
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
     let clozeIndex = 0;
+    let occurrenceIndex = 0;
+    let inputOrdinal = 0;
 
     const normalizedSource = source.replace(
       rawClozeGlobalPattern,
@@ -73,6 +76,7 @@
         const clozeNum = Number.parseInt(number1 ?? number2 ?? number3 ?? number4, 10);
         const rawContent = (content1 ?? content2 ?? content3 ?? content4 ?? "").trim();
         const content = rawContent.split("::", 2)[0].trim();
+        const currentOccurrenceIndex = occurrenceIndex++;
         const hasCardOwner = Number.isInteger(context.currentClozeNum);
         const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
 
@@ -81,7 +85,13 @@
 
           clozeIndex += 1;
           const token = `ANKI_CLOZE_${clozeIndex}_P`;
-          clozeReplacements.push({ token, text: "...", kind: "placeholder" });
+          clozeReplacements.push({
+            token,
+            text: "...",
+            kind: context.inputMode ? "input" : "placeholder",
+            inputIndex: currentOccurrenceIndex,
+            inputOrdinal: ++inputOrdinal
+          });
           return token;
         }
         if (!isOwnedByCard) return encodeMermaidLayoutText(content);
@@ -327,15 +337,20 @@
 
         const fragment = document.createDocumentFragment();
         if (index > 0) fragment.appendChild(document.createTextNode(value.slice(0, index)));
-        const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
-        const mark = tagName === "tspan"
-          ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
-          : document.createElement("span");
-        mark.textContent = replacement.text;
+        const mark = replacement.kind === "input"
+          ? createInputReplacement(replacement, textNode)
+          : (() => {
+              const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
+              const element = tagName === "tspan"
+                ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
+                : document.createElement("span");
+              element.textContent = replacement.text;
+              return element;
+            })();
         if (replacement.kind === "placeholder") {
           mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
           setPlaceholderStyle(mark, darkMode);
-        } else if (replacement.highlight !== false) {
+        } else if (replacement.kind !== "input" && replacement.highlight !== false) {
           mark.setAttribute("class", "anki-mermaid-cloze-text");
           setHighlightStyle(mark, darkMode);
         }
@@ -344,7 +359,7 @@
           fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
-        centerClozeLabel(mark);
+        if (replacement.kind !== "input") centerClozeLabel(mark);
         replacedTexts.add(replacement.text);
       }
     }
@@ -362,6 +377,32 @@
     for (const label of labels) {
       for (const text of uniqueTexts) highlightTextInLabel(label, text, darkMode);
     }
+  }
+
+  function createInputReplacement(replacement, textNode) {
+    if (textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg") {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+      mark.textContent = "...";
+      mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
+      return mark;
+    }
+
+    const input = document.createElement("input");
+    input.className = "cloze-anything-input";
+    input.type = "text";
+    input.dataset.clozeInputIndex = String(replacement.inputIndex);
+    input.setAttribute("aria-label", `Cloze answer ${replacement.inputOrdinal}`);
+    input.autocomplete = "off";
+
+    const root = document.getElementById("cloze");
+    const runtime = globalThis.ClozeAnything || window.ClozeAnything;
+    const storageKey = runtime?.getInputStorageKey?.(
+      root,
+      root?.dataset.clozeInputIdentity || ""
+    );
+    const values = runtime?.readInputValues?.(storageKey) || {};
+    input.value = values[replacement.inputIndex] || "";
+    return input;
   }
 
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {

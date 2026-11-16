@@ -66,6 +66,71 @@
     }[char]));
   }
 
+  function hashString(value) {
+    let hash = 2166136261;
+    for (const char of String(value)) {
+      hash ^= char.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  function getInputStorageKey(root, fallbackIdentity = '') {
+    const identity = String(root.getAttribute('data-cloze-input-id') || fallbackIdentity || '').trim();
+    if (!identity) return null;
+    return [
+      'cloze-anything-input-v1',
+      hashString(identity),
+      hashString(root.getAttribute('data-card') || '')
+    ].join(':');
+  }
+
+  function normalizeInputValues(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([index, answer]) =>
+      /^\d+$/.test(index) && typeof answer === 'string'
+    ));
+  }
+
+  function getSessionStorage() {
+    try {
+      return typeof window === 'undefined' ? null : window.sessionStorage;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  function readInputValues(storageKey) {
+    const storage = getSessionStorage();
+    if (!storageKey || !storage) return {};
+    try {
+      return normalizeInputValues(JSON.parse(storage.getItem(storageKey) || '{}'));
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function writeInputValues(storageKey, values) {
+    const storage = getSessionStorage();
+    if (!storageKey || !storage) return false;
+    try {
+      storage.setItem(storageKey, JSON.stringify(normalizeInputValues(values)));
+      return true;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  function clearInputValues(storageKey) {
+    const storage = getSessionStorage();
+    if (!storageKey || !storage) return;
+    try {
+      storage.removeItem(storageKey);
+    } catch (_error) {
+      return;
+    }
+  }
+
   function isMobile() {
     return typeof window.matchMedia === 'function' && (
       window.matchMedia('(max-width: 768px)').matches ||
@@ -94,6 +159,11 @@
       '.cloze-anything-controls { display: flex; align-items: center; gap: .5em; margin-top: .75em; }',
       '.cloze-anything-controls progress { min-width: 5em; max-width: 10em; }',
       '.cloze-anything-live { font-size: .85em; opacity: .75; white-space: nowrap; }',
+      '.cloze-anything-input { min-width: 5em; max-width: 16em; padding: .15em .35em; font: inherit; }',
+      '.cloze-anything-input-review { margin-top: .75em; }',
+      '.cloze-anything-input-review-item { display: flex; flex-wrap: wrap; gap: .35em; margin: .35em 0; }',
+      '.cloze-anything-input-review-item input { min-width: 5em; max-width: 16em; font: inherit; }',
+      '.cloze-anything-input-expected { opacity: .8; }',
       '@media (max-width: 768px), (pointer: coarse) { .cloze-anything-controls { gap: .75em; } .cloze-anything-controls > button { min-height: 48px; padding: .75em 1.25em; font-size: 1.05em; } }'
     ].join('');
     document.head.appendChild(style);
@@ -153,9 +223,9 @@
       return false;
     };
     CLOZE_PATTERN.lastIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3) => {
-      const number = Number(n1 || n2 || n3);
-      const raw = c1 || c2 || c3 || '';
+    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
+      const number = Number(n1 || n2 || n3 || n4);
+      const raw = c1 || c2 || c3 || c4 || '';
       const text = raw.split('::', 1)[0];
       return shouldShow(number) ? stripKeepChars(text) : '[...]';
     });
@@ -166,9 +236,9 @@
     units.forEach(unit => unit.occurrences.forEach(item => unitByOccurrence.set(item.index, unit.index)));
     CLOZE_PATTERN.lastIndex = 0;
     let occurrenceIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3) => {
-      const number = Number(n1 || n2 || n3);
-      const raw = c1 || c2 || c3 || '';
+    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
+      const number = Number(n1 || n2 || n3 || n4);
+      const raw = c1 || c2 || c3 || c4 || '';
       const separator = raw.indexOf('::');
       const text = separator < 0 ? raw : raw.slice(0, separator);
       const hint = separator < 0 ? '' : raw.slice(separator + 2);
@@ -196,16 +266,87 @@
 
   function renderAnswer(source, currentClozeNum) {
     CLOZE_PATTERN.lastIndex = 0;
-    let occurrenceIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3) => {
-      const number = Number(n1 || n2 || n3);
-      const raw = c1 || c2 || c3 || '';
-      occurrenceIndex += 1;
+    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
+      const number = Number(n1 || n2 || n3 || n4);
+      const raw = c1 || c2 || c3 || c4 || '';
       const text = raw.split('::', 1)[0];
       return number === currentClozeNum
         ? `<span class="current-cloze">${stripKeepChars(text)}</span>`
         : stripKeepChars(text);
     });
+  }
+
+  function renderPlainClozeText(source) {
+    CLOZE_PATTERN.lastIndex = 0;
+    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
+      const raw = c1 || c2 || c3 || c4 || '';
+      return stripKeepChars(raw.split('::', 1)[0]);
+    });
+  }
+
+  function sanitizeQuestionSource(container) {
+    if (!container || typeof document.createTreeWalker !== 'function') return;
+    const walker = document.createTreeWalker(container, 4);
+    const textNodes = [];
+    while (walker.nextNode()) {
+      const parent = walker.currentNode.parentElement;
+      if (parent && parent.closest && parent.closest('#cloze')) continue;
+      if (parent && parent.closest && parent.closest('pre > code.mermaid, pre > code.language-mermaid')) continue;
+      textNodes.push(walker.currentNode);
+    }
+    textNodes.forEach(node => {
+      node.nodeValue = renderPlainClozeText(node.nodeValue);
+    });
+  }
+
+  function sanitizeVisibleClozeMarkers() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('.clozed-content').forEach(sanitizeQuestionSource);
+  }
+
+  function renderInputQuestion(source, occurrences, currentClozeNum, config, values) {
+    CLOZE_PATTERN.lastIndex = 0;
+    let occurrenceIndex = 0;
+    let activeIndex = 0;
+    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
+      const number = Number(n1 || n2 || n3 || n4);
+      const raw = c1 || c2 || c3 || c4 || '';
+      const separator = raw.indexOf('::');
+      const text = separator < 0 ? raw : raw.slice(0, separator);
+      const hint = separator < 0 ? '' : raw.slice(separator + 2);
+      const item = occurrences[occurrenceIndex++];
+      if (!item || number !== currentClozeNum) {
+        return number < currentClozeNum && config.showBefore === 'none' ||
+          number > currentClozeNum && config.showAfter === 'none'
+          ? '[...]'
+          : stripKeepChars(text);
+      }
+      const inputIndex = item.index;
+      const label = `Cloze answer ${++activeIndex}`;
+      const hintAttribute = hint ? ` placeholder="${escapeAttribute(stripKeepChars(hint))}"` : '';
+      return `<span class="cloze-anything-input-slot"><input class="cloze-anything-input" type="text" data-cloze-input-index="${inputIndex}" aria-label="${label}" autocomplete="off" value="${escapeAttribute(values[inputIndex] || '')}"${hintAttribute}></span>`;
+    });
+  }
+
+  function renderInputReview(source, currentClozeNum, values) {
+    const occurrences = parseClozeOccurrences(source).filter(item => item.number === currentClozeNum);
+    if (!occurrences.length) return '';
+    return occurrences.map((item, index) => {
+      const answer = values[item.index] || '';
+      return `<div class="cloze-anything-input-review-item"><label>Cloze answer ${index + 1}: <input type="text" readonly value="${escapeAttribute(answer)}"></label><span class="cloze-anything-input-expected">Expected: ${stripKeepChars(item.text)}</span></div>`;
+    }).join('');
+  }
+
+  function restoreMermaidInputMarkers(root, occurrences) {
+    for (const codeBlock of root.querySelectorAll('pre > code.mermaid, pre > code.language-mermaid')) {
+      for (const input of codeBlock.querySelectorAll('.cloze-anything-input')) {
+        const occurrence = occurrences[Number(input.dataset.clozeInputIndex)];
+        if (!occurrence) continue;
+        input.replaceWith(document.createTextNode(
+          `INSTARTc${occurrence.number}::${occurrence.text}::INEND`
+        ));
+      }
+    }
   }
 
   function init(root) {
@@ -218,14 +359,26 @@
     const currentClozeNum = parseCardNumber(root.getAttribute('data-card'));
     const profileId = root.getAttribute('data-cloze-profile') || 'legacy';
     const profile = getProfile(profileId);
+    const inputMode = root.getAttribute('data-cloze-input') === 'true';
+    const expectedSourceSelector = root.getAttribute('data-cloze-input-source');
+    const expectedSourceElement = expectedSourceSelector && document.querySelector(expectedSourceSelector);
+    const expectedSource = expectedSourceElement ? expectedSourceElement.innerHTML : source;
+    const inputIdentity = inputMode ? (expectedSource || source) : '';
+    if (inputMode) root.dataset.clozeInputIdentity = inputIdentity;
+    const storageKey = inputMode ? getInputStorageKey(root, inputIdentity) : null;
+    const inputValues = inputMode ? readInputValues(storageKey) : {};
+    const reviewTargetSelector = root.getAttribute('data-cloze-input-review');
+    const reviewTarget = reviewTargetSelector ? document.querySelector(reviewTargetSelector) : null;
     const config = {
       showBefore: root.getAttribute('data-cloze-show-before') || 'all',
       showAfter: root.getAttribute('data-cloze-show-after') || 'all'
     };
     const units = deriveRevealUnits(occurrences, currentClozeNum, profile.id);
     const isBack = !!document.getElementById('back');
-    const controls = isBack ? { button: null, progress: null, live: null } : ensureControls(root, units.length, findActionButton(root));
+    sanitizeVisibleClozeMarkers();
+    const controls = isBack || inputMode ? { button: null, progress: null, live: null } : ensureControls(root, units.length, findActionButton(root));
     let state = { phase: 'question', revealedIndex: 0 };
+    let transitionRequested = false;
 
     const updateControls = () => {
       if (!controls.button) return;
@@ -282,8 +435,18 @@
     };
 
     const showAnswer = () => {
+      if (transitionRequested) return;
       state = { phase: 'answer', revealedIndex: units.length };
+      if (inputMode) writeInputValues(storageKey, inputValues);
+      transitionRequested = true;
       if (requestHostAnswer()) return;
+      if (inputMode) {
+        root.innerHTML = renderInputReview(expectedSource, currentClozeNum, inputValues);
+        root.dataset.clozePhase = 'answer';
+        if (reviewTarget) reviewTarget.innerHTML = root.innerHTML;
+        clearInputValues(storageKey);
+        return;
+      }
       root.innerHTML = renderAnswer(source, currentClozeNum);
       root.dataset.clozePhase = 'answer';
       updateControls();
@@ -312,6 +475,7 @@
     };
 
     root.addEventListener('click', event => {
+      if (inputMode) return;
       const unit = event.target.closest && event.target.closest('.cloze-anything-unit');
       if (unit && root.contains(unit)) {
         event.preventDefault();
@@ -319,11 +483,36 @@
       }
     });
     root.addEventListener('keydown', event => {
+      if (inputMode) {
+        if (event.target.classList && event.target.classList.contains('cloze-anything-input') && event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          const inputs = [...root.querySelectorAll('.cloze-anything-input')];
+          const index = inputs.indexOf(event.target);
+          if (index >= 0 && index < inputs.length - 1) {
+            inputs[index + 1].focus();
+          } else {
+            showAnswer();
+          }
+        }
+        return;
+      }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.closest && event.target.closest('.cloze-anything-unit')) {
         event.preventDefault();
         revealUnit(Number(event.target.closest('.cloze-anything-unit').dataset.clozeUnit));
       }
     });
+    if (inputMode) {
+      root.addEventListener('input', event => {
+        if (!event.target.classList || !event.target.classList.contains('cloze-anything-input')) return;
+        inputValues[event.target.dataset.clozeInputIndex] = event.target.value;
+        writeInputValues(storageKey, inputValues);
+      });
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !isBack) {
+        window.addEventListener('pagehide', () => {
+          if (!transitionRequested) clearInputValues(storageKey);
+        }, { once: true });
+      }
+    }
     if (controls.button) controls.button.addEventListener('click', revealNext);
     if (typeof document.addEventListener === 'function' && document.documentElement.dataset.clozeAnythingKeyHandler !== 'true') {
       document.documentElement.dataset.clozeAnythingKeyHandler = 'true';
@@ -340,15 +529,40 @@
     if (isBack) {
       root.innerHTML = renderAnswer(source, currentClozeNum);
       root.dataset.clozePhase = 'answer';
+      if (inputMode) {
+        const reviewHTML = renderInputReview(expectedSource, currentClozeNum, inputValues);
+        if (reviewTarget) reviewTarget.innerHTML = reviewHTML;
+        clearInputValues(storageKey);
+      }
     } else if (profile.id === 'legacy') {
       root.innerHTML = renderLegacy(source, currentClozeNum, config.showBefore, config.showAfter);
+    } else if (inputMode) {
+      root.innerHTML = renderInputQuestion(source, occurrences, currentClozeNum, config, inputValues);
+      restoreMermaidInputMarkers(root, occurrences);
     } else {
       root.innerHTML = renderQuestion(source, occurrences, currentClozeNum, profile, units, state, config);
     }
     updateControls();
   }
 
-  const api = { PROFILE_REGISTRY, parseClozeOccurrences, deriveRevealUnits, getProfile, advanceState };
+  const api = {
+    PROFILE_REGISTRY,
+    parseClozeOccurrences,
+    deriveRevealUnits,
+    getProfile,
+    advanceState,
+    hashString,
+    getInputStorageKey,
+    normalizeInputValues,
+    readInputValues,
+    writeInputValues,
+    clearInputValues,
+    renderInputQuestion,
+    renderInputReview,
+    renderPlainClozeText,
+    sanitizeQuestionSource,
+    sanitizeVisibleClozeMarkers
+  };
   if (typeof window !== 'undefined') window.ClozeAnything = api;
   if (typeof document === 'undefined') return;
   const root = document.getElementById('cloze');
