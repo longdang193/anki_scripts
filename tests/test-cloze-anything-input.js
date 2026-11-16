@@ -21,6 +21,7 @@ const {
   getInputStorageKey,
   normalizeInputIdentity,
   normalizeInputValues,
+  getAnswerOccurrenceIndexes,
   readInputValues,
   writeInputValues,
   clearInputValues
@@ -83,6 +84,31 @@ assert.match(
   reorderedAnswerHTML,
   /current-cloze">visible answer<\/span><span class="cloze-anything-input-answer[^>]*>typed answer<\/span>/,
   'back-side clozes must use the front-side occurrence index even when other clozes precede them'
+);
+
+const ambiguousAnswerHTML = renderAnswer(
+  'Extra INSTARTc1::not on front::INEND shown INSTARTc1::visible answer::INEND',
+  1,
+  { 0: 'typed answer' },
+  getAnswerOccurrenceIndexes(
+    'Front INSTARTc1::visible question::INEND',
+    'Extra INSTARTc1::not on front::INEND shown INSTARTc1::visible answer::INEND',
+    1
+  )
+);
+assert.doesNotMatch(
+  ambiguousAnswerHTML,
+  /cloze-anything-input-answer/,
+  'ambiguous same-number back clozes must not receive a typed answer'
+);
+assert.deepEqual(
+  Array.from(getAnswerOccurrenceIndexes(
+    'Front INSTARTc1::first::INEND INSTARTc1::second::INEND',
+    'Back INSTARTc1::first::INEND INSTARTc1::second::INEND',
+    1
+  )),
+  [0, 1],
+  'same-number clozes use the documented field-order contract'
 );
 
 assert.equal(
@@ -202,9 +228,17 @@ window.sessionStorage = {
   setItem() { throw new Error('blocked'); },
   removeItem() { throw new Error('blocked'); }
 };
+window.localStorage = {
+  getItem: key => storageData.get(key) || null,
+  setItem: (key, value) => storageData.set(key, value),
+  removeItem: key => storageData.delete(key)
+};
 assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), {});
-assert.equal(writeInputValues(key, { 0: 'blocked' }), false);
+assert.equal(writeInputValues(key, { 0: 'fallback saved' }), true,
+  'storage writes must fall back when the preferred store rejects writes');
+assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), { 0: 'fallback saved' });
 clearInputValues(key);
+delete window.localStorage;
 
 const mobileStorageData = new Map();
 window.matchMedia = () => ({ matches: true });

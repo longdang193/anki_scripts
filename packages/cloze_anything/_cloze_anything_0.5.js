@@ -93,6 +93,17 @@
     ));
   }
 
+  function getAnswerOccurrenceIndexes(expectedSource, answerSource, currentClozeNum) {
+    const expectedIndexes = parseClozeOccurrences(expectedSource)
+      .filter(item => item.number === currentClozeNum)
+      .map(item => item.index);
+    const answerCount = parseClozeOccurrences(answerSource)
+      .filter(item => item.number === currentClozeNum)
+      .length;
+    // shortcut: same-number clozes must stay in field order because markers carry no shared identity
+    return expectedIndexes.length === answerCount ? expectedIndexes : [];
+  }
+
   function normalizeInputIdentity(value) {
     const source = String(value || '');
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
@@ -103,49 +114,64 @@
     return (container.textContent || '').replace(/\s+/g, ' ').trim();
   }
 
-  function getInputStorage() {
-    if (typeof window === 'undefined') return null;
+  function getInputStorages() {
+    if (typeof window === 'undefined') return [];
     const storageNames = isMobile()
       ? ['localStorage', 'sessionStorage']
       : ['sessionStorage', 'localStorage'];
+    const storages = [];
     for (const name of storageNames) {
       try {
-        if (window[name]) return window[name];
+        if (window[name]) storages.push(window[name]);
       } catch (_error) {
         continue;
       }
     }
-    return null;
+    return storages;
+  }
+
+  function getInputStorage() {
+    return getInputStorages()[0] || null;
   }
 
   function readInputValues(storageKey) {
-    const storage = getInputStorage();
-    if (!storageKey || !storage) return {};
-    try {
-      return normalizeInputValues(JSON.parse(storage.getItem(storageKey) || '{}'));
-    } catch (_error) {
-      return {};
+    if (!storageKey) return {};
+    let values = {};
+    for (const storage of getInputStorages()) {
+      try {
+        values = {
+          ...normalizeInputValues(JSON.parse(storage.getItem(storageKey) || '{}')),
+          ...values
+        };
+      } catch (_error) {
+        continue;
+      }
     }
+    return values;
   }
 
   function writeInputValues(storageKey, values) {
-    const storage = getInputStorage();
-    if (!storageKey || !storage) return false;
-    try {
-      storage.setItem(storageKey, JSON.stringify(normalizeInputValues(values)));
-      return true;
-    } catch (_error) {
-      return false;
+    if (!storageKey) return false;
+    let wrote = false;
+    for (const storage of getInputStorages()) {
+      try {
+        storage.setItem(storageKey, JSON.stringify(normalizeInputValues(values)));
+        wrote = true;
+      } catch (_error) {
+        continue;
+      }
     }
+    return wrote;
   }
 
   function clearInputValues(storageKey) {
-    const storage = getInputStorage();
-    if (!storageKey || !storage) return;
-    try {
-      storage.removeItem(storageKey);
-    } catch (_error) {
-      return;
+    if (!storageKey) return;
+    for (const storage of getInputStorages()) {
+      try {
+        storage.removeItem(storageKey);
+      } catch (_error) {
+        continue;
+      }
     }
   }
 
@@ -307,7 +333,7 @@
               ? answer === expected ? 'correct' : 'incorrect'
               : 'neutral';
             const width = Math.max(answer.length, 1);
-            return `<span class="cloze-anything-input-answer cloze-anything-input-answer--${status}" aria-label="Your answer ${currentOccurrenceOrdinal + 1}" style="width:${width}ch">${escapeAttribute(answer)}</span>`;
+            return `<span class="cloze-anything-input-answer cloze-anything-input-answer--${status}" data-cloze-input-index="${answerIndex}" aria-label="Your answer ${currentOccurrenceOrdinal + 1}" style="width:${width}ch">${escapeAttribute(answer)}</span>`;
           })()
         : '';
       if (number === currentClozeNum) currentOccurrenceOrdinal += 1;
@@ -437,6 +463,9 @@
     const sourceHasClozes = parseClozeOccurrences(source).length > 0;
     const expectedSourceHasClozes = parseClozeOccurrences(expectedSource).length > 0;
     const answerSource = sourceHasClozes || !expectedSourceHasClozes ? source : expectedSource;
+    const answerOccurrenceIndexes = inputMode
+      ? getAnswerOccurrenceIndexes(expectedSource, answerSource, currentClozeNum)
+      : null;
     const reviewTargetSelector = root.getAttribute('data-cloze-input-review');
     const reviewTarget = reviewTargetSelector ? document.querySelector(reviewTargetSelector) : null;
     const config = {
@@ -515,6 +544,7 @@
         root.dataset.clozePhase = 'answer';
         if (reviewTarget) reviewTarget.innerHTML = '';
         clearInputValues(storageKey);
+        refreshMermaid();
         return;
       }
       root.innerHTML = renderAnswer(source, currentClozeNum);
@@ -596,7 +626,7 @@
         answerSource,
         currentClozeNum,
         inputMode ? inputValues : undefined,
-        visibleInputOccurrenceIndexes
+        answerOccurrenceIndexes
       );
       root.dataset.clozePhase = 'answer';
       if (inputMode) {
@@ -624,6 +654,7 @@
     getInputStorageKey,
     normalizeInputIdentity,
     normalizeInputValues,
+    getAnswerOccurrenceIndexes,
     readInputValues,
     writeInputValues,
     clearInputValues,

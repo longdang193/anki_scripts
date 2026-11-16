@@ -63,6 +63,20 @@
     };
   }
 
+  function createBackAnswerReplacement(element, answerOrder) {
+    return {
+      sourceToken: `ANKI_CLOZE_ANSWER_${answerOrder}_A`,
+      token: `ANKI_CLOZE_ANSWER_${answerOrder}_A`,
+      text: element.textContent || "",
+      kind: "answer",
+      inputIndex: Number(element.getAttribute("data-cloze-input-index")),
+      answerOrder,
+      className: element.getAttribute("class") || "cloze-anything-input-answer",
+      style: element.getAttribute("style") || "",
+      ariaLabel: element.getAttribute("aria-label") || "Your answer",
+    };
+  }
+
   function normalizeRawClozes(source, codeBlock) {
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
@@ -114,6 +128,7 @@
   function normalizeProcessedClozes(codeBlock) {
     const sourceClone = codeBlock.cloneNode(true);
     const clozeReplacements = [];
+    let answerOrder = 0;
 
     for (const element of sourceClone.querySelectorAll(".cloze-anything-hidden[data-cloze-layout-content]")) {
       if (element.textContent.trim() !== "[...]") continue;
@@ -131,6 +146,12 @@
       if (!content) continue;
 
       const replacement = createBackClozeReplacement(content);
+      element.textContent = replacement.sourceToken;
+      clozeReplacements.push(replacement);
+    }
+
+    for (const element of sourceClone.querySelectorAll(".cloze-anything-input-answer[data-cloze-input-index]")) {
+      const replacement = createBackAnswerReplacement(element, answerOrder++);
       element.textContent = replacement.sourceToken;
       clozeReplacements.push(replacement);
     }
@@ -345,7 +366,9 @@
         if (index > 0) fragment.appendChild(document.createTextNode(value.slice(0, index)));
         const mark = replacement.kind === "input"
           ? createInputReplacement(replacement, textNode)
-          : (() => {
+          : replacement.kind === "answer"
+            ? createAnswerReplacement(replacement, textNode)
+            : (() => {
               const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
               const element = tagName === "tspan"
                 ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
@@ -371,8 +394,8 @@
             : fitMermaidInput(mark);
           if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(fit);
           else setTimeout(fit, 0);
-        } else centerClozeLabel(mark);
-        replacedTexts.add(replacement.text);
+        } else if (replacement.kind !== "answer") centerClozeLabel(mark);
+        if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
       }
     }
 
@@ -423,6 +446,18 @@
     return createInputElement(replacement);
   }
 
+  function createAnswerReplacement(replacement, textNode) {
+    const isSvg = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg";
+    const mark = isSvg
+      ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
+      : document.createElement("span");
+    mark.textContent = ".";
+    mark.setAttribute("class", "cloze-anything-input-answer-anchor");
+    mark.dataset.clozeAnswerAnchorOrder = String(replacement.answerOrder);
+    mark.style.setProperty("visibility", "hidden", "important");
+    return mark;
+  }
+
   function positionSvgInput(anchor, replacement) {
     const container = anchor.closest(".mermaid");
     if (!container) return;
@@ -448,6 +483,36 @@
     input.style.width = `${Math.max(anchorRect.width + 16, 80)}px`;
     input.style.height = `${Math.max(anchorRect.height + 4, 24)}px`;
     clampInputToCell(input, anchor);
+  }
+
+  function positionSvgAnswer(anchor, replacement) {
+    const container = anchor.closest(".mermaid");
+    if (!container) return;
+
+    container.style.position = "relative";
+    let answer = [...container.querySelectorAll(".cloze-anything-input-answer")]
+      .find((candidate) => candidate.dataset.clozeAnswerOrder === String(replacement.answerOrder));
+    if (!answer) {
+      answer = document.createElement("span");
+      answer.className = replacement.className;
+      answer.textContent = replacement.text;
+      answer.dataset.clozeInputIndex = String(replacement.inputIndex);
+      answer.dataset.clozeAnswerOrder = String(replacement.answerOrder);
+      answer.setAttribute("aria-label", replacement.ariaLabel);
+      answer.style.cssText = replacement.style;
+      answer.style.position = "absolute";
+      answer.style.zIndex = "2";
+      answer.style.boxSizing = "border-box";
+      container.appendChild(answer);
+    }
+
+    const anchorRect = anchor.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    if (!anchorRect.width || !anchorRect.height) return;
+
+    answer.style.left = `${anchorRect.left - containerRect.left}px`;
+    answer.style.top = `${anchorRect.top - containerRect.top - 2}px`;
+    clampInputToCell(answer, anchor);
   }
 
   function findMermaidCell(element) {
@@ -525,10 +590,19 @@
         .filter((replacement) => replacement.kind === "input")
         .map((replacement) => [String(replacement.inputIndex), replacement])
     );
+    const answerReplacements = new Map(
+      replacements
+        .filter((replacement) => replacement.kind === "answer")
+        .map((replacement) => [String(replacement.answerOrder), replacement])
+    );
 
     for (const anchor of container.querySelectorAll("[data-cloze-input-anchor-index]")) {
       const replacement = inputReplacements.get(anchor.getAttribute("data-cloze-input-anchor-index"));
       if (replacement) positionSvgInput(anchor, replacement);
+    }
+    for (const anchor of container.querySelectorAll("[data-cloze-answer-anchor-order]")) {
+      const replacement = answerReplacements.get(anchor.getAttribute("data-cloze-answer-anchor-order"));
+      if (replacement) positionSvgAnswer(anchor, replacement);
     }
     for (const input of container.querySelectorAll(".cloze-anything-input:not(.cloze-anything-mermaid-input)")) {
       fitMermaidInput(input);

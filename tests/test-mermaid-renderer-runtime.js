@@ -891,15 +891,21 @@ async function run() {
     );
     const mixedInputs = mixedInputPage.locator(".cloze-anything-input");
     await mixedInputs.nth(0).fill("typed plain");
-    await mixedInputs.nth(1).fill("typed first");
+    await mixedInputs.nth(1).fill("typed first [x]");
     await mixedInputs.nth(2).fill("typed second");
     await mixedInputs.nth(2).press("Enter");
     assert.deepEqual(
       await mixedInputPage.locator(".cloze-anything-input-answer").evaluateAll((answers) =>
         answers.map((answer) => answer.textContent)
       ),
-      ["typed plain", "typed first", "typed second"],
+      ["typed plain", "typed first [x]", "typed second"],
       "mixed plain and Mermaid answers must remain distinct beside their clozes"
+    );
+    await mixedInputPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await mixedInputPage.locator(".mermaid .cloze-anything-input-answer").count(),
+      2,
+      "Mermaid answer reviews must survive the fallback reveal outside Mermaid source"
     );
     assert.equal(
       await mixedInputPage.locator(".cloze-anything-input-answer").evaluateAll((answers) =>
