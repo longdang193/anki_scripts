@@ -110,6 +110,22 @@
     return expectedIndexes.length === answerCount ? expectedIndexes : [];
   }
 
+  function normalizeProcessedClozeSource(source, currentClozeNum) {
+    if (parseClozeOccurrences(source).length || typeof document === 'undefined') return source;
+
+    const container = document.createElement('div');
+    container.innerHTML = source;
+    const currentClozes = [...container.querySelectorAll('.current-cloze')];
+    if (!currentClozes.length) return source;
+
+    currentClozes.forEach(element => {
+      element.replaceWith(document.createTextNode(
+        `INSTARTc${currentClozeNum}::${element.innerHTML}::INEND`
+      ));
+    });
+    return container.innerHTML;
+  }
+
   function normalizeInputIdentity(value) {
     const source = String(value || '');
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
@@ -465,20 +481,21 @@
     const expectedSourceSelector = root.getAttribute('data-cloze-input-source');
     const expectedSourceElement = expectedSourceSelector && document.querySelector(expectedSourceSelector);
     const expectedSource = expectedSourceElement ? expectedSourceElement.innerHTML : source;
+    const answerExpectedSource = normalizeProcessedClozeSource(expectedSource, currentClozeNum);
     const inputIdentity = inputMode ? (expectedSource || source) : '';
     if (inputMode) root.dataset.clozeInputIdentity = inputIdentity;
     const storageKey = inputMode ? getInputStorageKey(root, inputIdentity) : null;
     const inputValues = inputMode ? readInputValues(storageKey) : {};
     const visibleInputOccurrenceIndexes = inputMode
-      ? parseClozeOccurrences(expectedSource)
+      ? parseClozeOccurrences(answerExpectedSource)
         .filter(item => item.number === currentClozeNum)
         .map(item => item.index)
       : null;
     const sourceHasClozes = parseClozeOccurrences(source).length > 0;
-    const expectedSourceHasClozes = parseClozeOccurrences(expectedSource).length > 0;
-    const answerSource = sourceHasClozes || !expectedSourceHasClozes ? source : expectedSource;
+    const expectedSourceHasClozes = parseClozeOccurrences(answerExpectedSource).length > 0;
+    const answerSource = sourceHasClozes || !expectedSourceHasClozes ? source : answerExpectedSource;
     const answerOccurrenceIndexes = inputMode
-      ? getAnswerOccurrenceIndexes(expectedSource, answerSource, currentClozeNum)
+      ? getAnswerOccurrenceIndexes(answerExpectedSource, answerSource, currentClozeNum)
       : null;
     const isBack = !!document.getElementById('back');
     const reviewTargetSelector = root.getAttribute('data-cloze-input-review');
@@ -643,7 +660,7 @@
       if (inputMode) {
         if (reviewQuestionSource) {
           reviewTarget.innerHTML = renderAnswer(
-            expectedSource,
+            answerExpectedSource,
             currentClozeNum,
             inputValues,
             visibleInputOccurrenceIndexes

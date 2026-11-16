@@ -1224,6 +1224,49 @@ async function run() {
     );
     await crossFieldAnswerPage.close();
 
+    const processedQuestionAnswerPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await processedQuestionAnswerPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await processedQuestionAnswerPage.goto(mobileOrigin);
+    await setCard(
+      processedQuestionAnswerPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="processed-question-answer"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Gefühle::INEND]</code></pre></div>`
+    );
+    await processedQuestionAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await processedQuestionAnswerPage.addScriptTag({ content: renderer });
+    await processedQuestionAnswerPage.waitForSelector(".cloze-anything-input");
+    await processedQuestionAnswerPage.locator(".cloze-anything-input").fill("best");
+    await processedQuestionAnswerPage.goto(mobileOrigin);
+    await setCard(
+      processedQuestionAnswerPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[<span class="current-cloze">Gefühle</span>]</code></pre></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="processed-question-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Contrast this with someone INSTARTc1::best::INEND.</p></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await processedQuestionAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await processedQuestionAnswerPage.addScriptTag({ content: renderer });
+    await processedQuestionAnswerPage.waitForSelector("#cloze-question-source .mermaid svg");
+    assert.equal(
+      await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").count(),
+      1,
+      "processed Mermaid clozes must receive the submitted inline answer"
+    );
+    assert.equal(
+      await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").textContent(),
+      "best",
+      "processed Mermaid clozes must preserve the submitted answer text"
+    );
+    assert.equal(
+      await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).textDecorationLine),
+      "line-through",
+      "processed Mermaid incorrect answers must retain inline strikethrough feedback"
+    );
+    await processedQuestionAnswerPage.close();
+
     const mobileLifecyclePage = await browser.newPage();
     await mobileLifecyclePage.addInitScript(() => {
       Object.defineProperty(window, "sessionStorage", {
