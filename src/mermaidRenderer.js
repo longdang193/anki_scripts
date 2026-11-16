@@ -447,6 +447,34 @@
     input.style.top = `${anchorRect.top - containerRect.top - 2}px`;
     input.style.width = `${Math.max(anchorRect.width + 16, 80)}px`;
     input.style.height = `${Math.max(anchorRect.height + 4, 24)}px`;
+    clampInputToCell(input, anchor);
+  }
+
+  function findMermaidCell(element) {
+    const node = element.closest(".node");
+    if (!node) return null;
+    return [...node.children].find((child) => /^(rect|polygon|path)$/i.test(child.tagName)) || null;
+  }
+
+  function clampInputToCell(input, anchor = input) {
+    const cell = findMermaidCell(anchor) || findMermaidCell(input);
+    if (!cell) return;
+
+    const cellRect = cell.getBoundingClientRect();
+    const inputRect = input.getBoundingClientRect();
+    const maxWidth = Math.max(1, Math.min(cellRect.width - 4, cellRect.right - inputRect.left - 2));
+    const maxHeight = Math.max(1, Math.min(cellRect.height - 4, cellRect.bottom - inputRect.top - 2));
+    if (inputRect.width > maxWidth) {
+      input.style.boxSizing = "border-box";
+      input.style.minWidth = `${maxWidth}px`;
+      input.style.width = `${maxWidth}px`;
+      input.style.maxWidth = `${maxWidth}px`;
+    }
+    if (inputRect.height > maxHeight) {
+      input.style.boxSizing = "border-box";
+      input.style.height = `${maxHeight}px`;
+      input.style.maxHeight = `${maxHeight}px`;
+    }
   }
 
   function fitMermaidInput(input) {
@@ -488,6 +516,23 @@
     labelContent.style.setProperty("height", `${height}px`, "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("overflow", "visible", "important");
+    clampInputToCell(input);
+  }
+
+  function fitMermaidInputs(container, replacements) {
+    const inputReplacements = new Map(
+      replacements
+        .filter((replacement) => replacement.kind === "input")
+        .map((replacement) => [String(replacement.inputIndex), replacement])
+    );
+
+    for (const anchor of container.querySelectorAll("[data-cloze-input-anchor-index]")) {
+      const replacement = inputReplacements.get(anchor.getAttribute("data-cloze-input-anchor-index"));
+      if (replacement) positionSvgInput(anchor, replacement);
+    }
+    for (const input of container.querySelectorAll(".cloze-anything-input:not(.cloze-anything-mermaid-input)")) {
+      fitMermaidInput(input);
+    }
   }
 
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {
@@ -552,6 +597,7 @@
       const svg = container.querySelector("svg");
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
+      fitMermaidInputs(container, clozeReplacements);
     }
   }
 

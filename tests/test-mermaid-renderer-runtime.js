@@ -895,11 +895,18 @@ async function run() {
     await mixedInputs.nth(2).fill("typed second");
     await mixedInputs.nth(2).press("Enter");
     assert.deepEqual(
-      await mixedInputPage.locator(".cloze-anything-input-review-item input").evaluateAll((inputs) =>
-        inputs.map((input) => input.value)
+      await mixedInputPage.locator(".cloze-anything-input-answer").evaluateAll((answers) =>
+        answers.map((answer) => answer.textContent)
       ),
       ["typed plain", "typed first", "typed second"],
-      "mixed plain and Mermaid answers must remain distinct in review"
+      "mixed plain and Mermaid answers must remain distinct beside their clozes"
+    );
+    assert.equal(
+      await mixedInputPage.locator(".cloze-anything-input-answer").evaluateAll((answers) =>
+        answers.some((answer) => answer.tagName === "INPUT")
+      ),
+      false,
+      "back-side answers must not render duplicate input fields"
     );
     await mixedInputPage.close();
 
@@ -918,17 +925,25 @@ async function run() {
     const inputGeometry = await inputGeometryPage.locator(".cloze-anything-input").evaluate((input) => {
       const inputRect = input.getBoundingClientRect();
       const foreignObjectRect = input.closest("foreignObject").getBoundingClientRect();
+      const cell = input.closest(".node")?.querySelector(":scope > rect, :scope > polygon, :scope > path");
+      const cellRect = cell?.getBoundingClientRect();
       return {
         inputRight: inputRect.right,
         inputBottom: inputRect.bottom,
         foreignObjectRight: foreignObjectRect.right,
         foreignObjectBottom: foreignObjectRect.bottom,
+        cellRight: cellRect?.right ?? null,
+        cellBottom: cellRect?.bottom ?? null,
       };
     });
     assert.ok(inputGeometry.inputRight <= inputGeometry.foreignObjectRight + 1,
       "Mermaid input must fit horizontally inside its foreignObject");
     assert.ok(inputGeometry.inputBottom <= inputGeometry.foreignObjectBottom + 1,
       "Mermaid input must fit vertically inside its foreignObject");
+    assert.ok(inputGeometry.inputRight <= inputGeometry.cellRight + 1,
+      "Mermaid input must fit horizontally inside its visible cell");
+    assert.ok(inputGeometry.inputBottom <= inputGeometry.cellBottom + 1,
+      "Mermaid input must fit vertically inside its visible cell");
     await inputGeometryPage.close();
 
     const inputLifecyclePage = await browser.newPage();
@@ -946,15 +961,51 @@ async function run() {
       "standalone input mode should use the root review fallback when no target exists"
     );
     assert.equal(
-      await inputLifecyclePage.locator("#cloze .cloze-anything-input-review-item input").inputValue(),
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-answer").textContent(),
       "typed answer",
-      "empty nodeid input must survive the answer transition"
+      "empty nodeid input must survive beside the revealed cloze"
     );
     assert.match(
       await inputLifecyclePage.locator("#cloze").textContent(),
-      /Expected: expected/
+      /expected/
+    );
+    assert.equal(
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--incorrect")),
+      true,
+      "mismatched answers must use the incorrect review state"
+    );
+    assert.equal(
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-answer").evaluate((answer) => answer.tagName),
+      "SPAN",
+      "back-side answers must be text spans, not input fields"
+    );
+    assert.doesNotMatch(
+      await inputLifecyclePage.locator("#cloze").textContent(),
+      /Expected:|Cloze answer/
     );
     await inputLifecyclePage.close();
+
+    const plainAnswerBackPage = await browser.newPage();
+    await setCard(
+      plainAnswerBackPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[Adults] --&gt; B[Less often]</code></pre><p>[CUE] Contrast children and adults.</p></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="plain-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"><p>Im Gegensatz zu Kindern lachen Erwachsene seltener.</p></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await plainAnswerBackPage.addScriptTag({ content: clozeAnythingRuntime });
+    assert.equal(
+      await plainAnswerBackPage.locator("#cloze").textContent(),
+      "Im Gegensatz zu Kindern lachen Erwachsene seltener.",
+      "back-side plain answers must remain visible when neither source contains cloze markers"
+    );
+    assert.doesNotMatch(
+      await plainAnswerBackPage.locator("#cloze").textContent(),
+      /Adults|Contrast children/
+    );
+    await plainAnswerBackPage.close();
 
     const mobileLifecyclePage = await browser.newPage();
     await mobileLifecyclePage.addInitScript(() => {
@@ -992,9 +1043,14 @@ async function run() {
     });
     await mobileLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
     assert.equal(
-      await mobileLifecyclePage.locator(".cloze-anything-input-review-item input").inputValue(),
+      await mobileLifecyclePage.locator(".cloze-anything-input-answer").textContent(),
       "typed mobile answer",
-      "mobile front input must survive navigation to the back side"
+      "mobile front input must survive beside the revealed cloze"
+    );
+    assert.equal(
+      await mobileLifecyclePage.locator(".cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--incorrect")),
+      true,
+      "mobile mismatched answers must use the incorrect review state"
     );
     await mobileLifecyclePage.close();
 
@@ -1009,10 +1065,15 @@ async function run() {
        </div>`
     );
     await emptyAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
-    assert.match(
+    assert.equal(
       await emptyAnswerPage.locator("#cloze-input-review").textContent(),
-      /Expected: decision/,
-      "empty A must still initialize the back-side input review"
+      "",
+      "empty A must not render a duplicate review row"
+    );
+    assert.equal(
+      await emptyAnswerPage.locator("#cloze .cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--neutral")),
+      true,
+      "blank answers must use the neutral review state"
     );
     assert.equal(
       await emptyAnswerPage.locator("#cloze-question-source").textContent(),

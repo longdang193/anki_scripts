@@ -14,7 +14,7 @@ vm.runInNewContext(runtime, context);
 const {
   parseClozeOccurrences,
   renderInputQuestion,
-  renderInputReview,
+  renderAnswer,
   renderPlainClozeText,
   sanitizeQuestionSource,
   sanitizeVisibleClozeMarkers,
@@ -57,11 +57,33 @@ assert.match(inputHTML, /placeholder="hint"/);
 assert.doesNotMatch(inputHTML, /role="button"|cloze-anything-unit/,
   'input mode must not reuse reveal-button wrappers');
 
-const reviewHTML = renderInputReview(source, 1, { 0: 'typed one', 2: 'typed three' });
-assert.match(reviewHTML, /value="typed one"/);
-assert.match(reviewHTML, /Expected: one/);
-assert.match(reviewHTML, /Expected: three/);
+const reviewHTML = renderAnswer(source, 1, { 0: 'one', 2: 'wrong' });
+assert.match(reviewHTML, /current-cloze">one<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*style="width:3ch">one<\/span>/);
+assert.match(reviewHTML, /current-cloze">three<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*style="width:5ch">wrong<\/span>/);
+assert.doesNotMatch(reviewHTML, /<input/);
+assert.doesNotMatch(reviewHTML, /Cloze answer|Expected:/);
 assert.doesNotMatch(reviewHTML, /Expected: other/);
+const neutralReviewHTML = renderAnswer(source, 1, { 0: '' });
+assert.match(neutralReviewHTML, /cloze-anything-input-answer--neutral[^>]*style="width:1ch"><\/span>/);
+
+const reorderedAnswerHTML = renderAnswer(
+  'Hidden INSTARTc2::unrelated::INEND shown INSTARTc1::visible answer::INEND extra INSTARTc1::not on front::INEND',
+  1,
+  { 0: 'typed answer' },
+  [0]
+);
+assert.equal(
+  (reorderedAnswerHTML.match(/<span class="cloze-anything-input-answer /g) || []).length,
+  1,
+  'answers must only render for clozes represented by front-side inputs'
+);
+assert.match(
+  reorderedAnswerHTML,
+  /current-cloze">visible answer<\/span><span class="cloze-anything-input-answer[^>]*>typed answer<\/span>/,
+  'back-side clozes must use the front-side occurrence index even when other clozes precede them'
+);
 
 assert.equal(
   renderPlainClozeText('Cue INSTARTc1::decision::INEND and INSTARTc2::choice::INEND.'),
