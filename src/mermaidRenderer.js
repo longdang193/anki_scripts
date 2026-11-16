@@ -64,16 +64,17 @@
   }
 
   function createBackAnswerReplacement(element, answerOrder) {
+    const text = element.textContent || "";
     return {
-      sourceToken: `ANKI_CLOZE_ANSWER_${answerOrder}_A`,
-      token: `ANKI_CLOZE_ANSWER_${answerOrder}_A`,
-      text: element.textContent || "",
+      sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(text)}${mermaidLayoutMarker}`,
+      token: `${mermaidLayoutMarker}${text}${mermaidLayoutMarker}`,
+      text,
       kind: "answer",
       inputIndex: Number(element.getAttribute("data-cloze-input-index")),
       answerOrder,
       className: element.getAttribute("class") || "cloze-anything-input-answer",
-      style: element.getAttribute("style") || "",
       ariaLabel: element.getAttribute("aria-label") || "Your answer",
+      highlight: false,
     };
   }
 
@@ -101,7 +102,7 @@
         const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
 
         if (!context.isBack) {
-          if (!isOwnedByCard) return content;
+          if (!isOwnedByCard) return encodeMermaidLayoutText(content);
 
           clozeIndex += 1;
           const token = `ANKI_CLOZE_${clozeIndex}_P`;
@@ -453,10 +454,11 @@
     const mark = isSvg
       ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
       : document.createElement("span");
-    mark.textContent = ".";
-    mark.setAttribute("class", "cloze-anything-input-answer-anchor");
-    mark.dataset.clozeAnswerAnchorOrder = String(replacement.answerOrder);
-    mark.style.setProperty("visibility", "hidden", "important");
+    mark.textContent = replacement.text;
+    mark.setAttribute("class", replacement.className);
+    mark.dataset.clozeInputIndex = String(replacement.inputIndex);
+    mark.dataset.clozeAnswerOrder = String(replacement.answerOrder);
+    mark.setAttribute("aria-label", replacement.ariaLabel);
     return mark;
   }
 
@@ -487,47 +489,6 @@
     clampInputToCell(input, anchor);
   }
 
-  function positionSvgAnswer(anchor, replacement) {
-    const container = anchor.closest(".mermaid");
-    if (!container) return;
-
-    container.style.position = "relative";
-    let answer = [...container.querySelectorAll(".cloze-anything-input-answer")]
-      .find((candidate) => candidate.dataset.clozeAnswerOrder === String(replacement.answerOrder));
-    if (!answer) {
-      answer = document.createElement("span");
-      answer.className = replacement.className;
-      answer.textContent = replacement.text;
-      answer.dataset.clozeInputIndex = String(replacement.inputIndex);
-      answer.dataset.clozeAnswerOrder = String(replacement.answerOrder);
-      answer.setAttribute("aria-label", replacement.ariaLabel);
-      answer.style.cssText = replacement.style;
-      answer.style.position = "absolute";
-      answer.style.zIndex = "2";
-      answer.style.boxSizing = "content-box";
-      container.appendChild(answer);
-    }
-
-    const node = anchor.closest(".node");
-    const label = node?.querySelector(".nodeLabel") || node?.querySelector(".label");
-    if (label) {
-      const labelStyle = getComputedStyle(label);
-      answer.style.fontFamily = labelStyle.fontFamily;
-      answer.style.fontSize = labelStyle.fontSize;
-      answer.style.fontWeight = labelStyle.fontWeight;
-      answer.style.fontStyle = labelStyle.fontStyle;
-      answer.style.setProperty("line-height", labelStyle.lineHeight, "important");
-    }
-
-    const anchorRect = anchor.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    if (!anchorRect.width || !anchorRect.height) return;
-
-    answer.style.left = `${anchorRect.left - containerRect.left}px`;
-    answer.style.top = `${anchorRect.top - containerRect.top - 2}px`;
-    clampInputToCell(answer, anchor);
-  }
-
   function findMermaidCell(element) {
     const node = element.closest(".node");
     if (!node) return null;
@@ -535,7 +496,7 @@
   }
 
   function clampInputToCell(input, anchor = input) {
-    const cell = findMermaidCell(anchor) || findMermaidCell(input);
+    const cell = findMermaidCell(anchor) || findMermaidCell(input) || input.closest(".mermaid");
     if (!cell) return;
 
     const cellRect = cell.getBoundingClientRect();
@@ -580,8 +541,8 @@
     const inputRects = inputs.map((candidate) => candidate.getBoundingClientRect());
     const inputWidth = inputRects.reduce((total, rect) => total + rect.width, 0);
     const inputHeight = inputRects.reduce((height, rect) => Math.max(height, rect.height), 0);
-    const width = Math.ceil(Math.max(currentWidth, contentRect.width / scaleX, inputWidth / scaleX + 8) + 8);
-    const height = Math.ceil(Math.max(currentHeight, contentRect.height / scaleY, inputHeight / scaleY) + 8);
+    const width = Math.ceil(Math.max(currentWidth, contentRect.width / scaleX + 8, inputWidth / scaleX + 8));
+    const height = Math.ceil(Math.max(currentHeight, contentRect.height / scaleY + 8, inputHeight / scaleY + 8));
     const x = Number(foreignObject.getAttribute("x"));
     const y = Number(foreignObject.getAttribute("y"));
 
@@ -603,19 +564,10 @@
         .filter((replacement) => replacement.kind === "input")
         .map((replacement) => [String(replacement.inputIndex), replacement])
     );
-    const answerReplacements = new Map(
-      replacements
-        .filter((replacement) => replacement.kind === "answer")
-        .map((replacement) => [String(replacement.answerOrder), replacement])
-    );
 
     for (const anchor of container.querySelectorAll("[data-cloze-input-anchor-index]")) {
       const replacement = inputReplacements.get(anchor.getAttribute("data-cloze-input-anchor-index"));
       if (replacement) positionSvgInput(anchor, replacement);
-    }
-    for (const anchor of container.querySelectorAll("[data-cloze-answer-anchor-order]")) {
-      const replacement = answerReplacements.get(anchor.getAttribute("data-cloze-answer-anchor-order"));
-      if (replacement) positionSvgAnswer(anchor, replacement);
     }
     for (const input of container.querySelectorAll(".cloze-anything-input:not(.cloze-anything-mermaid-input)")) {
       fitMermaidInput(input);
@@ -658,6 +610,14 @@
       const { source, clozeReplacements, clozeTexts } = getMermaidSource(codeBlock);
       if (!source) continue;
 
+      const cacheKey = `${darkMode ? "dark" : "light"}:${isNarrowViewport ? "narrow" : "wide"}:${codeBlock.textContent.trim()}`;
+      const cachedContainer = rendererState.renderCache.get(cacheKey);
+      const parent = codeBlock.parentElement;
+      if (cachedContainer && parent && !clozeReplacements.length && !clozeTexts.length) {
+        parent.replaceWith(cachedContainer.cloneNode(true));
+        continue;
+      }
+
       const container = document.createElement("div");
       container.className = "mermaid";
       container.style.maxWidth = "100%";
@@ -672,7 +632,6 @@
         const fallbackTexts = clozeTexts.filter((text) => !replacedTexts.has(text));
         if (fallbackTexts.length) highlightClozeText(container, fallbackTexts, darkMode);
 
-        const parent = codeBlock.parentElement;
         if (!parent) continue;
         parent.replaceWith(container);
         codeBlock.dataset.mermaidRendered = "true";
@@ -685,6 +644,9 @@
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
       fitMermaidInputs(container, clozeReplacements);
+      if (!clozeReplacements.length && !clozeTexts.length) {
+        rendererState.renderCache.set(cacheKey, container.cloneNode(true));
+      }
     }
   }
 
@@ -693,6 +655,7 @@
     promise: null,
     renderTask: null,
     listener: null,
+    renderCache: new Map(),
   };
   globalThis.__ankiMermaidRendererState = rendererState;
   rendererState.renderTask = renderMermaidBlocks;

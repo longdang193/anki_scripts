@@ -262,6 +262,26 @@ async function run() {
     );
     await syntaxSafePage.close();
 
+    const frontSyntaxSafePage = await browser.newPage();
+    await frontSyntaxSafePage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: syntaxSafeMermaidStub });
+    });
+    await setCard(
+      frontSyntaxSafePage,
+      '<div id="cloze" data-card="clozeanything1"><pre><code class="mermaid">flowchart LR; A[INSTARTc2::Closing ] bracket | quote " ampersand &amp;::INEND] --&gt; B[Node]</code></pre></div>'
+    );
+    await frontSyntaxSafePage.addScriptTag({ content: renderer });
+    await frontSyntaxSafePage.waitForSelector(".mermaid svg");
+    const frontSyntaxSafeSource = await frontSyntaxSafePage.evaluate(() => globalThis.__syntaxSafeSources.at(-1));
+    assert.doesNotMatch(
+      frontSyntaxSafeSource,
+      /Closing \] bracket \| quote "/,
+      "non-current front-side clozes must not expose Mermaid grammar characters"
+    );
+    assert.match(frontSyntaxSafeSource, /#93;|#124;|#34;|#38;/,
+      "non-current front-side clozes must use the same Mermaid-safe encoding as the back side");
+    await frontSyntaxSafePage.close();
+
     const fallbackLabelPage = await browser.newPage();
     await fallbackLabelPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: fallbackLabelMermaidStub });
@@ -736,6 +756,27 @@ async function run() {
     );
     await revealPage.close();
 
+    const unchangedDiagramPage = await browser.newPage();
+    await unchangedDiagramPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: ownershipMermaidStub });
+    });
+    await setCard(
+      unchangedDiagramPage,
+      '<button id="cloze-action" type="button">Reveal next</button><div id="cloze" data-card="clozeanything1" data-cloze-profile="basic"><p>|(c1::prose-only cloze|)</p><pre><code class="mermaid">flowchart LR; A[Stable node] --&gt; B[Another node]</code></pre></div>'
+    );
+    await unchangedDiagramPage.addScriptTag({ content: clozeAnythingRuntime });
+    await unchangedDiagramPage.addScriptTag({ content: renderer });
+    await unchangedDiagramPage.waitForSelector(".mermaid svg");
+    const unchangedInitialRenderCount = await unchangedDiagramPage.evaluate(() => globalThis.__mermaidSources?.length || 0);
+    await unchangedDiagramPage.locator("#cloze-action").click();
+    await unchangedDiagramPage.waitForTimeout(150);
+    assert.equal(
+      await unchangedDiagramPage.evaluate(() => globalThis.__mermaidSources?.length || 0),
+      unchangedInitialRenderCount,
+      "prose-only reveals must reuse unchanged Mermaid diagrams"
+    );
+    await unchangedDiagramPage.close();
+
     const revealGeometryPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     const answerGeometryPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     for (const page of [revealGeometryPage, answerGeometryPage]) {
@@ -807,7 +848,7 @@ async function run() {
     );
     await inputMermaidPage.close();
 
-    const sequenceInputPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const sequenceInputPage = await browser.newPage({ viewport: { width: 360, height: 640 } });
     await sequenceInputPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
     });
@@ -823,6 +864,11 @@ async function run() {
       await sequenceInputPage.locator(".cloze-anything-mermaid-input").count(),
       1,
       "sequence-diagram clozes must remain editable after rendering"
+    );
+    assert.equal(
+      await sequenceInputPage.evaluate(() => typeof document.getElementById("cloze").__clozeAnythingInputKeydown),
+      "function",
+      "Mermaid inputs must receive the ClozeAnything direct keydown bridge"
     );
     assert.equal(
       await sequenceInputPage.locator(".cloze-anything-mermaid-input").evaluate((input) => {
@@ -852,6 +898,38 @@ async function run() {
     );
     await sequenceInputPage.close();
 
+    const detachedSequenceInputPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await detachedSequenceInputPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      detachedSequenceInputPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="sequence-detached"><pre><code class="mermaid">sequenceDiagram
+        Alice-&gt;&gt;Bob: INSTARTc1::typed answer::INEND</code></pre></div>`
+    );
+    await detachedSequenceInputPage.evaluate(() => {
+      window.__showAnswerCalls = 0;
+      window.__pycmdCalls = 0;
+      window.showAnswer = () => { window.__showAnswerCalls += 1; };
+      window.pycmd = () => { window.__pycmdCalls += 1; };
+    });
+    await detachedSequenceInputPage.addScriptTag({ content: clozeAnythingRuntime });
+    await detachedSequenceInputPage.addScriptTag({ content: renderer });
+    await detachedSequenceInputPage.waitForSelector(".cloze-anything-mermaid-input");
+    await detachedSequenceInputPage.evaluate(() => {
+      const input = document.querySelector(".cloze-anything-mermaid-input");
+      const detachedHost = document.createElement("div");
+      detachedHost.append(input);
+      document.body.append(detachedHost);
+    });
+    await detachedSequenceInputPage.locator(".cloze-anything-mermaid-input").press("Shift+Enter");
+    assert.deepEqual(
+      await detachedSequenceInputPage.evaluate(() => ({ show: window.__showAnswerCalls, pycmd: window.__pycmdCalls })),
+      { show: 0, pycmd: 1 },
+      "Shift+Enter must remain bound directly when a Mermaid input leaves the root event path"
+    );
+    await detachedSequenceInputPage.close();
+
     const multipleInputMermaidPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     await multipleInputMermaidPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
@@ -879,6 +957,17 @@ async function run() {
         };
       });
     });
+    const initialForeignObjectWidths = await multipleInputMermaidPage.locator(".mermaid foreignObject").evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("width"))
+    );
+    await multipleInputMermaidPage.waitForTimeout(100);
+    assert.deepEqual(
+      await multipleInputMermaidPage.locator(".mermaid foreignObject").evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute("width"))
+      ),
+      initialForeignObjectWidths,
+      "repeated Mermaid input fitting must not keep enlarging label geometry"
+    );
     assert.ok(
       multipleInputGeometry.every(({ withinRight, withinBottom, visible }) => withinRight && withinBottom && visible),
       "all Mermaid label inputs must remain visible and hit-testable inside their shared foreignObject"
@@ -1093,49 +1182,40 @@ async function run() {
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).whiteSpace),
-      "nowrap",
-      "Mermaid cloze answers must remain inline instead of wrapping"
+      "normal",
+      "Mermaid cloze answers must keep ordinary inline whitespace"
     );
     assert.equal(
-      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).textAlign),
-      "center",
-      "Mermaid cloze answers must remain centered inside their boxes"
-    );
-    assert.equal(
-      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).boxSizing),
-      "content-box",
-      "Mermaid cloze answer width must leave room for padding and border"
-    );
-    assert.equal(
-      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => answer.scrollWidth <= answer.clientWidth),
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const label = answer.closest(".node")?.querySelector(".nodeLabel, .label");
+        return getComputedStyle(answer).textAlign === getComputedStyle(label).textAlign;
+      }),
       true,
-      "Mermaid cloze answer text must stay inside its border"
+      "Mermaid cloze answers must inherit diagram label alignment"
     );
     assert.deepEqual(
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
-        const anchor = answer.closest(".mermaid")?.querySelector(".nodeLabel");
-        const answerStyle = getComputedStyle(answer);
-        const anchorStyle = getComputedStyle(anchor);
+        const style = getComputedStyle(answer);
         return {
-          fontFamily: answerStyle.fontFamily,
-          fontSize: answerStyle.fontSize,
-          fontWeight: answerStyle.fontWeight,
-          fontStyle: answerStyle.fontStyle,
-          lineHeight: answerStyle.lineHeight,
+          display: style.display,
+          position: style.position,
+          left: style.left,
+          top: style.top,
+          border: style.borderTopStyle,
+          inlineStyle: answer.getAttribute("style"),
+          decoration: style.textDecorationLine,
         };
       }),
-      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
-        const anchor = answer.closest(".mermaid")?.querySelector(".nodeLabel");
-        const anchorStyle = getComputedStyle(anchor);
-        return {
-          fontFamily: anchorStyle.fontFamily,
-          fontSize: anchorStyle.fontSize,
-          fontWeight: anchorStyle.fontWeight,
-          fontStyle: anchorStyle.fontStyle,
-          lineHeight: anchorStyle.lineHeight,
-        };
-      }),
-      "Mermaid cloze answers must match the diagram label typography"
+      {
+        display: "inline",
+        position: "static",
+        left: "auto",
+        top: "auto",
+        border: "none",
+        inlineStyle: null,
+        decoration: "line-through",
+      },
+      "incorrect Mermaid answers must remain native inline feedback without overlay geometry"
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),

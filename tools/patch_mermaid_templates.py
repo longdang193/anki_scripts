@@ -23,7 +23,7 @@ from tools.setup_note_types import load_note_type_config, prepare_templates
 ANKICONNECT_URL = "http://localhost:8765"
 MODEL_NAME = "T-F_Obsidian-v2"
 MERMAID_MARKUP = '<script defer src="_mermaidRenderer_v2.js"></script>'
-MERMAID_TEMPLATE_FIELD = re.compile(r"\{\{edit:(?:Q|side_Q\d*)\}\}")
+MERMAID_TEMPLATE_FIELD = re.compile(r"\{\{edit:(?:Q(?:_cloze\d+)?|side_Q(?:\d+|_cloze\d+)?)\}\}")
 
 
 def invoke(action: str, **params: Any) -> Any:

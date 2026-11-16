@@ -3,6 +3,7 @@
 
   const CLOZE_PATTERN = /(?:\(\(c(\d+)::([\s\S]*?)\)\)|\|\(c(\d+)::([\s\S]*?)\|\)|INSTARTc(\d+)::([\s\S]*?)::INEND|INSTARTc(\d+)::([\s\S]*?)INEND)/g;
   const KEEP_PATTERN = /`([\s\S]+?)`/g;
+  const BLOCK_CONTENT_PATTERN = /<\s*(?:address|article|aside|blockquote|div|dl|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|ul)(?:\s|>)/i;
 
   const PROFILE_REGISTRY = Object.freeze({
     basic: Object.freeze({ id: 'basic', strategy: 'occurrence', renderer: 'plain' }),
@@ -58,6 +59,11 @@
 
   function stripKeepChars(value) {
     return String(value).replace(KEEP_PATTERN, '$1');
+  }
+
+  function wrapClozeContent(content, classes, attributes = '') {
+    const tagName = BLOCK_CONTENT_PATTERN.test(String(content)) ? 'div' : 'span';
+    return `<${tagName} class="${classes}"${attributes}>${content}</${tagName}>`;
   }
 
   function escapeAttribute(value) {
@@ -152,16 +158,16 @@
 
   function writeInputValues(storageKey, values) {
     if (!storageKey) return false;
-    let wrote = false;
+    const serialized = JSON.stringify(normalizeInputValues(values));
     for (const storage of getInputStorages()) {
       try {
-        storage.setItem(storageKey, JSON.stringify(normalizeInputValues(values)));
-        wrote = true;
+        storage.setItem(storageKey, serialized);
+        return true;
       } catch (_error) {
         continue;
       }
     }
-    return wrote;
+    return false;
   }
 
   function clearInputValues(storageKey) {
@@ -205,10 +211,12 @@
       '.cloze-anything-live { font-size: .85em; opacity: .75; white-space: nowrap; }',
       '.cloze-anything-input { min-width: 5em; max-width: 16em; padding: .15em .35em; font: inherit; text-align: center; }',
       '.cloze-anything-input-review { margin-top: .75em; }',
-      '.cloze-anything-input-answer { display: inline-block; min-width: 1ch; max-width: none; margin-left: .35em; padding: .15em .35em; font: inherit; text-align: center; border: 2px solid #9ca3af; border-radius: .25em; box-sizing: content-box; vertical-align: baseline; white-space: nowrap; }',
-      '.cloze-anything-input-answer--correct { border-color: #16a34a; }',
-      '.cloze-anything-input-answer--incorrect { border-color: #dc2626; }',
-      '.cloze-anything-input-answer--neutral { border-color: #9ca3af; }',
+      '.cloze-anything-input-answer { display: inline; margin-inline-start: .25em; padding: 0; border: 0; font: inherit; text-align: inherit; white-space: normal; vertical-align: baseline; }',
+      '.cloze-anything-input-answer--correct { color: #16a34a; }',
+      '.cloze-anything-input-answer--incorrect { color: #dc2626; text-decoration: line-through; }',
+      '.cloze-anything-input-answer--neutral { color: inherit; text-decoration: none; }',
+      'svg .cloze-anything-input-answer--correct { fill: #16a34a; }',
+      'svg .cloze-anything-input-answer--incorrect { fill: #dc2626; text-decoration: line-through; }',
       '@media (max-width: 768px), (pointer: coarse) { .cloze-anything-controls { gap: .75em; } .cloze-anything-controls > button { min-height: 48px; padding: .75em 1.25em; font-size: 1.05em; } }'
     ].join('');
     document.head.appendChild(style);
@@ -302,10 +310,15 @@
         revealed ? 'cloze-anything-unit--revealed' : 'cloze-anything-unit--hidden'
       ].filter(Boolean).join(' ');
       const visible = revealed
-        ? `<span class="current-cloze">${stripKeepChars(text)}</span>`
-        : `<span class="cloze-anything-hidden" data-cloze-layout-content="${escapeAttribute(stripKeepChars(text))}">${profile.renderer === 'blur' ? stripKeepChars(text) : '[...]'}</span>`;
+        ? wrapClozeContent(stripKeepChars(text), 'current-cloze')
+        : wrapClozeContent(
+            profile.renderer === 'blur' ? stripKeepChars(text) : '[...]',
+            'cloze-anything-hidden',
+            ` data-cloze-layout-content="${escapeAttribute(stripKeepChars(text))}"`
+          );
       const hintHTML = !revealed && hint ? ` <span class="cloze-anything-hint">${hint}</span>` : '';
-      return `<span class="${classes}" data-cloze-unit="${unitIndex}" data-cloze-index="${item.index}" role="button" tabindex="0" aria-label="${escapeAttribute(revealed ? 'Revealed cloze' : 'Reveal cloze')}">${visible}${hintHTML}</span>`;
+      const unitTag = BLOCK_CONTENT_PATTERN.test(String(text)) ? 'div' : 'span';
+      return `<${unitTag} class="${classes}" data-cloze-unit="${unitIndex}" data-cloze-index="${item.index}" role="button" tabindex="0" aria-label="${escapeAttribute(revealed ? 'Revealed cloze' : 'Reveal cloze')}">${visible}${hintHTML}</${unitTag}>`;
     });
   }
 
@@ -328,18 +341,19 @@
         : '';
       const answerHTML = values && Number.isInteger(answerIndex) && answer
         ? (() => {
-            const expected = stripKeepChars(text);
+            const expected = normalizeInputIdentity(stripKeepChars(text));
             const status = answer
               ? answer === expected ? 'correct' : 'incorrect'
               : 'neutral';
-            const width = Math.max(answer.length, 1);
-            return `<span class="cloze-anything-input-answer cloze-anything-input-answer--${status}" data-cloze-input-index="${answerIndex}" aria-label="Your answer ${currentOccurrenceOrdinal + 1}" style="width:${width}ch;white-space:nowrap">${escapeAttribute(answer)}</span>`;
+            const feedbackText = status === 'correct' ? `✓ ${answer}` : answer;
+            const feedbackLabel = `${status === 'correct' ? 'Correct' : 'Incorrect'} answer ${currentOccurrenceOrdinal + 1}: ${feedbackText}`;
+            return `<span class="cloze-anything-input-answer cloze-anything-input-answer--${status}" data-cloze-input-index="${answerIndex}" aria-label="${escapeAttribute(feedbackLabel)}">${escapeAttribute(feedbackText)}</span>`;
           })()
         : '';
       if (number === currentClozeNum) currentOccurrenceOrdinal += 1;
       occurrenceIndex += 1;
       return number === currentClozeNum
-        ? `<span class="current-cloze">${stripKeepChars(text)}</span>${answerHTML}`
+        ? `${wrapClozeContent(stripKeepChars(text), 'current-cloze')}${answerHTML}`
         : stripKeepChars(text);
     });
   }
@@ -494,36 +508,23 @@
     };
 
     const requestHostAnswer = () => {
-      const bridges = isMobile()
-        ? [
-            () => {
-              if (typeof window.showAnswer !== 'function') return false;
-              window.showAnswer();
-              return true;
-            },
-            () => {
-              if (typeof window.pycmd !== 'function') return false;
-              window.pycmd('ans');
-              return true;
-            },
-            () => {
-              if (!window.anki || typeof window.sendMessage2 !== 'function') return false;
-              window.sendMessage2('ankitap', 'midCenter');
-              return true;
-            }
-          ]
-        : [
-            () => {
-              if (typeof window.pycmd !== 'function') return false;
-              window.pycmd('ans');
-              return true;
-            },
-            () => {
-              if (typeof window.showAnswer !== 'function') return false;
-              window.showAnswer();
-              return true;
-            }
-          ];
+      const bridges = [
+        () => {
+          if (typeof window.pycmd !== 'function') return false;
+          window.pycmd('ans');
+          return true;
+        },
+        () => {
+          if (typeof window.showAnswer !== 'function') return false;
+          window.showAnswer();
+          return true;
+        },
+        () => {
+          if (!isMobile() || !window.anki || typeof window.sendMessage2 !== 'function') return false;
+          window.sendMessage2('ankitap', 'midCenter');
+          return true;
+        }
+      ];
       for (const bridge of bridges) {
         try {
           if (bridge()) return true;

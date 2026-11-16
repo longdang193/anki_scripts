@@ -53,6 +53,12 @@ class MermaidTemplatePatcherTests(unittest.TestCase):
 
         self.assertEqual(patched.count('<script defer src="_mermaidRenderer_v2.js"></script>'), 1)
 
+    def test_configured_cloze_field_variants_are_patchable(self):
+        for field in ('Q_cloze2', 'Q_cloze3', 'side_Q_cloze2', 'side_Q_cloze3'):
+            with self.subTest(field=field):
+                patched = patch_template(f'{{{{edit:{field}}}}}')
+                self.assertIn('_mermaidRenderer_v2.js', patched)
+
     def test_source_templates_are_loaded_from_note_type_config(self):
         templates = load_source_templates(MODEL_NAME)
 

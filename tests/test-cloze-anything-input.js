@@ -60,13 +60,24 @@ assert.doesNotMatch(inputHTML, /role="button"|cloze-anything-unit/,
 
 const reviewHTML = renderAnswer(source, 1, { 0: 'one', 2: 'wrong' });
 assert.match(reviewHTML, /current-cloze">one<\/span>/);
-assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*style="width:3ch;white-space:nowrap">one<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*aria-label="Correct answer 1: ✓ one"[^>]*>✓ one<\/span>/);
 assert.match(reviewHTML, /current-cloze">three<\/span>/);
-assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*style="width:5ch;white-space:nowrap">wrong<\/span>/);
-assert.match(reviewHTML, /cloze-anything-input-answer[^>]*style="width:3ch;white-space:nowrap"/);
+assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*aria-label="Incorrect answer 3: wrong"[^>]*>wrong<\/span>/);
+assert.doesNotMatch(reviewHTML, /cloze-anything-input-answer[^>]*style=/,
+  'inline review answers must not carry geometry styles');
 assert.doesNotMatch(reviewHTML, /<input/);
 assert.doesNotMatch(reviewHTML, /Cloze answer|Expected:/);
 assert.doesNotMatch(reviewHTML, /Expected: other/);
+const formattedReviewHTML = renderAnswer('Cue INSTARTc1::<b>decision</b>::INEND', 1, { 0: 'decision' });
+assert.match(formattedReviewHTML, /cloze-anything-input-answer--correct/,
+  'answers must compare against visible text rather than inline HTML markup');
+const blockReviewHTML = renderAnswer('Cue |(c1::<p>first line<\/p><p>second line<\/p>|)', 1, { 0: 'first line' });
+assert.match(blockReviewHTML, /<div class="current-cloze"><p>first line<\/p><p>second line<\/p><\/div>/,
+  'block cloze content must not be nested inside an inline wrapper');
+assert.doesNotMatch(blockReviewHTML, /<span class="current-cloze"><p>/);
+const longReviewHTML = renderAnswer('Cue INSTARTc1::answer::INEND', 1, { 0: 'a'.repeat(80) });
+assert.match(longReviewHTML, />a{80}<\/span>/,
+  'long answers must remain ordinary inline text');
 const neutralReviewHTML = renderAnswer(source, 1, { 0: '' });
 assert.doesNotMatch(neutralReviewHTML, /cloze-anything-input-answer/,
   'blank answers must not render an empty review field');
@@ -216,15 +227,23 @@ assert.equal(
 assert.equal(JSON.stringify(normalizeInputValues({ 0: 'ok', 1: 3, x: 'bad', 2: '' })), JSON.stringify({ 0: 'ok', 2: '' }));
 
 const storageData = new Map();
+let sessionWrites = 0;
 window.sessionStorage = {
   getItem: key => storageData.get(key) || null,
-  setItem: (key, value) => storageData.set(key, value),
+  setItem: (key, value) => { sessionWrites += 1; storageData.set(key, value); },
+  removeItem: key => storageData.delete(key)
+};
+window.localStorage = {
+  getItem: key => storageData.get(key) || null,
+  setItem: () => { throw new Error('secondary writes must not be required'); },
   removeItem: key => storageData.delete(key)
 };
 assert.equal(writeInputValues(key, { 0: 'saved', x: 'ignored' }), true);
+assert.equal(sessionWrites, 1, 'input persistence must write only to the first usable storage backend');
 assert.equal(JSON.stringify(readInputValues(key)), JSON.stringify({ 0: 'saved' }));
 clearInputValues(key);
 assert.deepEqual([...storageData.keys()], []);
+delete window.localStorage;
 window.sessionStorage = {
   getItem() { throw new Error('blocked'); },
   setItem() { throw new Error('blocked'); },
