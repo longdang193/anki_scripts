@@ -540,7 +540,7 @@
       transitionRequested = true;
       if (requestHostAnswer()) return;
       if (inputMode) {
-        root.innerHTML = renderAnswer(source, currentClozeNum, inputValues, visibleInputOccurrenceIndexes);
+        root.innerHTML = renderAnswer(source, currentClozeNum, inputValues, answerOccurrenceIndexes);
         root.dataset.clozePhase = 'answer';
         if (reviewTarget) reviewTarget.innerHTML = '';
         clearInputValues(storageKey);
