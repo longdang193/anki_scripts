@@ -587,6 +587,10 @@
       if (inputMode) {
         if (event.target.classList && event.target.classList.contains('cloze-anything-input') && event.key === 'Enter' && !event.isComposing) {
           event.preventDefault();
+          if (event.shiftKey) {
+            showAnswer();
+            return;
+          }
           const inputs = [...root.querySelectorAll('.cloze-anything-input')];
           const index = inputs.indexOf(event.target);
           if (index >= 0 && index < inputs.length - 1) {

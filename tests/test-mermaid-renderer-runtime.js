@@ -960,12 +960,12 @@ async function run() {
     const inputLifecyclePage = await browser.newPage();
     await setCard(
       inputLifecyclePage,
-      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id=""><p>Answer: ((c1::expected))</p></div>`
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id=""><p>Answer: ((c1::expected)) and ((c1::second))</p></div>`
     );
     await inputLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
-    const lifecycleInput = inputLifecyclePage.locator(".cloze-anything-input");
+    const lifecycleInput = inputLifecyclePage.locator(".cloze-anything-input").first();
     await lifecycleInput.fill("typed answer");
-    await lifecycleInput.press("Enter");
+    await lifecycleInput.press("Shift+Enter");
     assert.equal(
       await inputLifecyclePage.locator("#cloze-input-review").count(),
       0,
