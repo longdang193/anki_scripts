@@ -14,13 +14,14 @@ vm.runInNewContext(runtime, context);
 const {
   parseClozeOccurrences,
   renderInputQuestion,
-  renderInputReview,
+  renderAnswer,
   renderPlainClozeText,
   sanitizeQuestionSource,
   sanitizeVisibleClozeMarkers,
   getInputStorageKey,
   normalizeInputIdentity,
   normalizeInputValues,
+  getAnswerOccurrenceIndexes,
   readInputValues,
   writeInputValues,
   clearInputValues
@@ -57,11 +58,60 @@ assert.match(inputHTML, /placeholder="hint"/);
 assert.doesNotMatch(inputHTML, /role="button"|cloze-anything-unit/,
   'input mode must not reuse reveal-button wrappers');
 
-const reviewHTML = renderInputReview(source, 1, { 0: 'typed one', 2: 'typed three' });
-assert.match(reviewHTML, /value="typed one"/);
-assert.match(reviewHTML, /Expected: one/);
-assert.match(reviewHTML, /Expected: three/);
+const reviewHTML = renderAnswer(source, 1, { 0: 'one', 2: 'wrong' });
+assert.match(reviewHTML, /current-cloze">one<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*style="width:3ch;white-space:nowrap">one<\/span>/);
+assert.match(reviewHTML, /current-cloze">three<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*style="width:5ch;white-space:nowrap">wrong<\/span>/);
+assert.match(reviewHTML, /cloze-anything-input-answer[^>]*style="width:3ch;white-space:nowrap"/);
+assert.doesNotMatch(reviewHTML, /<input/);
+assert.doesNotMatch(reviewHTML, /Cloze answer|Expected:/);
 assert.doesNotMatch(reviewHTML, /Expected: other/);
+const neutralReviewHTML = renderAnswer(source, 1, { 0: '' });
+assert.doesNotMatch(neutralReviewHTML, /cloze-anything-input-answer/,
+  'blank answers must not render an empty review field');
+
+const reorderedAnswerHTML = renderAnswer(
+  'Hidden INSTARTc2::unrelated::INEND shown INSTARTc1::visible answer::INEND extra INSTARTc1::not on front::INEND',
+  1,
+  { 0: 'typed answer' },
+  [0]
+);
+assert.equal(
+  (reorderedAnswerHTML.match(/<span class="cloze-anything-input-answer /g) || []).length,
+  1,
+  'answers must only render for clozes represented by front-side inputs'
+);
+assert.match(
+  reorderedAnswerHTML,
+  /current-cloze">visible answer<\/span><span class="cloze-anything-input-answer[^>]*>typed answer<\/span>/,
+  'back-side clozes must use the front-side occurrence index even when other clozes precede them'
+);
+
+const ambiguousAnswerHTML = renderAnswer(
+  'Extra INSTARTc1::not on front::INEND shown INSTARTc1::visible answer::INEND',
+  1,
+  { 0: 'typed answer' },
+  getAnswerOccurrenceIndexes(
+    'Front INSTARTc1::visible question::INEND',
+    'Extra INSTARTc1::not on front::INEND shown INSTARTc1::visible answer::INEND',
+    1
+  )
+);
+assert.doesNotMatch(
+  ambiguousAnswerHTML,
+  /cloze-anything-input-answer/,
+  'ambiguous same-number back clozes must not receive a typed answer'
+);
+assert.deepEqual(
+  Array.from(getAnswerOccurrenceIndexes(
+    'Front INSTARTc1::first::INEND INSTARTc1::second::INEND',
+    'Back INSTARTc1::first::INEND INSTARTc1::second::INEND',
+    1
+  )),
+  [0, 1],
+  'same-number clozes use the documented field-order contract'
+);
 
 assert.equal(
   renderPlainClozeText('Cue INSTARTc1::decision::INEND and INSTARTc2::choice::INEND.'),
@@ -180,9 +230,17 @@ window.sessionStorage = {
   setItem() { throw new Error('blocked'); },
   removeItem() { throw new Error('blocked'); }
 };
+window.localStorage = {
+  getItem: key => storageData.get(key) || null,
+  setItem: (key, value) => storageData.set(key, value),
+  removeItem: key => storageData.delete(key)
+};
 assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), {});
-assert.equal(writeInputValues(key, { 0: 'blocked' }), false);
+assert.equal(writeInputValues(key, { 0: 'fallback saved' }), true,
+  'storage writes must fall back when the preferred store rejects writes');
+assert.deepEqual(JSON.parse(JSON.stringify(readInputValues(key))), { 0: 'fallback saved' });
 clearInputValues(key);
+delete window.localStorage;
 
 const mobileStorageData = new Map();
 window.matchMedia = () => ({ matches: true });
@@ -205,7 +263,7 @@ assert.match(front, /data-cloze-input="true"/);
 assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
 assert.match(back, /id="cloze-question-source">\{\{edit:Q\}\}/);
 assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
-assert.match(back, /data-cloze-input-review="#cloze-input-review"/);
+assert.match(back, /data-cloze-input-review="#cloze-question-source"/);
 assert.match(back, /\{\{#A\}\}\{\{edit:A\}\}\{\{\/A\}\}/);
 assert.doesNotMatch(back, /\{\{#A\}\}\s*<div id="boolContainer"/,
   'the input runtime root must exist when A is empty');

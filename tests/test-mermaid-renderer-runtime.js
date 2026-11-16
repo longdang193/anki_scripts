@@ -452,6 +452,11 @@ async function run() {
       false,
       "narrow cards should preserve Mermaid intrinsic width"
     );
+    assert.equal(
+      await narrowPage.evaluate(() => globalThis.__mermaidInitializeOptions.at(-1).flowchart.htmlLabels),
+      true,
+      "Mermaid cloze labels should use inline HTML controls"
+    );
     assert.equal(await narrowPage.locator(".mermaid").evaluate((element) => element.style.overflowX), "auto");
     assert.equal(await narrowPage.locator(".mermaid svg").evaluate((element) => element.style.maxWidth), "none");
     assert.equal(await narrowPage.locator(".mermaid svg").evaluate((element) => element.style.width), "auto");
@@ -891,15 +896,28 @@ async function run() {
     );
     const mixedInputs = mixedInputPage.locator(".cloze-anything-input");
     await mixedInputs.nth(0).fill("typed plain");
-    await mixedInputs.nth(1).fill("typed first");
+    await mixedInputs.nth(1).fill("typed first [x]");
     await mixedInputs.nth(2).fill("typed second");
     await mixedInputs.nth(2).press("Enter");
     assert.deepEqual(
-      await mixedInputPage.locator(".cloze-anything-input-review-item input").evaluateAll((inputs) =>
-        inputs.map((input) => input.value)
+      await mixedInputPage.locator(".cloze-anything-input-answer").evaluateAll((answers) =>
+        answers.map((answer) => answer.textContent)
       ),
-      ["typed plain", "typed first", "typed second"],
-      "mixed plain and Mermaid answers must remain distinct in review"
+      ["typed plain", "typed first [x]", "typed second"],
+      "mixed plain and Mermaid answers must remain distinct beside their clozes"
+    );
+    await mixedInputPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await mixedInputPage.locator(".mermaid .cloze-anything-input-answer").count(),
+      2,
+      "Mermaid answer reviews must survive the fallback reveal outside Mermaid source"
+    );
+    assert.equal(
+      await mixedInputPage.locator(".cloze-anything-input-answer").evaluateAll((answers) =>
+        answers.some((answer) => answer.tagName === "INPUT")
+      ),
+      false,
+      "back-side answers must not render duplicate input fields"
     );
     await mixedInputPage.close();
 
@@ -918,43 +936,174 @@ async function run() {
     const inputGeometry = await inputGeometryPage.locator(".cloze-anything-input").evaluate((input) => {
       const inputRect = input.getBoundingClientRect();
       const foreignObjectRect = input.closest("foreignObject").getBoundingClientRect();
+      const cell = input.closest(".node")?.querySelector(":scope > rect, :scope > polygon, :scope > path");
+      const cellRect = cell?.getBoundingClientRect();
       return {
         inputRight: inputRect.right,
         inputBottom: inputRect.bottom,
         foreignObjectRight: foreignObjectRect.right,
         foreignObjectBottom: foreignObjectRect.bottom,
+        cellRight: cellRect?.right ?? null,
+        cellBottom: cellRect?.bottom ?? null,
       };
     });
     assert.ok(inputGeometry.inputRight <= inputGeometry.foreignObjectRight + 1,
       "Mermaid input must fit horizontally inside its foreignObject");
     assert.ok(inputGeometry.inputBottom <= inputGeometry.foreignObjectBottom + 1,
       "Mermaid input must fit vertically inside its foreignObject");
+    assert.ok(inputGeometry.inputRight <= inputGeometry.cellRight + 1,
+      "Mermaid input must fit horizontally inside its visible cell");
+    assert.ok(inputGeometry.inputBottom <= inputGeometry.cellBottom + 1,
+      "Mermaid input must fit vertically inside its visible cell");
     await inputGeometryPage.close();
 
     const inputLifecyclePage = await browser.newPage();
     await setCard(
       inputLifecyclePage,
-      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id=""><p>Answer: ((c1::expected))</p></div>`
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id=""><p>Answer: ((c1::expected)) and ((c1::second))</p></div>`
     );
     await inputLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
-    const lifecycleInput = inputLifecyclePage.locator(".cloze-anything-input");
+    const lifecycleInput = inputLifecyclePage.locator(".cloze-anything-input").first();
     await lifecycleInput.fill("typed answer");
-    await lifecycleInput.press("Enter");
+    await lifecycleInput.press("Shift+Enter");
     assert.equal(
       await inputLifecyclePage.locator("#cloze-input-review").count(),
       0,
       "standalone input mode should use the root review fallback when no target exists"
     );
     assert.equal(
-      await inputLifecyclePage.locator("#cloze .cloze-anything-input-review-item input").inputValue(),
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-answer").textContent(),
       "typed answer",
-      "empty nodeid input must survive the answer transition"
+      "empty nodeid input must survive beside the revealed cloze"
     );
     assert.match(
       await inputLifecyclePage.locator("#cloze").textContent(),
-      /Expected: expected/
+      /expected/
+    );
+    assert.equal(
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--incorrect")),
+      true,
+      "mismatched answers must use the incorrect review state"
+    );
+    assert.equal(
+      await inputLifecyclePage.locator("#cloze .cloze-anything-input-answer").evaluate((answer) => answer.tagName),
+      "SPAN",
+      "back-side answers must be text spans, not input fields"
+    );
+    assert.doesNotMatch(
+      await inputLifecyclePage.locator("#cloze").textContent(),
+      /Expected:|Cloze answer/
     );
     await inputLifecyclePage.close();
+
+    const plainAnswerBackPage = await browser.newPage();
+    await setCard(
+      plainAnswerBackPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[Adults] --&gt; B[Less often]</code></pre><p>[CUE] Contrast children and adults.</p></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="plain-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Im Gegensatz zu Kindern lachen Erwachsene seltener.</p></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await plainAnswerBackPage.addScriptTag({ content: clozeAnythingRuntime });
+    assert.equal(
+      await plainAnswerBackPage.locator("#cloze").textContent(),
+      "Im Gegensatz zu Kindern lachen Erwachsene seltener.",
+      "back-side plain answers must remain visible when neither source contains cloze markers"
+    );
+    assert.doesNotMatch(
+      await plainAnswerBackPage.locator("#cloze").textContent(),
+      /Adults|Contrast children/
+    );
+    assert.match(
+      await plainAnswerBackPage.locator("#cloze-question-source").textContent(),
+      /Adults|Contrast children/,
+      "question source remains the review target for the back-side template"
+    );
+    await plainAnswerBackPage.close();
+
+    const crossFieldAnswerPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await crossFieldAnswerPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await crossFieldAnswerPage.goto(mobileOrigin);
+    await setCard(
+      crossFieldAnswerPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="cross-field"><pre><code class="mermaid">flowchart LR; A[TEST INSTARTc1::viele Muskeln bewegen::INEND] --&gt; B[Körper entspannt sich]</code></pre></div>`
+    );
+    await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await crossFieldAnswerPage.addScriptTag({ content: renderer });
+    await crossFieldAnswerPage.waitForSelector(".cloze-anything-input");
+    await crossFieldAnswerPage.locator(".cloze-anything-input").fill("45");
+    await crossFieldAnswerPage.goto(mobileOrigin);
+    await setCard(
+      crossFieldAnswerPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[TEST INSTARTc1::viele Muskeln bewegen::INEND] --&gt; B[Körper entspannt sich]</code></pre></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="cross-field" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Lachen kann erfrischend wirken, weil dabei INSTARTc1::viele Muskeln bewegt::INEND werden.</p></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await crossFieldAnswerPage.addStyleTag({
+      content: `.nodeLabel { font-family: Georgia, serif !important; font-size: 19px !important; font-weight: 700 !important; font-style: italic !important; line-height: normal !important; }`
+    });
+    await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await crossFieldAnswerPage.addScriptTag({ content: renderer });
+    await crossFieldAnswerPage.waitForSelector("#cloze-question-source .mermaid svg");
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").textContent(),
+      "45",
+      "typed answers must survive final Mermaid rendering beside the front-visible cloze"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).whiteSpace),
+      "nowrap",
+      "Mermaid cloze answers must remain inline instead of wrapping"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).boxSizing),
+      "content-box",
+      "Mermaid cloze answer width must leave room for padding and border"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => answer.scrollWidth <= answer.clientWidth),
+      true,
+      "Mermaid cloze answer text must stay inside its border"
+    );
+    assert.deepEqual(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const anchor = answer.closest(".mermaid")?.querySelector(".nodeLabel");
+        const answerStyle = getComputedStyle(answer);
+        const anchorStyle = getComputedStyle(anchor);
+        return {
+          fontFamily: answerStyle.fontFamily,
+          fontSize: answerStyle.fontSize,
+          fontWeight: answerStyle.fontWeight,
+          fontStyle: answerStyle.fontStyle,
+          lineHeight: answerStyle.lineHeight,
+        };
+      }),
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const anchor = answer.closest(".mermaid")?.querySelector(".nodeLabel");
+        const anchorStyle = getComputedStyle(anchor);
+        return {
+          fontFamily: anchorStyle.fontFamily,
+          fontSize: anchorStyle.fontSize,
+          fontWeight: anchorStyle.fontWeight,
+          fontStyle: anchorStyle.fontStyle,
+          lineHeight: anchorStyle.lineHeight,
+        };
+      }),
+      "Mermaid cloze answers must match the diagram label typography"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
+      0,
+      "typed answers must not be assigned to the prose cloze on A"
+    );
+    await crossFieldAnswerPage.close();
 
     const mobileLifecyclePage = await browser.newPage();
     await mobileLifecyclePage.addInitScript(() => {
@@ -986,15 +1135,20 @@ async function run() {
       document.body.innerHTML = `<div id="back"></div>
        <div class="clozed-content">
          <div id="cloze-question-source"><p>Cue INSTARTc1::decision::INEND</p></div>
-         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"></div></div>
+          <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"></div></div>
          <div id="cloze-input-review"></div>
        </div>`;
     });
     await mobileLifecyclePage.addScriptTag({ content: clozeAnythingRuntime });
     assert.equal(
-      await mobileLifecyclePage.locator(".cloze-anything-input-review-item input").inputValue(),
+      await mobileLifecyclePage.locator(".cloze-anything-input-answer").textContent(),
       "typed mobile answer",
-      "mobile front input must survive navigation to the back side"
+      "mobile front input must survive beside the revealed cloze"
+    );
+    assert.equal(
+      await mobileLifecyclePage.locator(".cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--incorrect")),
+      true,
+      "mobile mismatched answers must use the incorrect review state"
     );
     await mobileLifecyclePage.close();
 
@@ -1004,15 +1158,25 @@ async function run() {
       `<div id="back"></div>
        <div class="clozed-content">
          <div id="cloze-question-source">Cue INSTARTc1::decision::INEND.</div>
-         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="empty-a" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"></div></div>
+          <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="empty-a" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"></div></div>
          <div id="cloze-input-review"></div>
        </div>`
     );
     await emptyAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
-    assert.match(
+    assert.equal(
+      await emptyAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
+      0,
+      "empty A must not render a duplicate review row"
+    );
+    assert.equal(
       await emptyAnswerPage.locator("#cloze-input-review").textContent(),
-      /Expected: decision/,
-      "empty A must still initialize the back-side input review"
+      "",
+      "legacy review container must remain empty"
+    );
+    assert.equal(
+      await emptyAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").count(),
+      0,
+      "blank answers must not render an empty review field"
     );
     assert.equal(
       await emptyAnswerPage.locator("#cloze-question-source").textContent(),
