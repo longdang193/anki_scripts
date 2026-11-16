@@ -1060,6 +1060,16 @@ async function run() {
       "Mermaid cloze answers must remain inline instead of wrapping"
     );
     assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).boxSizing),
+      "content-box",
+      "Mermaid cloze answer width must leave room for padding and border"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => answer.scrollWidth <= answer.clientWidth),
+      true,
+      "Mermaid cloze answer text must stay inside its border"
+    );
+    assert.equal(
       await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
       0,
       "typed answers must not be assigned to the prose cloze on A"

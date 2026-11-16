@@ -502,7 +502,7 @@
       answer.style.cssText = replacement.style;
       answer.style.position = "absolute";
       answer.style.zIndex = "2";
-      answer.style.boxSizing = "border-box";
+      answer.style.boxSizing = "content-box";
       container.appendChild(answer);
     }
 
