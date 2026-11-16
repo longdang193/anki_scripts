@@ -203,9 +203,9 @@
       '.cloze-anything-controls { display: flex; align-items: center; gap: .5em; margin-top: .75em; }',
       '.cloze-anything-controls progress { min-width: 5em; max-width: 10em; }',
       '.cloze-anything-live { font-size: .85em; opacity: .75; white-space: nowrap; }',
-      '.cloze-anything-input { min-width: 5em; max-width: 16em; padding: .15em .35em; font: inherit; }',
+      '.cloze-anything-input { min-width: 5em; max-width: 16em; padding: .15em .35em; font: inherit; text-align: center; }',
       '.cloze-anything-input-review { margin-top: .75em; }',
-      '.cloze-anything-input-answer { display: inline-block; min-width: 1ch; max-width: none; margin-left: .35em; padding: .15em .35em; font: inherit; border: 2px solid #9ca3af; border-radius: .25em; box-sizing: content-box; vertical-align: baseline; white-space: nowrap; }',
+      '.cloze-anything-input-answer { display: inline-block; min-width: 1ch; max-width: none; margin-left: .35em; padding: .15em .35em; font: inherit; text-align: center; border: 2px solid #9ca3af; border-radius: .25em; box-sizing: content-box; vertical-align: baseline; white-space: nowrap; }',
       '.cloze-anything-input-answer--correct { border-color: #16a34a; }',
       '.cloze-anything-input-answer--incorrect { border-color: #dc2626; }',
       '.cloze-anything-input-answer--neutral { border-color: #9ca3af; }',
@@ -583,22 +583,27 @@
         revealUnit(Number(unit.dataset.clozeUnit));
       }
     });
+    const handleInputKeydown = event => {
+      if (!inputMode || !event.target.classList || !event.target.classList.contains('cloze-anything-input')) return;
+      const isEnter = event.key === 'Enter' || event.key === 'Return' || event.code === 'Enter' || event.code === 'NumpadEnter';
+      if (!isEnter || event.isComposing) return;
+      event.preventDefault();
+      if (event.shiftKey) {
+        showAnswer();
+        return;
+      }
+      const inputs = [...root.querySelectorAll('.cloze-anything-input')];
+      const index = inputs.indexOf(event.target);
+      if (index >= 0 && index < inputs.length - 1) {
+        inputs[index + 1].focus();
+      } else {
+        showAnswer();
+      }
+    };
+    root.__clozeAnythingInputKeydown = handleInputKeydown;
     root.addEventListener('keydown', event => {
       if (inputMode) {
-        if (event.target.classList && event.target.classList.contains('cloze-anything-input') && event.key === 'Enter' && !event.isComposing) {
-          event.preventDefault();
-          if (event.shiftKey) {
-            showAnswer();
-            return;
-          }
-          const inputs = [...root.querySelectorAll('.cloze-anything-input')];
-          const index = inputs.indexOf(event.target);
-          if (index >= 0 && index < inputs.length - 1) {
-            inputs[index + 1].focus();
-          } else {
-            showAnswer();
-          }
-        }
+        handleInputKeydown(event);
         return;
       }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.closest && event.target.closest('.cloze-anything-unit')) {

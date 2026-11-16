@@ -837,6 +837,19 @@ async function run() {
       true,
       "sequence-diagram input must overlay its SVG text anchor"
     );
+    await sequenceInputPage.evaluate(() => {
+      window.__showAnswerCalls = 0;
+      window.__pycmdCalls = 0;
+      window.showAnswer = () => { window.__showAnswerCalls += 1; };
+      window.pycmd = () => { window.__pycmdCalls += 1; };
+    });
+    await sequenceInputPage.locator(".cloze-anything-mermaid-input").fill("typed answer");
+    await sequenceInputPage.locator(".cloze-anything-mermaid-input").press("Shift+Enter");
+    assert.deepEqual(
+      await sequenceInputPage.evaluate(() => ({ show: window.__showAnswerCalls, pycmd: window.__pycmdCalls })),
+      { show: 0, pycmd: 1 },
+      "Shift+Enter must use Anki's native pycmd bridge from a Mermaid-rendered input"
+    );
     await sequenceInputPage.close();
 
     const multipleInputMermaidPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
@@ -996,6 +1009,27 @@ async function run() {
     );
     await inputLifecyclePage.close();
 
+    const focusedBridgePage = await browser.newPage();
+    await setCard(
+      focusedBridgePage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="focused-bridge"><p>Answer: ((c1::expected))</p></div>`
+    );
+    await focusedBridgePage.evaluate(() => {
+      window.__showAnswerCalls = 0;
+      window.__pycmdCalls = 0;
+      window.showAnswer = () => { window.__showAnswerCalls += 1; };
+      window.pycmd = () => { window.__pycmdCalls += 1; };
+    });
+    await focusedBridgePage.addScriptTag({ content: clozeAnythingRuntime });
+    await focusedBridgePage.locator(".cloze-anything-input").fill("typed answer");
+    await focusedBridgePage.locator(".cloze-anything-input").press("Shift+Enter");
+    assert.deepEqual(
+      await focusedBridgePage.evaluate(() => ({ show: window.__showAnswerCalls, pycmd: window.__pycmdCalls })),
+      { show: 0, pycmd: 1 },
+      "Shift+Enter must use Anki's native pycmd bridge while the input is focused"
+    );
+    await focusedBridgePage.close();
+
     const plainAnswerBackPage = await browser.newPage();
     await setCard(
       plainAnswerBackPage,
@@ -1047,7 +1081,7 @@ async function run() {
        </div>`
     );
     await crossFieldAnswerPage.addStyleTag({
-      content: `.nodeLabel { font-family: Georgia, serif !important; font-size: 19px !important; font-weight: 700 !important; font-style: italic !important; line-height: normal !important; }`
+      content: `.mermaid { text-align: right !important; } .nodeLabel { font-family: Georgia, serif !important; font-size: 19px !important; font-weight: 700 !important; font-style: italic !important; line-height: normal !important; }`
     });
     await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
     await crossFieldAnswerPage.addScriptTag({ content: renderer });
@@ -1061,6 +1095,11 @@ async function run() {
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).whiteSpace),
       "nowrap",
       "Mermaid cloze answers must remain inline instead of wrapping"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).textAlign),
+      "center",
+      "Mermaid cloze answers must remain centered inside their boxes"
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).boxSizing),

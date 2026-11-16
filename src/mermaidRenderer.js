@@ -423,6 +423,8 @@
     input.autocomplete = "off";
 
     const root = document.getElementById("cloze");
+    const inputKeydown = root?.__clozeAnythingInputKeydown;
+    if (typeof inputKeydown === "function") input.addEventListener("keydown", inputKeydown);
     const runtime = globalThis.ClozeAnything || window.ClozeAnything;
     const storageKey = runtime?.getInputStorageKey?.(
       root,
