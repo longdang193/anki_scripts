@@ -1042,10 +1042,12 @@ async function run() {
        </div>`
     );
     await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await crossFieldAnswerPage.addScriptTag({ content: renderer });
+    await crossFieldAnswerPage.waitForSelector("#cloze-question-source .mermaid svg");
     assert.equal(
-      await crossFieldAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").textContent(),
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").textContent(),
       "45",
-      "typed answers must render beside the front-visible Mermaid cloze"
+      "typed answers must survive final Mermaid rendering beside the front-visible cloze"
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
