@@ -261,7 +261,7 @@ assert.match(front, /data-cloze-input="true"/);
 assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
 assert.match(back, /id="cloze-question-source">\{\{edit:Q\}\}/);
 assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
-assert.match(back, /data-cloze-input-review="#cloze-input-review"/);
+assert.match(back, /data-cloze-input-review="#cloze-question-source"/);
 assert.match(back, /\{\{#A\}\}\{\{edit:A\}\}\{\{\/A\}\}/);
 assert.doesNotMatch(back, /\{\{#A\}\}\s*<div id="boolContainer"/,
   'the input runtime root must exist when A is empty');

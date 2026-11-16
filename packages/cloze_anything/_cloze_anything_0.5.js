@@ -466,14 +466,15 @@
     const answerOccurrenceIndexes = inputMode
       ? getAnswerOccurrenceIndexes(expectedSource, answerSource, currentClozeNum)
       : null;
+    const isBack = !!document.getElementById('back');
     const reviewTargetSelector = root.getAttribute('data-cloze-input-review');
     const reviewTarget = reviewTargetSelector ? document.querySelector(reviewTargetSelector) : null;
+    const reviewQuestionSource = isBack && inputMode && reviewTarget && reviewTarget === expectedSourceElement;
     const config = {
       showBefore: root.getAttribute('data-cloze-show-before') || 'all',
       showAfter: root.getAttribute('data-cloze-show-after') || 'all'
     };
     const units = deriveRevealUnits(occurrences, currentClozeNum, profile.id);
-    const isBack = !!document.getElementById('back');
     sanitizeVisibleClozeMarkers();
     const controls = isBack || inputMode ? { button: null, progress: null, live: null } : ensureControls(root, units.length, findActionButton(root));
     let state = { phase: 'question', revealedIndex: 0 };
@@ -625,12 +626,21 @@
       root.innerHTML = renderAnswer(
         answerSource,
         currentClozeNum,
-        inputMode ? inputValues : undefined,
-        answerOccurrenceIndexes
+        reviewQuestionSource ? undefined : inputMode ? inputValues : undefined,
+        reviewQuestionSource ? null : answerOccurrenceIndexes
       );
       root.dataset.clozePhase = 'answer';
       if (inputMode) {
-        if (reviewTarget) reviewTarget.innerHTML = '';
+        if (reviewQuestionSource) {
+          reviewTarget.innerHTML = renderAnswer(
+            expectedSource,
+            currentClozeNum,
+            inputValues,
+            visibleInputOccurrenceIndexes
+          );
+        } else if (reviewTarget) {
+          reviewTarget.innerHTML = '';
+        }
         clearInputValues(storageKey);
       }
     } else if (profile.id === 'legacy') {

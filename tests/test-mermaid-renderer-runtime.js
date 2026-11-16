@@ -997,7 +997,7 @@ async function run() {
       `<div id="back"></div>
        <div class="clozed-content">
          <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[Adults] --&gt; B[Less often]</code></pre><p>[CUE] Contrast children and adults.</p></div>
-         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="plain-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"><p>Im Gegensatz zu Kindern lachen Erwachsene seltener.</p></div></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="plain-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Im Gegensatz zu Kindern lachen Erwachsene seltener.</p></div></div>
          <div id="cloze-input-review"></div>
        </div>`
     );
@@ -1011,7 +1011,48 @@ async function run() {
       await plainAnswerBackPage.locator("#cloze").textContent(),
       /Adults|Contrast children/
     );
+    assert.match(
+      await plainAnswerBackPage.locator("#cloze-question-source").textContent(),
+      /Adults|Contrast children/,
+      "question source remains the review target for the back-side template"
+    );
     await plainAnswerBackPage.close();
+
+    const crossFieldAnswerPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await crossFieldAnswerPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await crossFieldAnswerPage.goto(mobileOrigin);
+    await setCard(
+      crossFieldAnswerPage,
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="cross-field"><pre><code class="mermaid">flowchart LR; A[TEST INSTARTc1::viele Muskeln bewegen::INEND] --&gt; B[Körper entspannt sich]</code></pre></div>`
+    );
+    await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await crossFieldAnswerPage.addScriptTag({ content: renderer });
+    await crossFieldAnswerPage.waitForSelector(".cloze-anything-input");
+    await crossFieldAnswerPage.locator(".cloze-anything-input").fill("45");
+    await crossFieldAnswerPage.goto(mobileOrigin);
+    await setCard(
+      crossFieldAnswerPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[TEST INSTARTc1::viele Muskeln bewegen::INEND] --&gt; B[Körper entspannt sich]</code></pre></div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="cross-field" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Lachen kann erfrischend wirken, weil dabei INSTARTc1::viele Muskeln bewegt::INEND werden.</p></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").textContent(),
+      "45",
+      "typed answers must render beside the front-visible Mermaid cloze"
+    );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
+      0,
+      "typed answers must not be assigned to the prose cloze on A"
+    );
+    await crossFieldAnswerPage.close();
 
     const mobileLifecyclePage = await browser.newPage();
     await mobileLifecyclePage.addInitScript(() => {
@@ -1043,7 +1084,7 @@ async function run() {
       document.body.innerHTML = `<div id="back"></div>
        <div class="clozed-content">
          <div id="cloze-question-source"><p>Cue INSTARTc1::decision::INEND</p></div>
-         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"></div></div>
+          <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"></div></div>
          <div id="cloze-input-review"></div>
        </div>`;
     });
@@ -1066,18 +1107,23 @@ async function run() {
       `<div id="back"></div>
        <div class="clozed-content">
          <div id="cloze-question-source">Cue INSTARTc1::decision::INEND.</div>
-         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="empty-a" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-input-review"></div></div>
+          <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="empty-a" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"></div></div>
          <div id="cloze-input-review"></div>
        </div>`
     );
     await emptyAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
     assert.equal(
-      await emptyAnswerPage.locator("#cloze-input-review").textContent(),
-      "",
+      await emptyAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
+      0,
       "empty A must not render a duplicate review row"
     );
     assert.equal(
-      await emptyAnswerPage.locator("#cloze .cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--neutral")),
+      await emptyAnswerPage.locator("#cloze-input-review").textContent(),
+      "",
+      "legacy review container must remain empty"
+    );
+    assert.equal(
+      await emptyAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").evaluate((answer) => answer.classList.contains("cloze-anything-input-answer--neutral")),
       true,
       "blank answers must use the neutral review state"
     );
