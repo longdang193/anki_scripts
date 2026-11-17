@@ -169,7 +169,7 @@ try {
       initialize() {},
       render(_id, source) {
         return Promise.resolve({
-          svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><foreignObject width="600" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">' + source + '</span></div></foreignObject></g></svg>'
+          svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\\u2060same answer\\u2060</span></div></foreignObject></g><g class="node"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\\u2060same answer\\u2060</span></div></foreignObject></g></svg>'
         });
       }
     };
@@ -185,6 +185,16 @@ try {
     await duplicateProcessedPage.locator(".mermaid .anki-mermaid-cloze-text").first().textContent(),
     "same answer",
     "same-text processed clozes must retain their separate occurrence"
+  );
+  assert.equal(
+    await duplicateProcessedPage.locator(".mermaid .cloze-anything-input-answer").count(),
+    1,
+    "same-text answers must consume only their own Mermaid node occurrence"
+  );
+  assert.equal(
+    await duplicateProcessedPage.locator(".mermaid .anki-mermaid-cloze-text").count(),
+    1,
+    "same-text clozes must retain the second Mermaid node occurrence"
   );
   assert.deepEqual(duplicatePageErrors, [], "duplicate processed clozes must not emit browser page errors");
   await duplicateProcessedPage.close();

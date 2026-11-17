@@ -412,6 +412,7 @@
         textNode.parentNode.replaceChild(fragment, textNode);
         if (replacement.kind !== "input" && replacement.kind !== "answer") centerClozeLabel(mark);
         if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
+        break;
       }
     }
 
