@@ -1158,7 +1158,7 @@ async function run() {
     await crossFieldAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
     await crossFieldAnswerPage.addScriptTag({ content: renderer });
     await crossFieldAnswerPage.waitForSelector(".cloze-anything-input");
-    await crossFieldAnswerPage.locator(".cloze-anything-input").fill("45");
+    await crossFieldAnswerPage.locator(".cloze-anything-input").fill("viele Muskeln bewegen");
     await crossFieldAnswerPage.goto(mobileOrigin);
     await setCard(
       crossFieldAnswerPage,
@@ -1177,8 +1177,24 @@ async function run() {
     await crossFieldAnswerPage.waitForSelector("#cloze-question-source .mermaid svg");
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").textContent(),
-      "45",
+      "✓ viele Muskeln bewegen",
       "typed answers must survive final Mermaid rendering beside the front-visible cloze"
+    );
+    assert.deepEqual(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const style = getComputedStyle(answer);
+        return {
+          color: style.color,
+          fill: style.fill,
+          decoration: style.textDecorationLine,
+        };
+      }),
+      {
+        color: "rgb(22, 163, 74)",
+        fill: "rgb(22, 163, 74)",
+        decoration: "none",
+      },
+      "correct Mermaid answers must remain green inside Mermaid foreignObjects"
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).whiteSpace),
@@ -1202,7 +1218,6 @@ async function run() {
           left: style.left,
           top: style.top,
           border: style.borderTopStyle,
-          inlineStyle: answer.getAttribute("style"),
           decoration: style.textDecorationLine,
         };
       }),
@@ -1212,10 +1227,9 @@ async function run() {
         left: "auto",
         top: "auto",
         border: "none",
-        inlineStyle: null,
-        decoration: "line-through",
+        decoration: "none",
       },
-      "incorrect Mermaid answers must remain native inline feedback without overlay geometry"
+      "correct Mermaid answers must remain native inline feedback without overlay geometry"
     );
     assert.equal(
       await crossFieldAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
@@ -1276,10 +1290,21 @@ async function run() {
       0,
       "ambiguous answer fields must not display a duplicate prose answer"
     );
-    assert.equal(
-      await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).textDecorationLine),
-      "line-through",
-      "processed Mermaid incorrect answers must retain inline strikethrough feedback"
+    assert.deepEqual(
+      await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const style = getComputedStyle(answer);
+        return {
+          color: style.color,
+          fill: style.fill,
+          decoration: style.textDecorationLine,
+        };
+      }),
+      {
+        color: "rgb(220, 38, 38)",
+        fill: "rgb(220, 38, 38)",
+        decoration: "line-through",
+      },
+      "processed Mermaid incorrect answers must retain red inline strikethrough feedback"
     );
     await processedQuestionAnswerPage.close();
 
