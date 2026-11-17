@@ -111,7 +111,7 @@
   }
 
   function normalizeProcessedClozeSource(source, currentClozeNum) {
-    if (parseClozeOccurrences(source).length || typeof document === 'undefined') return source;
+    if (typeof document === 'undefined') return source;
 
     const container = document.createElement('div');
     container.innerHTML = source;

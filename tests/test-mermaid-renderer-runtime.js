@@ -1231,18 +1231,18 @@ async function run() {
     await processedQuestionAnswerPage.goto(mobileOrigin);
     await setCard(
       processedQuestionAnswerPage,
-      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="processed-question-answer"><pre><code class="mermaid">flowchart LR; A[INSTARTc1::Gefühle::INEND]</code></pre></div>`
+      `<div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="processed-question-answer"><pre><code class="hljs mermaid language-mermaid">flowchart LR; A[<span class="hljs-string">&quot;INSTARTc1::Gefühle::INEND&quot;</span>]</code></pre><p>laughing at INSTARTc1::someone::INEND.</p></div>`
     );
     await processedQuestionAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
     await processedQuestionAnswerPage.addScriptTag({ content: renderer });
-    await processedQuestionAnswerPage.waitForSelector(".cloze-anything-input");
-    await processedQuestionAnswerPage.locator(".cloze-anything-input").fill("best");
+    await processedQuestionAnswerPage.waitForSelector(".mermaid svg");
+    await processedQuestionAnswerPage.locator(".mermaid svg input[data-cloze-input-index=\"0\"]").fill("best");
     await processedQuestionAnswerPage.goto(mobileOrigin);
     await setCard(
       processedQuestionAnswerPage,
       `<div id="back"></div>
        <div class="clozed-content">
-         <div id="cloze-question-source"><pre><code class="mermaid">flowchart LR; A[<span class="current-cloze">Gefühle</span>]</code></pre></div>
+         <div id="cloze-question-source"><pre><code class="hljs mermaid language-mermaid">flowchart LR; A[<span class="hljs-string">&quot;<span class="current-cloze">Gefühle</span>&quot;</span>]</code></pre><p>Contrast this with someone INSTARTc1::someone::INEND.</p></div>
          <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="processed-question-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Contrast this with someone INSTARTc1::best::INEND.</p></div></div>
          <div id="cloze-input-review"></div>
        </div>`
@@ -1259,6 +1259,16 @@ async function run() {
       await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").textContent(),
       "best",
       "processed Mermaid clozes must preserve the submitted answer text"
+    );
+    assert.equal(
+      await processedQuestionAnswerPage.locator("#cloze-question-source > p .cloze-anything-input-answer").count(),
+      0,
+      "processed Mermaid answers must not drift onto a raw prose cloze"
+    );
+    assert.equal(
+      await processedQuestionAnswerPage.locator("#cloze .cloze-anything-input-answer").count(),
+      0,
+      "ambiguous answer fields must not display a duplicate prose answer"
     );
     assert.equal(
       await processedQuestionAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => getComputedStyle(answer).textDecorationLine),
