@@ -15,6 +15,7 @@ import { DEFAULT_CHILD_TIMEOUT_MS, runChildProcess } from './run-child-process.j
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const testsDir = path.resolve(__dirname);
+const rootDir = path.resolve(__dirname, '..');
 
 const tests = fs.readdirSync(testsDir)
   .filter((file) => /^test-.*\.js$/.test(file))
@@ -39,6 +40,7 @@ async function runTest(testFile) {
     args: [testPath],
     label: testFile,
     timeoutMs: childTimeoutMs,
+    cwd: rootDir,
   });
   if (!result.ok) {
     console.error(`Error running ${testFile}:`, result.reason, result.error || '');
@@ -59,6 +61,7 @@ async function runAllTests() {
     args: ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'],
     label: 'Python unittest discovery',
     timeoutMs: childTimeoutMs,
+    cwd: rootDir,
   });
   if (!pythonResult.ok) {
     console.error('Error running Python unittest discovery:', pythonResult.reason, pythonResult.error || '');
