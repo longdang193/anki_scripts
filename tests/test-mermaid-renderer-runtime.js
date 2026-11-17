@@ -413,6 +413,39 @@ async function run() {
     );
     await repeatedRenderPage.close();
 
+    const detachedRenderPage = await browser.newPage();
+    const detachedPageErrors = [];
+    detachedRenderPage.on("pageerror", (error) => detachedPageErrors.push(error));
+    await setCard(
+      detachedRenderPage,
+      '<div id="cloze"><pre><code class="mermaid">flowchart LR; A[Pending]</code></pre></div>'
+    );
+    await detachedRenderPage.addScriptTag({ content: `
+      globalThis.__resolvePendingMermaid = null;
+      globalThis.mermaid = {
+        initialize() {},
+        render() {
+          return new Promise((resolve) => {
+            globalThis.__resolvePendingMermaid = () => resolve({
+              svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>Pending</text></g></g></svg>'
+            });
+          });
+        }
+      };
+    ` });
+    await detachedRenderPage.addScriptTag({ content: renderer });
+    await detachedRenderPage.waitForFunction(() => typeof globalThis.__resolvePendingMermaid === "function");
+    await detachedRenderPage.evaluate(() => document.getElementById("cloze").remove());
+    await detachedRenderPage.evaluate(() => globalThis.__resolvePendingMermaid());
+    await detachedRenderPage.waitForFunction(() => globalThis.__resolvePendingMermaid === null || !document.querySelector(".mermaid"));
+    assert.equal(
+      await detachedRenderPage.locator(".mermaid").count(),
+      0,
+      "a detached card must not receive stale Mermaid DOM"
+    );
+    assert.deepEqual(detachedPageErrors, [], "a detached pending render must not emit browser errors");
+    await detachedRenderPage.close();
+
     const cachePage = await browser.newPage();
     await cachePage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: cleanupRegressionMermaidStub });

@@ -30,7 +30,7 @@ assert.match(renderer, /nightMode/);
 assert.match(renderer, /theme: darkMode \? "dark" : "base"/);
 assert.match(renderer, /current-cloze/);
 assert.match(renderer, /function highlightClozeText\(container, clozeTexts, darkMode\)/);
-assert.match(renderer, /function replaceTextTokens\(container, replacements, darkMode\)/);
+assert.match(renderer, /function replaceTextTokens\(container, replacements, darkMode(?:, inputValues)?\)/);
 assert.match(renderer, /function cleanupMermaidArtifacts\(container, renderId\)/);
 assert.match(renderer, /wrapper\?\.firstElementChild === renderedSvg/);
 assert.match(renderer, /anki:cloze-content-updated/);
