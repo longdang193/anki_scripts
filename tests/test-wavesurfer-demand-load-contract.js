@@ -23,7 +23,7 @@ assert.ok(createWaveSurferBody, "WaveSurfer creation body must remain discoverab
 assert.match(
   player,
   /const ensureWaveformLoaded = \(\) =>/,
-  "WaveSurfer must expose one demand-load owner for waveform media"
+  "WaveSurfer must expose one loading owner for waveform media"
 );
 assert.doesNotMatch(
   eagerCreationBody,
@@ -32,8 +32,13 @@ assert.doesNotMatch(
 );
 assert.match(
   player,
-  /_ensureWaveformLoaded\?\.\(\)\s*\.then\(\(\) => playPauseReady\(ws\)\)/,
-  "the first WaveSurfer play request must load media before playback"
+  /ensureWaveformLoaded\(\)\.catch\(/,
+  "WaveSurfer must load waveform media during initial player boot"
+);
+assert.equal(
+  [...player.matchAll(/= loadWaveformSource\(ws, url/g)].length,
+  1,
+  "the selected eager loading policy must have one waveform load owner"
 );
 
-console.log("WaveSurfer demand-load contract tests passed");
+console.log("WaveSurfer loading policy contract tests passed");

@@ -599,6 +599,9 @@
     }
   }
 
+  // shortcut: 16 entries, increase only if baseline proves a larger working set is needed.
+  const STATIC_RENDER_CACHE_LIMIT = 16;
+
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {
     const viewBox = (svg.getAttribute("viewBox") || "")
       .trim()
@@ -671,6 +674,10 @@
       fitMermaidInputs(container, clozeReplacements);
       if (!clozeReplacements.length && !clozeTexts.length) {
         rendererState.renderCache.set(cacheKey, container.cloneNode(true));
+        while (rendererState.renderCache.size > STATIC_RENDER_CACHE_LIMIT) {
+          const oldestKey = rendererState.renderCache.keys().next().value;
+          rendererState.renderCache.delete(oldestKey);
+        }
       }
     }
   }

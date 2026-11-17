@@ -45,8 +45,9 @@ across desktop, file-backed pages, and AnkiDroid.
 - Existing unrelated worktree changes are outside this plan and must not be
   overwritten, staged, or folded into implementation work. This plan grants no
   commit, push, merge, or publication authority.
-- The plan is based on the verified review of commit
-  `d23fd3a309cb791d9ae772e8dc1f75be08b015a8`; execution must revalidate the
+- The plan was revalidated against commit
+  `64bec9354546604fc98855476d39275f75ebb89d`, including the intervening
+  Mermaid cloze-feedback geometry fix; execution must still revalidate the
   current Git revision and source before editing.
 
 # Task graph
@@ -131,11 +132,21 @@ Do not add a public configuration option unless the baseline proves that two
 durable product modes are required. If eager loading remains the measured
 choice, remove misleading demand-load assertions rather than adding a second
 path. If demand loading wins, preserve first-play behavior and local/file-backed
-compatibility explicitly.
+compatibility explicitly. Treat eager media decode as a policy assertion, not
+as an unconditional first-render invariant: the invariant is first-render
+layout/geometry and the required first-play behavior. Task A must decide which
+policy is required before Task B changes code. If eager readiness is a product
+requirement, remove demand loading as a candidate and align the demand-load
+test; if demand loading is selected, replace the eager assertion with a
+first-render geometry/no-duplicate-decode contract and retain the play-before-
+decode contract.
 
 **Acceptance:**
 
 - One loading policy is observable in source and tests.
+- The first-render contract and demand-load contract agree with the selected
+  policy; neither test may continue asserting the opposite media-loading
+  behavior.
 - No unnecessary duplicate waveform request/decode occurs for the chosen policy.
 - Playback, seeking, pause marks, first-play behavior, rapid card flips,
   cancellation, and Android/file-backed loading remain correct.
@@ -190,6 +201,9 @@ geometry fitting, and render cancellation/error behavior.
 - Long-lived renderer state cannot retain unique diagrams without a recorded
   finite bound selected from the baseline, or the cache is removed.
 - Repeated static diagrams still render correctly when cache reuse is retained.
+- The existing Mermaid runtime regression durably asserts cache removal or the
+  selected finite bound after many unique static diagrams; when caching is
+  retained, it also proves a repeated static diagram takes the cache-hit path.
 - Cloze-bearing diagrams continue to bypass unsafe static caching behavior.
 - Retention, rendering, and answer-style behavior remain correct across light,
   dark, narrow, and wide cases.
@@ -234,14 +248,21 @@ by a documented, justified exclusion before changing execution behavior.
 
 Keep serial execution and isolated child processes by default. Bounded
 parallelism is explicitly out of scope until a separate benchmark proves that
-its operational benefit outweighs added ordering and resource risk.
+its operational benefit outweighs added ordering and resource risk. The same
+bounded timeout, termination, and single-settlement contract applies to every
+spawned child, including Python unittest discovery; if Python requires a
+different timeout or termination mechanism, document and test that policy
+explicitly rather than leaving it implicit.
 
 **Acceptance:**
 
-- The runner executes all 42 committed JavaScript tests exactly once, or
-  declares explicit exclusions with a durable reason.
+- The runner discovers and executes every committed JavaScript test exactly
+  once, or declares explicit exclusions with a durable reason; the current
+  baseline is 42 tests before adding this runner regression.
 - A hung child terminates within a bounded interval and causes a nonzero result.
 - A child spawn failure is counted once, not once per process event.
+- JavaScript children and Python unittest discovery both obey the timeout,
+  termination, and settle-once behavior.
 - Python unittest discovery remains part of the aggregate result and the final
   exit status remains trustworthy.
 
