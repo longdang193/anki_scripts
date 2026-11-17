@@ -74,26 +74,58 @@ try {
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
+if (process.platform !== "win32") {
+  const exitedParentPidFile = path.join(os.tmpdir(), `anki-runner-exited-parent-${process.pid}.pid`);
+  const exitedParentScript = [
+    "const fs = require('node:fs');",
+    "const { spawn } = require('node:child_process');",
+    "const pidFile = process.argv[1];",
+    "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });",
+    "fs.writeFileSync(pidFile, String(child.pid));",
+    "process.exit(0);",
+  ].join("");
+  let exitedGrandchildPid = null;
+  try {
+    const exitedParentResult = await runChildProcess({
+      command: process.execPath,
+      args: ["-e", exitedParentScript, exitedParentPidFile],
+      timeoutMs: 250,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    exitedGrandchildPid = Number(fs.readFileSync(exitedParentPidFile, "utf8"));
+    assert.equal(exitedParentResult.ok, false);
+    assert.equal(exitedParentResult.reason, "timeout");
+    assert.equal(exitedParentResult.terminated, true);
+    assert.equal(isProcessAlive(exitedGrandchildPid), false);
+  } finally {
+    terminateIfAlive(exitedGrandchildPid);
+    fs.rmSync(exitedParentPidFile, { force: true });
+  }
+}
+
 const runnerSource = fs.readFileSync(path.join(rootDir, "tests", "run-all-tests.js"), "utf8");
 assert.match(runnerSource, /const rootDir = path\.resolve\(__dirname, ['"]\.\.['"]\);/);
 assert.match(runnerSource, /cwd: rootDir/);
 
 const previousCwd = process.cwd();
 const unrelatedDir = fs.mkdtempSync(path.join(os.tmpdir(), "anki-runner-cwd-"));
-try {
-  process.chdir(unrelatedDir);
-  const pythonResult = await runChildProcess({
-    command: process.env.PYTHON || "python",
-    args: ["-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
-    cwd: rootDir,
-    timeoutMs: 5000,
-    stdio: "ignore",
-  });
-  assert.equal(pythonResult.ok, true);
-} finally {
-  process.chdir(previousCwd);
-  fs.rmSync(unrelatedDir, { recursive: true, force: true });
+if (!process.env.ANKI_RUNNER_SKIP_CWD_CHECK) {
+  try {
+    process.chdir(unrelatedDir);
+    const aggregateResult = await runChildProcess({
+      command: process.execPath,
+      args: [path.join(rootDir, "tests", "run-all-tests.js")],
+      cwd: unrelatedDir,
+      env: { ...process.env, ANKI_RUNNER_SKIP_CWD_CHECK: "1" },
+      timeoutMs: 120000,
+      stdio: "ignore",
+    });
+    assert.equal(aggregateResult.ok, true);
+  } finally {
+    process.chdir(previousCwd);
+  }
 }
+fs.rmSync(unrelatedDir, { recursive: true, force: true });
 
 const spawnResult = await runChildProcess({
   command: "anki-scripts-command-that-does-not-exist",

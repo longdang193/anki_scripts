@@ -313,3 +313,8 @@ Stop for an owner decision if the required first-play readiness threshold is
 - Deployment verification: `tools/deploy-media.ps1 mermaid` copied the changed
   Mermaid and shared scripts to the requested Anki `collection.media`; source
   and destination SHA-256 hashes match for the deployed files.
+- Post-review remediation: the independent review's two findings were fixed by
+  checking lingering POSIX process groups after parent close and by running
+  every JavaScript child from `rootDir`; the contract now exercises both the
+  exited-parent cleanup case and the complete aggregate runner from an
+  unrelated CWD.

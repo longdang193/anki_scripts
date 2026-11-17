@@ -46,7 +46,10 @@ function waitForExit(proc, timeoutMs, checkProcessGroup = false) {
 }
 
 async function terminateProcess(proc) {
-  if (!proc || hasExited(proc)) return { terminated: true, method: "already-exited" };
+  if (!proc) return { terminated: true, method: "already-exited" };
+  if (process.platform === "win32" ? hasExited(proc) : hasExited(proc) && !isProcessGroupAlive(proc.pid)) {
+    return { terminated: true, method: "already-exited" };
+  }
 
   if (process.platform === "win32") {
     const taskkillSucceeded = await new Promise((resolve) => {
@@ -83,6 +86,7 @@ export function runChildProcess({
   timeoutMs = DEFAULT_CHILD_TIMEOUT_MS,
   stdio = "inherit",
   cwd,
+  env,
 }) {
   return new Promise((resolve) => {
     let proc;
@@ -103,6 +107,7 @@ export function runChildProcess({
         stdio,
         windowsHide: true,
         cwd,
+        env,
         detached: process.platform !== "win32",
       });
     } catch (error) {
@@ -119,6 +124,18 @@ export function runChildProcess({
     proc.once("close", (code) => {
       if (timedOut) {
         timeoutTermination?.then(({ terminated }) => settle({
+          ok: false,
+          reason: terminated ? "timeout" : "termination_failed",
+          code,
+          pid,
+          terminated,
+        }));
+        return;
+      }
+      if (process.platform !== "win32" && isProcessGroupAlive(pid)) {
+        timedOut = true;
+        timeoutTermination = terminateProcess(proc);
+        timeoutTermination.then(({ terminated }) => settle({
           ok: false,
           reason: terminated ? "timeout" : "termination_failed",
           code,

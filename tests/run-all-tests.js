@@ -40,6 +40,7 @@ async function runTest(testFile) {
     args: [testPath],
     label: testFile,
     timeoutMs: childTimeoutMs,
+    cwd: rootDir,
   });
   if (!result.ok) {
     console.error(`Error running ${testFile}:`, result.reason, result.error || '');
