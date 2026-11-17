@@ -292,7 +292,7 @@ Stop for an owner decision if the required first-play readiness threshold is
 
 # Execution record
 
-- Revision: `5101558e478b7350218c418c754104b55d079014`.
+- Revision: `ebb80cf8c137ac5f1887ad1480c9af14cc77dd63`.
 - Task B completed on Windows: the timeout fixture covers parent/grandchild
   cleanup, POSIX process groups are terminated together, Windows tree-kill is
   bounded, Python discovery uses the repository root, and settlement remains
