@@ -30,16 +30,10 @@ const answerInsideCloze = new Map([
 const answerOnlyClozeTemplates = new Map([
   ['TF_sideQ_clozeanything2_01_front.html', 'side_A'],
   ['TF_sideQ_clozeanything3_01_front.html', 'side_A'],
-  ['TF_reversed_clozeanything1_01_front.html', 'A'],
-  ['TF_reversed_clozeanything2_01_front.html', 'A'],
-  ['TF_reversed_clozeanything3_01_front.html', 'A'],
   ['TF_clozeanything2_02_back.html', 'A'],
   ['TF_clozeanything3_02_back.html', 'A'],
   ['TF_sideQ_clozeanything2_02_back.html', 'side_A'],
   ['TF_sideQ_clozeanything3_02_back.html', 'side_A'],
-  ['TF_reversed_clozeanything1_02_back.html', 'A'],
-  ['TF_reversed_clozeanything2_02_back.html', 'A'],
-  ['TF_reversed_clozeanything3_02_back.html', 'A'],
 ]);
 const frontWithoutAnswerTemplates = new Set([
   'TF_clozeanything1_01_front.html',
@@ -51,6 +45,16 @@ const questionInsideCloze = new Map([
   ['TF_clozeanything2_01_front.html', 'Q_cloze2'],
   ['TF_clozeanything3_01_front.html', 'Q_cloze3'],
 ]);
+const inputBackTemplates = new Set([
+  'TF_clozeanything1_02_back.html',
+  'TF_reversed_clozeanything1_02_back.html',
+]);
+const reversedSharedClozeTemplates = new Set([
+  'TF_reversed_clozeanything1_01_front.html',
+  'TF_reversed_clozeanything2_01_front.html',
+  'TF_reversed_clozeanything3_01_front.html',
+  'TF_reversed_clozeanything1_02_back.html',
+]);
 
 for (const template of templates) {
   const source = fs.readFileSync(path.join(tfDir, template), 'utf8');
@@ -58,6 +62,20 @@ for (const template of templates) {
   assert.doesNotMatch(source, /_cloze_anything_0\.4\.js/, `${template} must not use legacy ClozeAnything 0.4`);
   assert.match(source, /_cloze_anything_0\.5\.js/, `${template} must use canonical ClozeAnything 0.5`);
   assert.match(source, /data-cloze-profile="tf"/, `${template} must declare the TF profile`);
+
+  if (inputBackTemplates.has(template)) {
+    assert.match(source, /data-cloze-input="true"/,
+      `${template} must keep input mode enabled through answer rendering`);
+    assert.match(source, /data-cloze-input-id="\{\{nodeid\}\}"/,
+      `${template} must reuse the note identity for input state`);
+  }
+
+  if (reversedSharedClozeTemplates.has(template)) {
+    assert.match(clozeBody, /\{\{edit:Q\}\}/,
+      `${template} must keep the question inside the shared ClozeAnything boundary`);
+    assert.match(clozeBody, /\{\{edit:A\}\}/,
+      `${template} must keep the answer inside the shared ClozeAnything boundary`);
+  }
 
   if (template.endsWith('_02_back.html')) {
     assert.match(source, /_tfAnswerColor\.js/, `${template} must use the shared TF answer-coloring script`);

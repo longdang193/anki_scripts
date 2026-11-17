@@ -245,7 +245,7 @@
 
   function setHighlightStyle(element, darkMode) {
     const color = darkMode ? "#ff8a8a" : "#ff4500";
-    const underline = darkMode ? "#ff6b6b" : "#ff4500";
+    const underline = darkMode ? "rgba(255, 204, 0, 0.6)" : "rgba(255, 204, 0, 0.8)";
     const label = element.closest(".nodeLabel, .cluster-label, .label");
     const isWholeLabel = label && label.textContent.trim() === element.textContent.trim();
 
@@ -261,7 +261,7 @@
     element.style.setProperty("text-decoration", "underline", "important");
     element.style.setProperty("text-decoration-color", underline, "important");
     element.style.setProperty("text-decoration-thickness", "2px", "important");
-    element.style.setProperty("text-underline-offset", "3px", "important");
+    element.style.setProperty("text-underline-offset", "5px", "important");
     if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
   }
 
