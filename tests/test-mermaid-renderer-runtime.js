@@ -1209,6 +1209,19 @@ async function run() {
       true,
       "Mermaid cloze answers must inherit diagram label alignment"
     );
+    assert.equal(
+      await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
+        const foreignObject = answer.closest("foreignObject");
+        const content = foreignObject?.firstElementChild;
+        if (!foreignObject || !content) return false;
+        const contentRect = content.getBoundingClientRect();
+        const foreignObjectRect = foreignObject.getBoundingClientRect();
+        return contentRect.right <= foreignObjectRect.right + 1 &&
+          contentRect.bottom <= foreignObjectRect.bottom + 1;
+      }),
+      true,
+      "Mermaid cloze feedback must remain visible inside its foreignObject"
+    );
     assert.deepEqual(
       await crossFieldAnswerPage.locator("#cloze-question-source .mermaid .cloze-anything-input-answer").evaluate((answer) => {
         const style = getComputedStyle(answer);

@@ -533,8 +533,8 @@
     }
   }
 
-  function fitMermaidInput(input) {
-    const foreignObject = input.closest("foreignObject");
+  function fitMermaidLabelContent(element, clampToCell = false) {
+    const foreignObject = element.closest("foreignObject");
     const labelContent = foreignObject?.firstElementChild;
     if (!foreignObject || !labelContent) return;
 
@@ -572,7 +572,7 @@
     labelContent.style.setProperty("height", `${height}px`, "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("overflow", "visible", "important");
-    clampInputToCell(input);
+    if (clampToCell) clampInputToCell(element);
   }
 
   function fitMermaidInputs(container, replacements) {
@@ -587,7 +587,15 @@
       if (replacement) positionSvgInput(anchor, replacement);
     }
     for (const input of container.querySelectorAll(".cloze-anything-input:not(.cloze-anything-mermaid-input)")) {
-      fitMermaidInput(input);
+      fitMermaidLabelContent(input, true);
+    }
+    const answerForeignObjects = new Set(
+      [...container.querySelectorAll(".cloze-anything-input-answer")]
+        .map((answer) => answer.closest("foreignObject"))
+        .filter(Boolean)
+    );
+    for (const foreignObject of answerForeignObjects) {
+      fitMermaidLabelContent(foreignObject.querySelector(".cloze-anything-input-answer"));
     }
   }
 
