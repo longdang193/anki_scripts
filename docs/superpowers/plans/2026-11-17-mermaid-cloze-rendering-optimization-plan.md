@@ -139,8 +139,9 @@ answer reveal transitions.
 - No Mermaid input path calls an undefined function.
 - A render pass performs fitting through one authoritative post-attachment
   owner, without duplicate per-input geometry work.
-- Generated inputs do not receive a redundant keydown listener when the root
-  delegation handles the same event.
+- Generated inputs do not perform duplicate storage or geometry work; retain the
+  existing direct keydown fallback because the detached-input regression proves
+  root delegation is insufficient after an input leaves `#cloze`.
 - Input initialization reuses one render-pass storage snapshot or equivalent
   existing value map instead of rereading storage for every generated input.
 - A card detached while Mermaid rendering is pending is not mutated by stale
@@ -185,12 +186,24 @@ Tasks A and B.
 Extend existing tests instead of adding a new harness. Preserve the current
 test isolation and serial runner behavior. Replace fixed sleeps with an
 observable rendered-state condition; do not weaken timeouts or hide page errors.
+Build the browser fixture from the canonical reversed templates
+`note_types/TF/TF_reversed_clozeanything1_01_front.html`,
+`note_types/TF/TF_reversed_clozeanything2_01_front.html`,
+`note_types/TF/TF_reversed_clozeanything3_01_front.html`, and the shared
+`note_types/TF/TF_reversed_clozeanything1_02_back.html`, applying deterministic
+Anki field substitutions. Keep source assertions supplemental; do not use
+synthetic markup as the only proof of template wiring.
 
 **Acceptance:**
 
 - Tests validate all three changed reversed front templates and the shared reversed
   back template for one input-enabled `#cloze` owner, both Q/A fields, and the
   `{{nodeid}}` input identity.
+- The runtime fixture executes those three canonical fronts with the exact shared
+  back template selected by `tools/note-type-config.json`; the unused
+  `TF_reversed_clozeanything2_02_back.html` and
+  `TF_reversed_clozeanything3_02_back.html` files are not treated as model
+  ownership.
 - Tests fail on browser `pageerror` and cover duplicate Mermaid token/answer
   cases.
 - Tests wait for the expected rendered state rather than sleeping for a fixed
@@ -227,14 +240,22 @@ Task C.
 
 **Constraints / decisions:**
 
-Deploy only the requested Mermaid package and `T-F_Obsidian-v2` model. Do not
-edit unrelated note types, cards, notes, or user media manually. If AnkiConnect
-or the target collection is unavailable, report live verification incomplete;
-do not downgrade source/test evidence into live success.
+Do not describe `tools/deploy-media.ps1 -Package mermaid` as Mermaid-only:
+the existing command also copies all configured shared scripts, aliases, styles,
+and data files. Run it only with that full blast radius explicitly accepted and
+verify every file it actually writes. Do not run `tools/setup_note_types.py
+tf_obsidian_v2` when no canonical template, style, or model-definition change
+requires a model sync. If setup is required, treat it as a whole configured
+model synchronization and verify the complete read-back. Do not edit unrelated
+note types, cards, notes, or user media manually. If AnkiConnect or the target
+collection is unavailable, report live verification incomplete; do not
+downgrade source/test evidence into live success.
 
 **Acceptance:**
 
-- Deployed shared media hashes match their canonical Git sources.
+- Every file written by the approved media command has a SHA-256 match with its
+  canonical Git source; no unapproved configured file is silently treated as
+  out of scope.
 - AnkiConnect read-back shows the reversed templates and model styling match
   the canonical files, including the shared input-enabled `#cloze` boundary and
   consistent underline styling.

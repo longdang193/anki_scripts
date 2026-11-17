@@ -22,6 +22,13 @@ const reversedBackTemplate = fs.readFileSync(
   path.join(rootDir, "note_types", "TF", "TF_reversed_clozeanything1_02_back.html"),
   "utf8"
 );
+const reversedFrontTemplates = [1, 2, 3].map((index) => ({
+  card: `TF_reversed_clozeanything${index}`,
+  source: fs.readFileSync(
+    path.join(rootDir, "note_types", "TF", `TF_reversed_clozeanything${index}_01_front.html`),
+    "utf8"
+  ),
+}));
 
 assert.match(reversedBackTemplate, /<div id="cloze"[^>]*>\s*\{\{edit:Q\}\}/);
 assert.match(reversedBackTemplate, /\{\{edit:A\}\}\s*<\/div>\s*<\/div>/);
@@ -41,6 +48,19 @@ async function setCard(page, content) {
   await page.setContent(`<style>${modelCss}</style><main>${content}</main>`);
 }
 
+function renderTemplate(template, { card, question, answer, nodeid }) {
+  return template
+    .replace(/\{\{#wave\}\}[\s\S]*?\{\{\/wave\}\}/g, "")
+    .replace(/\{\{#[^}]+\}\}|\{\{\/[^}]+\}\}/g, "")
+    .replace(/\{\{edit:Q\}\}/g, question)
+    .replace(/\{\{edit:A\}\}/g, answer)
+    .replace(/\{\{Card\}\}/g, card)
+    .replace(/\{\{nodeid\}\}/g, nodeid)
+    .replace(/\{\{[^}]+\}\}/g, "")
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<link\b[^>]*>/gi, "");
+}
+
 const browser = await chromium.launch({ headless: true });
 const server = createServer((_request, response) => {
   response.writeHead(200, { "content-type": "text/html" });
@@ -50,6 +70,8 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 try {
   const page = await browser.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
   await page.goto(origin);
   await setCard(
     page,
@@ -99,6 +121,83 @@ try {
     await page.locator("#cloze .current-cloze").first().evaluate((element) => getComputedStyle(element).textDecorationColor),
     "diagram and standard back clozes must use the same underline color"
   );
+
+  for (const { card, source: frontTemplate } of reversedFrontTemplates) {
+    const clozeNum = card.at(-1);
+    const question = `<pre><code class="mermaid">flowchart LR; A[INSTARTc${clozeNum}::diagram answer::INEND]</code></pre>`;
+    const answer = `<p>INSTARTc${clozeNum}::standard answer one::INEND and INSTARTc${clozeNum}::standard answer two::INEND</p>`;
+    const values = { card, question, answer, nodeid: `canonical-${clozeNum}` };
+
+    assert.match(frontTemplate, /\{\{edit:Q\}\}/, `${card} front must own Q`);
+    assert.match(frontTemplate, /\{\{edit:A\}\}/, `${card} front must own A`);
+    await setCard(page, renderTemplate(frontTemplate, values));
+    await page.addScriptTag({ content: clozeRuntime });
+    await page.addScriptTag({ content: mermaidStub });
+    await page.addScriptTag({ content: mermaidRenderer });
+    await page.waitForSelector(".cloze-anything-input");
+    await page.locator(".cloze-anything-input").nth(0).fill("TEST1234");
+    await page.locator(".cloze-anything-input").nth(2).fill("TEST1234");
+
+    await setCard(page, renderTemplate(reversedBackTemplate, values));
+    await page.addScriptTag({ content: clozeRuntime });
+    await page.addScriptTag({ content: mermaidRenderer });
+    await page.waitForSelector("#cloze .mermaid svg");
+    await page.waitForSelector("#cloze .cloze-anything-input-answer");
+    assert.equal(
+      await page.locator("#cloze .mermaid .cloze-anything-input-answer").textContent(),
+      "TEST1234",
+      `${card} shared back must preserve the submitted diagram answer`
+    );
+    assert.equal(
+      await page.locator("#cloze p .cloze-anything-input-answer").first().textContent(),
+      "TEST1234",
+      `${card} shared back must preserve the submitted standard answer`
+    );
+  }
+  assert.deepEqual(pageErrors, [], "canonical reversed templates must not emit browser page errors");
+
+  const duplicateProcessedPage = await browser.newPage();
+  const duplicatePageErrors = [];
+  duplicateProcessedPage.on("pageerror", (error) => duplicatePageErrors.push(error));
+  await duplicateProcessedPage.goto(origin);
+  await setCard(
+    duplicateProcessedPage,
+    `<div id="back"></div><div id="cloze" data-card="TF_clozeanything1"><pre><code class="mermaid">flowchart LR; A[<span class="cloze-anything-input-answer cloze-anything-input-answer--incorrect" data-cloze-input-index="4">same answer</span>] --&gt; B[<span class="current-cloze">same answer</span>]</code></pre></div>`
+  );
+  await duplicateProcessedPage.addScriptTag({ content: `
+    globalThis.mermaid = {
+      initialize() {},
+      render(_id, source) {
+        return Promise.resolve({
+          svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\\u2060same answer\\u2060</span></div></foreignObject></g><g class="node"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\\u2060same answer\\u2060</span></div></foreignObject></g></svg>'
+        });
+      }
+    };
+  ` });
+  await duplicateProcessedPage.addScriptTag({ content: mermaidRenderer });
+  await duplicateProcessedPage.waitForSelector(".mermaid svg");
+  assert.equal(
+    await duplicateProcessedPage.locator(".mermaid .cloze-anything-input-answer").first().evaluate((element) => element.classList.contains("cloze-anything-input-answer--incorrect")),
+    true,
+    "same-text processed answers must retain their answer role and styling"
+  );
+  assert.equal(
+    await duplicateProcessedPage.locator(".mermaid .anki-mermaid-cloze-text").first().textContent(),
+    "same answer",
+    "same-text processed clozes must retain their separate occurrence"
+  );
+  assert.equal(
+    await duplicateProcessedPage.locator(".mermaid .cloze-anything-input-answer").count(),
+    1,
+    "same-text answers must consume only their own Mermaid node occurrence"
+  );
+  assert.equal(
+    await duplicateProcessedPage.locator(".mermaid .anki-mermaid-cloze-text").count(),
+    1,
+    "same-text clozes must retain the second Mermaid node occurrence"
+  );
+  assert.deepEqual(duplicatePageErrors, [], "duplicate processed clozes must not emit browser page errors");
+  await duplicateProcessedPage.close();
 } finally {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));

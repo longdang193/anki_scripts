@@ -131,27 +131,31 @@
     const clozeReplacements = [];
     let answerOrder = 0;
 
-    for (const element of sourceClone.querySelectorAll(".cloze-anything-hidden[data-cloze-layout-content]")) {
-      if (element.textContent.trim() !== "[...]") continue;
+    for (const element of sourceClone.querySelectorAll(
+      ".cloze-anything-hidden[data-cloze-layout-content], .current-cloze, .cloze-anything-input-answer[data-cloze-input-index]"
+    )) {
+      if (element.matches(".cloze-anything-hidden[data-cloze-layout-content]")) {
+        if (element.textContent.trim() !== "[...]") continue;
 
-      const content = element.getAttribute("data-cloze-layout-content")?.trim();
-      if (!content) continue;
+        const content = element.getAttribute("data-cloze-layout-content")?.trim();
+        if (!content) continue;
 
-      const replacement = createBackClozeReplacement(content);
-      element.textContent = replacement.sourceToken;
-      clozeReplacements.push({ ...replacement, text: "...", kind: "placeholder" });
-    }
+        const replacement = createBackClozeReplacement(content);
+        element.textContent = replacement.sourceToken;
+        clozeReplacements.push({ ...replacement, text: "...", kind: "placeholder" });
+        continue;
+      }
 
-    for (const element of sourceClone.querySelectorAll(".current-cloze")) {
-      const content = element.textContent.trim();
-      if (!content) continue;
+      if (element.matches(".current-cloze")) {
+        const content = element.textContent.trim();
+        if (!content) continue;
 
-      const replacement = createBackClozeReplacement(content);
-      element.textContent = replacement.sourceToken;
-      clozeReplacements.push(replacement);
-    }
+        const replacement = createBackClozeReplacement(content);
+        element.textContent = replacement.sourceToken;
+        clozeReplacements.push(replacement);
+        continue;
+      }
 
-    for (const element of sourceClone.querySelectorAll(".cloze-anything-input-answer[data-cloze-input-index]")) {
       const replacement = createBackAnswerReplacement(element, answerOrder++);
       element.textContent = replacement.sourceToken;
       clozeReplacements.push(replacement);
@@ -359,7 +363,7 @@
     return highlighted;
   }
 
-  function replaceTextTokens(container, replacements, darkMode) {
+  function replaceTextTokens(container, replacements, darkMode, inputValues) {
     const replacedTexts = new Set();
 
     for (const replacement of replacements) {
@@ -381,7 +385,7 @@
         const fragment = document.createDocumentFragment();
         if (index > 0) fragment.appendChild(document.createTextNode(value.slice(0, index)));
         const mark = replacement.kind === "input"
-          ? createInputReplacement(replacement, textNode)
+          ? createInputReplacement(replacement, textNode, inputValues)
           : replacement.kind === "answer"
             ? createAnswerReplacement(replacement, textNode)
             : (() => {
@@ -406,14 +410,9 @@
           fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
-        if (replacement.kind === "input") {
-          const fit = () => mark.namespaceURI === "http://www.w3.org/2000/svg"
-            ? positionSvgInput(mark, replacement)
-            : fitMermaidInput(mark);
-          if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(fit);
-          else setTimeout(fit, 0);
-        } else if (replacement.kind !== "answer") centerClozeLabel(mark);
+        if (replacement.kind !== "input" && replacement.kind !== "answer") centerClozeLabel(mark);
         if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
+        break;
       }
     }
 
@@ -432,7 +431,7 @@
     }
   }
 
-  function createInputElement(replacement) {
+  function createInputElement(replacement, inputValues) {
     const input = document.createElement("input");
     input.className = "cloze-anything-input";
     input.type = "text";
@@ -443,17 +442,11 @@
     const root = document.getElementById("cloze");
     const inputKeydown = root?.__clozeAnythingInputKeydown;
     if (typeof inputKeydown === "function") input.addEventListener("keydown", inputKeydown);
-    const runtime = globalThis.ClozeAnything || window.ClozeAnything;
-    const storageKey = runtime?.getInputStorageKey?.(
-      root,
-      root?.dataset.clozeInputIdentity || ""
-    );
-    const values = runtime?.readInputValues?.(storageKey) || {};
-    input.value = values[replacement.inputIndex] || "";
+    input.value = inputValues?.[replacement.inputIndex] || "";
     return input;
   }
 
-  function createInputReplacement(replacement, textNode) {
+  function createInputReplacement(replacement, textNode, inputValues) {
     if (textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg") {
       const mark = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
       mark.textContent = "...";
@@ -463,7 +456,7 @@
       return mark;
     }
 
-    return createInputElement(replacement);
+    return createInputElement(replacement, inputValues);
   }
 
   function createAnswerReplacement(replacement, textNode) {
@@ -479,7 +472,7 @@
     return mark;
   }
 
-  function positionSvgInput(anchor, replacement) {
+  function positionSvgInput(anchor, replacement, inputValues) {
     const container = anchor.closest(".mermaid");
     if (!container) return;
 
@@ -487,7 +480,7 @@
     let input = [...container.querySelectorAll(".cloze-anything-mermaid-input")]
       .find((candidate) => candidate.dataset.clozeInputIndex === String(replacement.inputIndex));
     if (!input) {
-      input = createInputElement(replacement);
+      input = createInputElement(replacement, inputValues);
       input.classList.add("cloze-anything-mermaid-input");
       input.style.position = "absolute";
       input.style.zIndex = "2";
@@ -575,7 +568,7 @@
     if (clampToCell) clampInputToCell(element);
   }
 
-  function fitMermaidInputs(container, replacements) {
+  function fitMermaidInputs(container, replacements, inputValues) {
     const inputReplacements = new Map(
       replacements
         .filter((replacement) => replacement.kind === "input")
@@ -584,7 +577,7 @@
 
     for (const anchor of container.querySelectorAll("[data-cloze-input-anchor-index]")) {
       const replacement = inputReplacements.get(anchor.getAttribute("data-cloze-input-anchor-index"));
-      if (replacement) positionSvgInput(anchor, replacement);
+      if (replacement) positionSvgInput(anchor, replacement, inputValues);
     }
     for (const input of container.querySelectorAll(".cloze-anything-input:not(.cloze-anything-mermaid-input)")) {
       fitMermaidLabelContent(input, true);
@@ -597,6 +590,17 @@
     for (const foreignObject of answerForeignObjects) {
       fitMermaidLabelContent(foreignObject.querySelector(".cloze-anything-input-answer"));
     }
+  }
+
+  function readInputValuesSnapshot() {
+    const root = document.getElementById("cloze");
+    if (!root || root.dataset.clozeInput !== "true") return {};
+    const runtime = globalThis.ClozeAnything || window.ClozeAnything;
+    const storageKey = runtime?.getInputStorageKey?.(
+      root,
+      root?.dataset.clozeInputIdentity || ""
+    );
+    return runtime?.readInputValues?.(storageKey) || {};
   }
 
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {
@@ -628,6 +632,7 @@
       theme: darkMode ? "dark" : "base",
       flowchart: { useMaxWidth: !isNarrowViewport, htmlLabels: true }
     });
+    const inputValues = readInputValuesSnapshot();
 
     for (const codeBlock of codeBlocks) {
       if (codeBlock.dataset.mermaidRendered === "true") continue;
@@ -646,8 +651,12 @@
       try {
         const result = await mermaid.render(renderId, source);
         if (!result?.svg || !result.svg.includes("<svg")) throw new Error("Mermaid returned invalid SVG");
+        if (!parent?.isConnected || !codeBlock.isConnected || codeBlock.parentElement !== parent) {
+          cleanupMermaidArtifacts(container, renderId);
+          continue;
+        }
         container.innerHTML = result.svg;
-        const replacedTexts = replaceTextTokens(container, clozeReplacements, darkMode);
+        const replacedTexts = replaceTextTokens(container, clozeReplacements, darkMode, inputValues);
         const fallbackTexts = clozeTexts.filter((text) => !replacedTexts.has(text));
         if (fallbackTexts.length) highlightClozeText(container, fallbackTexts, darkMode);
 
@@ -662,7 +671,7 @@
       const svg = container.querySelector("svg");
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
-      fitMermaidInputs(container, clozeReplacements);
+      fitMermaidInputs(container, clozeReplacements, inputValues);
     }
   }
 
