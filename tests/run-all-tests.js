@@ -7,55 +7,22 @@
  *   - Run all test suites and report results
  */
 
-import { spawn } from 'child_process';
+import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { DEFAULT_CHILD_TIMEOUT_MS, runChildProcess } from './run-child-process.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const testsDir = path.resolve(__dirname);
 
-const tests = [
-  'test-import-paths.js',
-  'test-deployment-config.js',
-  'test-cloze-anything-block-content.js',
-  'test-cloze-anything-marker-alias.js',
-  'test-cloze-anything-profile.js',
-  'test-cloze-anything-input.js',
-  'test-tf-cloze-runtime-contract.js',
-  'test-audio-autoplay-contract.js',
-  'test-audio-replay-template-imports.js',
-  'test-tf-obsidian-audio-contract.js',
-  'test-tf-obsidian-mobile-answer-anchor.js',
-  'test-context-highlighter-contract.js',
-  'test-pronunciation-tooltips-contract.js',
-  'test-module-exports.js',
-  'test-separators-contract.js',
-  'test-shared-script-exports.js',
-  'test-mermaid-renderer-contract.js',
-  'test-tf-obsidian-mermaid-ownership.js',
-  'test-tf-sideq-mermaid-contract.js',
-  'test-mermaid-renderer-runtime.js',
-  'test-matching-auto-mount-contract.js',
-  'test-tf-obsidian-link-contract.js',
-  'test-wavesurfer-player-contract.js',
-  'test-wavesurfer-waveform-source-contract.js',
-  'test-wavesurfer-demand-load-contract.js',
-  'test-wavesurfer-timestamp-contract.js',
-  'test-wavesurfer-mobile-contract.js',
-  'test-wavesurfer-lifecycle-contract.js',
-  'test-wavesurfer-reinit-contract.js',
-  'test-wavesurfer-first-render-contract.js',
-  'test-german-vocab-word-wave-contract.js',
-  'test-german-vocab-audio-contract.js',
-  'test-german-vocab-note-links-contract.js',
-  'test-front-hint-shortcuts.js',
-  'test-hint-reveal-keyboard-contract.js',
-  'test-shared-lifecycle-contract.js',
-  'test-german-vocab-listening-gate-contract.js',
-  'test-wavesurfer-active-dom-contract.js',
-  'test-template-ownership-contract.js'
-];
+const tests = fs.readdirSync(testsDir)
+  .filter((file) => /^test-.*\.js$/.test(file))
+  .sort();
+const configuredTimeoutMs = Number(process.env.TEST_CHILD_TIMEOUT_MS);
+const childTimeoutMs = Number.isFinite(configuredTimeoutMs) && configuredTimeoutMs > 0
+  ? configuredTimeoutMs
+  : DEFAULT_CHILD_TIMEOUT_MS;
 
 console.log('🧪 Running All Tests\n');
 console.log('='.repeat(60));
@@ -65,31 +32,20 @@ let passed = 0;
 let failed = 0;
 
 async function runTest(testFile) {
-  return new Promise((resolve) => {
-    const testPath = path.join(testsDir, testFile);
-    console.log(`\n📋 Running ${testFile}...\n`);
-    
-    const proc = spawn(process.execPath, [testPath], {
-      stdio: 'inherit',
-      windowsHide: true
-    });
-    
-    proc.on('close', (code) => {
-      if (code === 0) {
-        passed++;
-        resolve(true);
-      } else {
-        failed++;
-        resolve(false);
-      }
-    });
-    
-    proc.on('error', (err) => {
-      console.error(`Error running ${testFile}:`, err);
-      failed++;
-      resolve(false);
-    });
+  const testPath = path.join(testsDir, testFile);
+  console.log(`\n📋 Running ${testFile}...\n`);
+  const result = await runChildProcess({
+    command: process.execPath,
+    args: [testPath],
+    label: testFile,
+    timeoutMs: childTimeoutMs,
   });
+  if (!result.ok) {
+    console.error(`Error running ${testFile}:`, result.reason, result.error || '');
+  }
+  if (result.ok) passed++;
+  else failed++;
+  return result.ok;
 }
 
 async function runAllTests() {
@@ -97,22 +53,18 @@ async function runAllTests() {
     await runTest(test);
   }
 
-  await new Promise((resolve) => {
-    console.log('\n📋 Running Python unittest discovery...\n');
-    const proc = spawn(process.env.PYTHON || 'python', [
-      '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'
-    ], { stdio: 'inherit', windowsHide: true });
-    proc.on('close', (code) => {
-      if (code === 0) passed++;
-      else failed++;
-      resolve();
-    });
-    proc.on('error', (err) => {
-      console.error('Error running Python unittest discovery:', err);
-      failed++;
-      resolve();
-    });
+  console.log('\n📋 Running Python unittest discovery...\n');
+  const pythonResult = await runChildProcess({
+    command: process.env.PYTHON || 'python',
+    args: ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'],
+    label: 'Python unittest discovery',
+    timeoutMs: childTimeoutMs,
   });
+  if (!pythonResult.ok) {
+    console.error('Error running Python unittest discovery:', pythonResult.reason, pythonResult.error || '');
+  }
+  if (pythonResult.ok) passed++;
+  else failed++;
   
   console.log('\n' + '='.repeat(60));
   console.log('\n📊 Final Results:');

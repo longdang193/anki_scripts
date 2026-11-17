@@ -47,9 +47,11 @@ const processedPlaceholderMermaidStub = `
 `;
 
 const cleanupRegressionMermaidStub = `
+  globalThis.__mermaidRenderCount = 0;
   globalThis.mermaid = {
     initialize() {},
     render(id, source) {
+      globalThis.__mermaidRenderCount += 1;
       if (source.includes("FAIL")) return Promise.reject(new Error("synthetic render failure"));
       return Promise.resolve({
         svg: '<svg id="' + id + '" xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>Stable diagram</text></g></g></svg>'
@@ -410,6 +412,26 @@ async function run() {
       "re-running the renderer must preserve an already-rendered diagram"
     );
     await repeatedRenderPage.close();
+
+    const cachePage = await browser.newPage();
+    await cachePage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: cleanupRegressionMermaidStub });
+    });
+    const repeatedBlocks = Array.from({ length: 2 }, () => '<pre><code class="mermaid">flowchart LR; A[Stable]</code></pre>').join("");
+    const uniqueBlocks = Array.from({ length: 24 }, (_, index) => `<pre><code class="mermaid">flowchart LR; A[Unique ${index}]</code></pre>`).join("");
+    await setCard(cachePage, repeatedBlocks + uniqueBlocks);
+    await cachePage.addScriptTag({ content: renderer });
+    await cachePage.waitForFunction(() => document.querySelectorAll(".mermaid svg").length === 26);
+    assert.equal(
+      await cachePage.evaluate(() => globalThis.__mermaidRenderCount),
+      25,
+      "repeated static Mermaid diagrams must use the cache-hit path"
+    );
+    assert.ok(
+      await cachePage.evaluate(() => globalThis.__ankiMermaidRendererState.renderCache.size <= 16),
+      "static Mermaid cache must remain within its finite bound"
+    );
+    await cachePage.close();
 
     const retryPage = await browser.newPage();
     let retryRequests = 0;
