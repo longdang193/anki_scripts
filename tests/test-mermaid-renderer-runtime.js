@@ -1242,12 +1242,18 @@ async function run() {
       processedQuestionAnswerPage,
       `<div id="back"></div>
        <div class="clozed-content">
-         <div id="cloze-question-source"><pre><code class="hljs mermaid language-mermaid">flowchart LR; A[<span class="hljs-string">&quot;<span class="current-cloze">Gefühle</span>&quot;</span>]</code></pre><p>Contrast this with someone INSTARTc1::someone::INEND.</p></div>
+         <div id="cloze-question-source"><pre><code class="hljs mermaid language-mermaid">flowchart LR; A[<span class="hljs-string">&quot;<span class="current-cloze"><b>Gefühle</b></span>&quot;</span>]</code></pre><p>Contrast this with someone INSTARTc1::someone::INEND.</p></div>
          <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="processed-question-answer" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Contrast this with someone INSTARTc1::best::INEND.</p></div></div>
          <div id="cloze-input-review"></div>
        </div>`
     );
     await processedQuestionAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    await processedQuestionAnswerPage.waitForSelector("#cloze-question-source .cloze-anything-input-answer");
+    assert.equal(
+      await processedQuestionAnswerPage.locator("#cloze-question-source .current-cloze b").textContent(),
+      "Gefühle",
+      "processed cloze normalization must preserve formatted answer content"
+    );
     await processedQuestionAnswerPage.addScriptTag({ content: renderer });
     await processedQuestionAnswerPage.waitForSelector("#cloze-question-source .mermaid svg");
     assert.equal(

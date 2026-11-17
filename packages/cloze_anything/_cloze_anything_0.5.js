@@ -119,12 +119,25 @@
     const currentClozes = [...container.querySelectorAll('.current-cloze')];
     if (!currentClozes.length) return source;
 
-    currentClozes.forEach(element => {
-      element.replaceWith(document.createTextNode(
-        `INSTARTc${currentClozeNum}::${element.innerHTML}::INEND`
-      ));
-    });
-    return container.innerHTML;
+    const replacements = [];
+    let tokenIndex = 0;
+    for (const element of currentClozes) {
+      let token;
+      do {
+        token = `\uE000cloze-anything-${currentClozeNum}-${tokenIndex++}\uE001`;
+      } while (String(source).includes(token));
+      replacements.push({ token, content: element.innerHTML });
+      element.replaceWith(document.createTextNode(token));
+    }
+
+    let normalizedSource = container.innerHTML;
+    for (const { token, content } of replacements) {
+      normalizedSource = normalizedSource.replaceAll(
+        token,
+        `INSTARTc${currentClozeNum}::${content}::INEND`
+      );
+    }
+    return normalizedSource;
   }
 
   function normalizeInputIdentity(value) {
