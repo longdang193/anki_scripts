@@ -112,6 +112,7 @@
 
   function normalizeProcessedClozeSource(source, currentClozeNum) {
     if (typeof document === 'undefined') return source;
+    if (!String(source).includes('current-cloze')) return source;
 
     const container = document.createElement('div');
     container.innerHTML = source;
