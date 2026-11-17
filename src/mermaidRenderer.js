@@ -280,6 +280,21 @@
     element.style.setProperty("white-space", "nowrap", "important");
   }
 
+  function setAnswerStyle(element) {
+    const isCorrect = element.classList.contains("cloze-anything-input-answer--correct");
+    const isIncorrect = element.classList.contains("cloze-anything-input-answer--incorrect");
+    if (!isCorrect && !isIncorrect) return;
+
+    const color = isCorrect ? "#16a34a" : "#dc2626";
+    element.style.setProperty("color", color, "important");
+    element.style.setProperty("fill", color, "important");
+    element.style.setProperty(
+      "text-decoration",
+      isIncorrect ? "line-through" : "none",
+      "important"
+    );
+  }
+
   function cleanupMermaidArtifacts(container, renderId) {
     if (container?.isConnected) container.remove();
 
@@ -377,7 +392,9 @@
               element.textContent = replacement.text;
               return element;
             })();
-        if (replacement.kind === "placeholder") {
+        if (replacement.kind === "answer") {
+          setAnswerStyle(mark);
+        } else if (replacement.kind === "placeholder") {
           mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
           setPlaceholderStyle(mark, darkMode);
         } else if (replacement.kind !== "input" && replacement.highlight !== false) {
