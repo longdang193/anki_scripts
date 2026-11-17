@@ -63,14 +63,14 @@ behavior.
 
 **Objective:**
 
-Establish a reproducible baseline and decision record for WaveSurfer loading
-and Mermaid cache retention.
+Establish two independent, reproducible baselines and decision records: one
+for WaveSurfer loading and one for Mermaid cache retention.
 
 **Scope:**
 
 Supported desktop and Android runtime surfaces when available, existing
 WaveSurfer and Mermaid test/runtime paths, and a short durable measurement
-record.
+record with separate WaveSurfer and Mermaid evidence tracks.
 
 **Dependencies:**
 
@@ -78,8 +78,9 @@ None.
 
 **Durable sequencing:**
 
-Complete the baseline before changing the WaveSurfer loading policy or
-deciding to retain the Mermaid static cache.
+Complete each evidence track before changing its corresponding policy. Missing
+WaveSurfer/Android evidence must not block a supportable Mermaid decision, and
+missing Mermaid-runtime evidence must not block test-runner or WaveSurfer work.
 
 **Constraints / decisions:**
 
@@ -95,8 +96,10 @@ evidence as incomplete instead of extrapolating from desktop or source tests.
 - Evidence records Mermaid cache reuse, retained DOM/heap trend, duplicate-ID
   or fragment-reference behavior, and representative render timing where the
   runtime permits.
-- The record states the threshold and rationale used to keep/remove the cache
-  and keep/change eager loading.
+- The Mermaid track states the threshold and rationale used to keep/remove the
+  cache.
+- The WaveSurfer track states the threshold and rationale used to keep/change
+  eager loading.
 
 **Verification:**
 
@@ -156,15 +159,18 @@ timeouts, and forced-kill fallbacks must settle once.
 
 - Run focused timeout, descendant-cleanup, spawn-error, and CWD-independence
   contracts on available platforms.
+- Record each supported but unavailable host as incomplete and escalate it;
+  do not claim cross-platform acceptance from one host's evidence.
 - Run the complete JavaScript/Python aggregate runner and compare discovered,
   executed, passed, and failed counts.
 - Confirm unrelated worktree changes remain unmodified and unstaged.
 
 **Stop / escalation conditions:**
 
-Stop if a supported host cannot provide bounded descendant cleanup or if a
-platform-specific fallback would require a new supervisor or weaken the
-aggregate exit contract.
+Stop if a supported host cannot provide bounded descendant cleanup, if required
+host evidence is unavailable and the owner has not accepted an incomplete
+cross-platform result, or if a platform-specific fallback would require a new
+supervisor or weaken the aggregate exit contract.
 
 ## Task C
 
@@ -180,7 +186,7 @@ tests.
 
 **Dependencies:**
 
-Task A.
+Task A — Mermaid evidence track only.
 
 **Durable sequencing:**
 
@@ -233,7 +239,7 @@ behavior.
 
 **Dependencies:**
 
-Task A.
+Task A — WaveSurfer evidence track only.
 
 **Durable sequencing:**
 
@@ -249,9 +255,10 @@ Retain one loading owner, existing play-time fallback, generation cancellation,
 
 **Acceptance:**
 
-- The selected policy is recorded with baseline and post-change measurements,
-  or the work is explicitly incomplete where required runtime evidence is
-  unavailable.
+- If eager loading is retained, the selected policy is recorded with baseline
+  measurements and the decision rationale. If policy changes, record both
+  baseline and post-change measurements. Mark the result incomplete where
+  required runtime evidence is unavailable.
 - No-play media work, first-play latency, card-flip p50/p95, cancellation,
   and file-backed behavior meet the recorded decision threshold.
 - Existing playback and focused WaveSurfer tests remain green.
@@ -282,3 +289,24 @@ Stop for an owner decision if the required first-play readiness threshold is
 - Accept only when each approved outcome has fresh evidence on the current
   revision; otherwise return the specific incomplete condition for owner
   decision.
+
+# Execution record
+
+- Revision: `5101558e478b7350218c418c754104b55d079014`.
+- Task B completed on Windows: the timeout fixture covers parent/grandchild
+  cleanup, POSIX process groups are terminated together, Windows tree-kill is
+  bounded, Python discovery uses the repository root, and settlement remains
+  single-shot. Cross-platform host evidence is incomplete because no supported
+  non-Windows host was available in this execution.
+- Task C completed: the static Mermaid DOM cache was removed rather than
+  retained. Real-Mermaid repeated-diagram coverage proves unique SVG IDs, and
+  the focused runtime/contract tests pass without changing cloze, geometry,
+  theme, or cancellation ownership.
+- Task D remains correctness-only and intentionally keeps the existing eager
+  WaveSurfer policy. No Android runtime or measured latency/resource harness
+  was available, so no demand-loading claim is made and performance acceptance
+  remains incomplete pending owner-provided first-play thresholds and device
+  evidence.
+- Fresh verification: focused runner and Mermaid tests pass; the complete
+  aggregate suite passes with 44 JavaScript/Python test entries and 0 errors;
+  `git diff --check` passes.

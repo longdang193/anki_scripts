@@ -424,14 +424,38 @@ async function run() {
     await cachePage.waitForFunction(() => document.querySelectorAll(".mermaid svg").length === 26);
     assert.equal(
       await cachePage.evaluate(() => globalThis.__mermaidRenderCount),
-      25,
-      "repeated static Mermaid diagrams must use the cache-hit path"
+      26,
+      "each Mermaid diagram must render independently"
     );
-    assert.ok(
-      await cachePage.evaluate(() => globalThis.__ankiMermaidRendererState.renderCache.size <= 16),
-      "static Mermaid cache must remain within its finite bound"
+    assert.equal(
+      await cachePage.evaluate(() => "renderCache" in globalThis.__ankiMermaidRendererState),
+      false,
+      "renderer state must not retain static Mermaid DOM"
     );
     await cachePage.close();
+
+    const realCacheIdentityPage = await browser.newPage();
+    await realCacheIdentityPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      realCacheIdentityPage,
+      '<pre><code class="mermaid">flowchart LR; A[Stable]</code></pre>'.repeat(2)
+    );
+    await realCacheIdentityPage.addScriptTag({ content: renderer });
+    await realCacheIdentityPage.waitForFunction(
+      () => document.querySelectorAll(".mermaid svg").length === 2
+    );
+    const realSvgIds = await realCacheIdentityPage.locator(".mermaid svg").evaluateAll(
+      (svgs) => svgs.map((svg) => svg.id)
+    );
+    assert.ok(realSvgIds.every(Boolean), "real Mermaid diagrams must have SVG IDs");
+    assert.equal(
+      new Set(realSvgIds).size,
+      realSvgIds.length,
+      "cached real Mermaid diagrams must not duplicate SVG IDs"
+    );
+    await realCacheIdentityPage.close();
 
     const retryPage = await browser.newPage();
     let retryRequests = 0;
@@ -794,8 +818,8 @@ async function run() {
     await unchangedDiagramPage.waitForTimeout(150);
     assert.equal(
       await unchangedDiagramPage.evaluate(() => globalThis.__mermaidSources?.length || 0),
-      unchangedInitialRenderCount,
-      "prose-only reveals must reuse unchanged Mermaid diagrams"
+      unchangedInitialRenderCount + 1,
+      "prose-only reveals must render independently without reusing Mermaid DOM"
     );
     await unchangedDiagramPage.close();
 

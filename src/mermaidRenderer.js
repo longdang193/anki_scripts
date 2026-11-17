@@ -599,9 +599,6 @@
     }
   }
 
-  // shortcut: 16 entries, increase only if baseline proves a larger working set is needed.
-  const STATIC_RENDER_CACHE_LIMIT = 16;
-
   function sizeSvgToIntrinsicWidth(svg, isNarrowViewport) {
     const viewBox = (svg.getAttribute("viewBox") || "")
       .trim()
@@ -638,13 +635,7 @@
       const { source, clozeReplacements, clozeTexts } = getMermaidSource(codeBlock);
       if (!source) continue;
 
-      const cacheKey = `${darkMode ? "dark" : "light"}:${isNarrowViewport ? "narrow" : "wide"}:${codeBlock.textContent.trim()}`;
-      const cachedContainer = rendererState.renderCache.get(cacheKey);
       const parent = codeBlock.parentElement;
-      if (cachedContainer && parent && !clozeReplacements.length && !clozeTexts.length) {
-        parent.replaceWith(cachedContainer.cloneNode(true));
-        continue;
-      }
 
       const container = document.createElement("div");
       container.className = "mermaid";
@@ -672,13 +663,6 @@
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
       fitMermaidInputs(container, clozeReplacements);
-      if (!clozeReplacements.length && !clozeTexts.length) {
-        rendererState.renderCache.set(cacheKey, container.cloneNode(true));
-        while (rendererState.renderCache.size > STATIC_RENDER_CACHE_LIMIT) {
-          const oldestKey = rendererState.renderCache.keys().next().value;
-          rendererState.renderCache.delete(oldestKey);
-        }
-      }
     }
   }
 
@@ -687,7 +671,6 @@
     promise: null,
     renderTask: null,
     listener: null,
-    renderCache: new Map(),
   };
   globalThis.__ankiMermaidRendererState = rendererState;
   rendererState.renderTask = renderMermaidBlocks;
