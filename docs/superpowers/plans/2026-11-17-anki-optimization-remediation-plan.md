@@ -310,3 +310,6 @@ Stop for an owner decision if the required first-play readiness threshold is
 - Fresh verification: focused runner and Mermaid tests pass; the complete
   aggregate suite passes with 44 JavaScript/Python test entries and 0 errors;
   `git diff --check` passes.
+- Deployment verification: `tools/deploy-media.ps1 mermaid` copied the changed
+  Mermaid and shared scripts to the requested Anki `collection.media`; source
+  and destination SHA-256 hashes match for the deployed files.
