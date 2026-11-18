@@ -62,10 +62,12 @@ class MermaidTemplatePatcherTests(unittest.TestCase):
     def test_source_templates_are_loaded_from_note_type_config(self):
         templates = load_source_templates(MODEL_NAME)
 
-        self.assertEqual(len(templates), 13)
+        self.assertEqual(len(templates), 15)
         self.assertIn("TF_clozeanything1", templates)
         self.assertIn("TF_clozeanything2", templates)
         self.assertIn("TF_clozeanything3", templates)
+        self.assertIn("TF_reversed_clozeanything4", templates)
+        self.assertIn("TF_reversed_clozeanything5", templates)
         self.assertIn("TF_sideQ_clozeanything2", templates)
         self.assertIn("TF_sideQ_clozeanything3", templates)
         self.assertIn("{{edit:Q}}", templates["TF_clozeanything1"]["Front"])

@@ -53,6 +53,8 @@ const reversedSharedClozeTemplates = new Set([
   'TF_reversed_clozeanything1_01_front.html',
   'TF_reversed_clozeanything2_01_front.html',
   'TF_reversed_clozeanything3_01_front.html',
+  'TF_reversed_clozeanything4_01_front.html',
+  'TF_reversed_clozeanything5_01_front.html',
   'TF_reversed_clozeanything1_02_back.html',
 ]);
 

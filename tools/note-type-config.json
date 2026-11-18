@@ -694,6 +694,14 @@
         {
           "name": "side_Q_cloze3",
           "ord": 34
+        },
+        {
+          "name": "reversed_4",
+          "ord": 35
+        },
+        {
+          "name": "reversed_5",
+          "ord": 36
         }
       ],
       "templates": [
@@ -715,6 +723,16 @@
         {
           "template_name": "TF-reversed-clozeanything3",
           "front_template": "TF_reversed_clozeanything3_01_front.html",
+          "back_template": "TF_reversed_clozeanything1_02_back.html"
+        },
+        {
+          "template_name": "TF_reversed_clozeanything4",
+          "front_template": "TF_reversed_clozeanything4_01_front.html",
+          "back_template": "TF_reversed_clozeanything1_02_back.html"
+        },
+        {
+          "template_name": "TF_reversed_clozeanything5",
+          "front_template": "TF_reversed_clozeanything5_01_front.html",
           "back_template": "TF_reversed_clozeanything1_02_back.html"
         },
         {

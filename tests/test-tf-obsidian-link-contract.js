@@ -9,12 +9,16 @@ const frontTemplates = [
   ["TF_clozeanything1_01_front.html", "Q"],
   ["TF_reversed_clozeanything1_01_front.html", "Q"],
   ["TF_reversed_clozeanything2_01_front.html", "Q"],
+  ["TF_reversed_clozeanything4_01_front.html", "Q"],
+  ["TF_reversed_clozeanything5_01_front.html", "Q"],
 ];
 const tfBannerFrontTemplates = [
   "TF_clozeanything1_01_front.html",
   "TF_reversed_clozeanything1_01_front.html",
   "TF_reversed_clozeanything2_01_front.html",
   "TF_reversed_clozeanything3_01_front.html",
+  "TF_reversed_clozeanything4_01_front.html",
+  "TF_reversed_clozeanything5_01_front.html",
 ];
 const sideQFrontTemplates = [
   ["TF_SideQ-clozeanything1_01_front.html", "side_Q"],
@@ -96,12 +100,16 @@ for (const [name, field] of clozeVariantFrontTemplates) {
   }
 }
 
-assert.match(read("TF_reversed_clozeanything1_01_front.html"), /\{\{edit:A\}\}/,
-  "reversed cloze front behavior remains unchanged by the non-reversed change");
-assert.match(read("TF_reversed_clozeanything2_01_front.html"), /\{\{edit:A\}\}/,
-  "TF-reversed-clozeanything2 front must continue rendering A");
-assert.match(read("TF_reversed_clozeanything3_01_front.html"), /\{\{edit:A\}\}/,
-  "TF-reversed-clozeanything3 front must continue rendering A");
+for (const name of [
+  "TF_reversed_clozeanything1_01_front.html",
+  "TF_reversed_clozeanything2_01_front.html",
+  "TF_reversed_clozeanything3_01_front.html",
+  "TF_reversed_clozeanything4_01_front.html",
+  "TF_reversed_clozeanything5_01_front.html",
+]) {
+  assert.match(read(name), /\{\{edit:A\}\}/,
+    `${name} must render A on the reversed front`);
+}
 
 for (const name of backTemplates) {
   const template = read(name);
@@ -131,17 +139,42 @@ for (const [frontName, backName, field] of matchingTemplates) {
     `${backName} must load the matching back script`);
 }
 
-assert.match(read("TF_reversed_clozeanything3_01_front.html"), /\{\{#reversed_3\}\}/,
-  "TF-reversed-clozeanything3 front must use reversed_3");
-assert.match(read("TF_reversed_clozeanything3_02_back.html"), /\{\{edit:A\}\}/,
-  "TF-reversed-clozeanything3 back must render the answer");
+for (const [name, field] of [
+  ["TF_reversed_clozeanything1_01_front.html", "reversed"],
+  ["TF_reversed_clozeanything2_01_front.html", "reversed_2"],
+  ["TF_reversed_clozeanything3_01_front.html", "reversed_3"],
+  ["TF_reversed_clozeanything4_01_front.html", "reversed_4"],
+  ["TF_reversed_clozeanything5_01_front.html", "reversed_5"],
+]) {
+  assert.match(read(name), new RegExp(`\\{\\{#${field}\\}\\}`),
+    `${name} must use ${field}`);
+}
+assert.match(read("TF_reversed_clozeanything1_02_back.html"), /\{\{edit:A\}\}/,
+  "reversed cloze back must render the answer");
 
 const config = JSON.parse(fs.readFileSync(path.join(rootDir, "tools", "note-type-config.json"), "utf8"));
 const tfObsidian = Object.values(config.note_types).find(({ name }) => name === "T-F_Obsidian-v2");
 assert.ok(tfObsidian, "T-F_Obsidian-v2 must be configured");
-for (const field of ["Q_cloze2", "Q_cloze3", "side_Q_cloze2", "side_Q_cloze3"]) {
+for (const field of [
+  "reversed_4",
+  "reversed_5",
+  "Q_cloze2",
+  "Q_cloze3",
+  "side_Q_cloze2",
+  "side_Q_cloze3",
+]) {
   assert.ok(tfObsidian.fields.some((definition) => definition.name === field),
     `T-F_Obsidian-v2 must define ${field}`);
+}
+for (const template of [
+  ["TF_reversed_clozeanything4", "TF_reversed_clozeanything4_01_front.html", "TF_reversed_clozeanything1_02_back.html"],
+  ["TF_reversed_clozeanything5", "TF_reversed_clozeanything5_01_front.html", "TF_reversed_clozeanything1_02_back.html"],
+]) {
+  assert.deepEqual(
+    tfObsidian.templates.find(({ template_name }) => template_name === template[0]),
+    { template_name: template[0], front_template: template[1], back_template: template[2] },
+    `${template[0]} must be configured with its canonical files`
+  );
 }
 for (const template of [
   ["TF_clozeanything2", "TF_clozeanything2_01_front.html", "TF_clozeanything2_02_back.html"],

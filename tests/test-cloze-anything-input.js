@@ -276,6 +276,27 @@ assert.deepEqual([...mobileStorageData.keys()], []);
 delete window.matchMedia;
 delete window.localStorage;
 
+const inputFrontTemplates = [
+  'TF_clozeanything1_01_front.html',
+  'TF_reversed_clozeanything1_01_front.html',
+  'TF_reversed_clozeanything2_01_front.html',
+  'TF_reversed_clozeanything3_01_front.html',
+  'TF_reversed_clozeanything4_01_front.html',
+  'TF_reversed_clozeanything5_01_front.html'
+];
+const inputTemplates = new Set([
+  ...inputFrontTemplates,
+  'TF_clozeanything1_02_back.html',
+  'TF_reversed_clozeanything1_02_back.html'
+]);
+for (const template of inputFrontTemplates) {
+  const sourceText = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', template), 'utf8');
+  assert.match(sourceText, /data-cloze-input="true"/,
+    `${template} must enable ClozeAnything input mode`);
+  assert.match(sourceText, /data-cloze-input-id="\{\{nodeid\}\}"/,
+    `${template} must persist input state by note identity`);
+}
+
 const front = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_01_front.html'), 'utf8');
 const back = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_02_back.html'), 'utf8');
 assert.match(front, /data-cloze-input="true"/);
@@ -291,10 +312,10 @@ assert.ok(back.indexOf('id="boolContainer"') < back.indexOf('id="cloze-input-rev
 
 const tfDir = path.join(rootDir, 'note_types', 'TF');
 for (const template of fs.readdirSync(tfDir).filter(file => file.endsWith('.html'))) {
-  if (template === 'TF_clozeanything1_01_front.html' || template === 'TF_clozeanything1_02_back.html') continue;
+  if (inputTemplates.has(template)) continue;
   const sourceText = fs.readFileSync(path.join(tfDir, template), 'utf8');
   assert.doesNotMatch(sourceText, /data-cloze-input="true"/,
-    `${template} must remain outside the TF1 input pilot`);
+    `${template} must remain outside the configured input templates`);
 }
 
 console.log('ClozeAnything inline input contract tests passed');
