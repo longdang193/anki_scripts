@@ -301,7 +301,8 @@ const front = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozean
 const back = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_02_back.html'), 'utf8');
 assert.match(front, /data-cloze-input="true"/);
 assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
-assert.match(back, /id="cloze-question-source">\{\{edit:Q\}\}/);
+assert.match(back, /id="cloze-question-source" class="tf-matching-hidden">\{\{edit:Q\}\}/,
+  'the ClozeAnything question source must stay available to the runtime but hidden from the answer display');
 assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
 assert.match(back, /data-cloze-input-review="#cloze-question-source"/);
 assert.match(back, /\{\{#A\}\}\{\{edit:A\}\}\{\{\/A\}\}/);
