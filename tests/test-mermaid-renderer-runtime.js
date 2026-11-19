@@ -228,7 +228,37 @@ async function run() {
       /<br\s*\/?\s*>/i,
       "back-side Mermaid labels must not show literal break tags"
     );
+    assert.equal(
+      await backBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text").evaluate((mark) => {
+        const foreignObject = mark.closest("foreignObject");
+        return !foreignObject || foreignObject.getBoundingClientRect().bottom >= mark.getBoundingClientRect().bottom;
+      }),
+      true,
+      "back-side Mermaid cloze text must remain inside its measured label"
+    );
     await backBreakTagPage.close();
+
+    const sequenceBackBreakTagPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await sequenceBackBreakTagPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      sequenceBackBreakTagPage,
+      '<div id="back"><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">sequenceDiagram\nAlice-&gt;&gt;Bob: INSTARTc2::one&lt;br&gt;two&lt;br/&gt;three&lt;br /&gt;four::INEND</code></pre></div></div>'
+    );
+    await sequenceBackBreakTagPage.addScriptTag({ content: renderer });
+    await sequenceBackBreakTagPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await sequenceBackBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text tspan").count(),
+      4,
+      "back-side SVG cloze break tags must become separate Mermaid text lines"
+    );
+    assert.doesNotMatch(
+      await sequenceBackBreakTagPage.locator(".mermaid").innerText(),
+      /<br\s*\/?\s*>/i,
+      "back-side SVG Mermaid labels must not show literal break tags"
+    );
+    await sequenceBackBreakTagPage.close();
 
     const processedPlaceholderPage = await browser.newPage();
     await processedPlaceholderPage.route("**/_mermaid.min.js", async (route) => {

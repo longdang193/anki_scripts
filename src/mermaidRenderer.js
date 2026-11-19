@@ -62,9 +62,27 @@
   }
 
   function appendMermaidVisibleText(element, text) {
-    for (const part of String(text).split(/(<br\s*\/?\s*>)/gi)) {
-      if (/^<br\s*\/?\s*>$/i.test(part) && element.namespaceURI !== "http://www.w3.org/2000/svg") {
-        element.appendChild(document.createElement("br"));
+    const parts = String(text).split(/(<br\s*\/?\s*>)/gi);
+    const isSvg = element.namespaceURI === "http://www.w3.org/2000/svg";
+    const hasBreak = parts.some((part) => /^<br\s*\/?\s*>$/i.test(part));
+    if (isSvg && hasBreak) {
+      const x = element.getAttribute("x") || element.parentElement?.getAttribute("x") || element.closest("text")?.getAttribute("x");
+      let lineIndex = 0;
+      for (const part of parts) {
+        if (/^<br\s*\/?\s*>$/i.test(part)) continue;
+        if (!part) continue;
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+        if (x) line.setAttribute("x", x);
+        if (lineIndex > 0) line.setAttribute("dy", "1.2em");
+        line.textContent = part;
+        element.appendChild(line);
+        lineIndex += 1;
+      }
+      return;
+    }
+    for (const part of parts) {
+      if (/^<br\s*\/?\s*>$/i.test(part)) {
+        if (!isSvg) element.appendChild(document.createElement("br"));
       } else if (part) {
         element.appendChild(document.createTextNode(part));
       }
@@ -689,6 +707,9 @@
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
       fitMermaidInputs(container, clozeReplacements, inputValues);
+      for (const mark of container.querySelectorAll(".anki-mermaid-cloze-text")) {
+        fitMermaidLabelContent(mark);
+      }
     }
   }
 
