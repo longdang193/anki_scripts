@@ -61,12 +61,12 @@
       .join("");
   }
 
-  function appendMermaidVisibleText(element, text) {
+  function appendMermaidVisibleText(element, text, anchor = null) {
     const parts = String(text).split(/(<br\s*\/?\s*>)/gi);
     const isSvg = element.namespaceURI === "http://www.w3.org/2000/svg";
     const hasBreak = parts.some((part) => /^<br\s*\/?\s*>$/i.test(part));
     if (isSvg && hasBreak) {
-      const x = element.getAttribute("x") || element.parentElement?.getAttribute("x") || element.closest("text")?.getAttribute("x");
+      const x = element.getAttribute("x") || anchor?.getAttribute("x") || anchor?.parentElement?.getAttribute("x") || element.parentElement?.getAttribute("x") || element.closest("text")?.getAttribute("x");
       let lineIndex = 0;
       for (const part of parts) {
         if (/^<br\s*\/?\s*>$/i.test(part)) continue;
@@ -91,7 +91,7 @@
 
   function createBackClozeReplacement(content) {
     return {
-      sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(content)}${mermaidLayoutMarker}`,
+      sourceToken: `${mermaidLayoutMarker}${encodeMermaidVisibleText(content)}${mermaidLayoutMarker}`,
       token: `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`,
       text: content,
       highlight: true,
@@ -406,6 +406,7 @@
       const textNodes = [];
       while (walker.nextNode()) textNodes.push(walker.currentNode);
 
+      let replaced = false;
       for (const textNode of textNodes) {
         const value = textNode.nodeValue || "";
         const tokens = [replacement.token, replacement.sourceToken].filter(Boolean);
@@ -428,7 +429,7 @@
               const element = tagName === "tspan"
                 ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
                 : document.createElement("span");
-              appendMermaidVisibleText(element, replacement.text);
+              appendMermaidVisibleText(element, replacement.text, textNode.parentElement);
               return element;
             })();
         if (replacement.kind === "answer") {
@@ -447,7 +448,62 @@
         textNode.parentNode.replaceChild(fragment, textNode);
         if (replacement.kind !== "input" && replacement.kind !== "answer") centerClozeLabel(mark);
         if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
+        replaced = true;
         break;
+      }
+      if (replaced) continue;
+
+      const marker = mermaidLayoutMarker;
+      let startNode = null;
+      let startOffset = -1;
+      let endNode = null;
+      let endOffset = -1;
+      for (const textNode of textNodes) {
+        const start = (textNode.nodeValue || "").indexOf(marker);
+        if (start >= 0) {
+          startNode = textNode;
+          startOffset = start;
+          break;
+        }
+      }
+      if (!startNode) continue;
+
+      const startIndex = textNodes.indexOf(startNode);
+      for (let index = startIndex; index < textNodes.length; index += 1) {
+        const textNode = textNodes[index];
+        const end = (textNode.nodeValue || "").indexOf(marker, index === startIndex ? startOffset + marker.length : 0);
+        if (end >= 0) {
+          endNode = textNode;
+          endOffset = end;
+          break;
+        }
+      }
+      if (!endNode) continue;
+
+      const range = document.createRange();
+      range.setStart(startNode, startOffset);
+      range.setEnd(endNode, endOffset + marker.length);
+      const anchor = startNode.parentElement;
+      const tagName = anchor?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
+      const mark = tagName === "tspan"
+        ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
+        : document.createElement("span");
+      appendMermaidVisibleText(mark, replacement.text, anchor);
+      if (replacement.kind === "answer") {
+        setAnswerStyle(mark);
+      } else if (replacement.kind === "placeholder") {
+        mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
+        setPlaceholderStyle(mark, darkMode);
+      } else if (replacement.kind !== "input" && replacement.highlight !== false) {
+        mark.setAttribute("class", "anki-mermaid-cloze-text");
+        setHighlightStyle(mark, darkMode);
+      }
+      range.deleteContents();
+      range.insertNode(mark);
+      if (replacement.kind !== "input" && replacement.kind !== "answer") centerClozeLabel(mark);
+      if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
+      for (const textElement of container.querySelectorAll("text.messageText")) {
+        if (!textElement.textContent.trim()) textElement.remove();
       }
     }
 
@@ -707,9 +763,6 @@
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
       fitMermaidInputs(container, clozeReplacements, inputValues);
-      for (const mark of container.querySelectorAll(".anki-mermaid-cloze-text")) {
-        fitMermaidLabelContent(mark);
-      }
     }
   }
 

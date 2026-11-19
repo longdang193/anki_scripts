@@ -231,10 +231,13 @@ async function run() {
     assert.equal(
       await backBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text").evaluate((mark) => {
         const foreignObject = mark.closest("foreignObject");
-        return !foreignObject || foreignObject.getBoundingClientRect().bottom >= mark.getBoundingClientRect().bottom;
+        const cell = mark.closest(".node")?.querySelector("rect, polygon, path");
+        const markBottom = mark.getBoundingClientRect().bottom;
+        return (!foreignObject || foreignObject.getBoundingClientRect().bottom >= markBottom) &&
+          (!cell || cell.getBoundingClientRect().bottom >= markBottom);
       }),
       true,
-      "back-side Mermaid cloze text must remain inside its measured label"
+      "back-side Mermaid cloze text must remain inside its measured label and node"
     );
     await backBreakTagPage.close();
 
@@ -244,7 +247,7 @@ async function run() {
     });
     await setCard(
       sequenceBackBreakTagPage,
-      '<div id="back"><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">sequenceDiagram\nAlice-&gt;&gt;Bob: INSTARTc2::one&lt;br&gt;two&lt;br/&gt;three&lt;br /&gt;four::INEND</code></pre></div></div>'
+      '<div id="back"><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">sequenceDiagram\nAlice-&gt;&gt;Bob: INSTARTc2::one&lt;br&gt;two&lt;br/&gt;three&lt;br /&gt;four::INEND\nBob-&gt;&gt;Alice: Next</code></pre></div></div>'
     );
     await sequenceBackBreakTagPage.addScriptTag({ content: renderer });
     await sequenceBackBreakTagPage.waitForSelector(".mermaid svg");
@@ -252,6 +255,18 @@ async function run() {
       await sequenceBackBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text tspan").count(),
       4,
       "back-side SVG cloze break tags must become separate Mermaid text lines"
+    );
+    assert.deepEqual(
+      await sequenceBackBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text tspan").evaluateAll((lines) =>
+        [...new Set(lines.map((line) => line.getAttribute("x")))]
+      ),
+      ["174"],
+      "back-side SVG cloze lines must share the Mermaid message x coordinate"
+    );
+    assert.equal(
+      await sequenceBackBreakTagPage.locator(".mermaid text.messageText").getAttribute("y"),
+      "175",
+      "back-side SVG multiline cloze content must leave following messages below it"
     );
     assert.doesNotMatch(
       await sequenceBackBreakTagPage.locator(".mermaid").innerText(),
