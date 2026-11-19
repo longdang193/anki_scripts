@@ -61,6 +61,16 @@
       .join("");
   }
 
+  function appendMermaidVisibleText(element, text) {
+    for (const part of String(text).split(/(<br\s*\/?\s*>)/gi)) {
+      if (/^<br\s*\/?\s*>$/i.test(part) && element.namespaceURI !== "http://www.w3.org/2000/svg") {
+        element.appendChild(document.createElement("br"));
+      } else if (part) {
+        element.appendChild(document.createTextNode(part));
+      }
+    }
+  }
+
   function createBackClozeReplacement(content) {
     return {
       sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(content)}${mermaidLayoutMarker}`,
@@ -400,7 +410,7 @@
               const element = tagName === "tspan"
                 ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
                 : document.createElement("span");
-              element.textContent = replacement.text;
+              appendMermaidVisibleText(element, replacement.text);
               return element;
             })();
         if (replacement.kind === "answer") {

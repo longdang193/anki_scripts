@@ -208,6 +208,28 @@ async function run() {
     );
     await frontBreakTagPage.close();
 
+    const backBreakTagPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await backBreakTagPage.route("**/_mermaid.min.js", async (route) => {
+      await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
+    });
+    await setCard(
+      backBreakTagPage,
+      '<div id="back"><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">flowchart LR; A[INSTARTc2::Identify recovery&lt;br&gt;options&lt;br/&gt;Expedite&lt;br /&gt;alternatives::INEND]</code></pre></div></div>'
+    );
+    await backBreakTagPage.addScriptTag({ content: renderer });
+    await backBreakTagPage.waitForSelector(".mermaid svg");
+    assert.equal(
+      await backBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text br").count(),
+      3,
+      "back-side owned cloze break tags must remain Mermaid line breaks"
+    );
+    assert.doesNotMatch(
+      await backBreakTagPage.locator(".mermaid").innerText(),
+      /<br\s*\/?\s*>/i,
+      "back-side Mermaid labels must not show literal break tags"
+    );
+    await backBreakTagPage.close();
+
     const processedPlaceholderPage = await browser.newPage();
     await processedPlaceholderPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: processedPlaceholderMermaidStub });
