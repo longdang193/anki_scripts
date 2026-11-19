@@ -54,6 +54,13 @@
     return [...text].map((character) => mermaidEntityMap[character] || character).join("");
   }
 
+  function encodeMermaidVisibleText(text) {
+    return String(text)
+      .split(/(<br\s*\/?\s*>)/gi)
+      .map((part) => /^<br\s*\/?\s*>$/i.test(part) ? "<br/>" : encodeMermaidLayoutText(part))
+      .join("");
+  }
+
   function createBackClozeReplacement(content) {
     return {
       sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(content)}${mermaidLayoutMarker}`,
@@ -102,7 +109,7 @@
         const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
 
         if (!context.isBack) {
-          if (!isOwnedByCard) return encodeMermaidLayoutText(content);
+          if (!isOwnedByCard) return encodeMermaidVisibleText(content);
 
           clozeIndex += 1;
           const token = `ANKI_CLOZE_${clozeIndex}_P`;
@@ -115,7 +122,7 @@
           });
           return token;
         }
-        if (!isOwnedByCard) return encodeMermaidLayoutText(content);
+        if (!isOwnedByCard) return encodeMermaidVisibleText(content);
 
         const replacement = createBackClozeReplacement(content);
         clozeReplacements.push(replacement);
