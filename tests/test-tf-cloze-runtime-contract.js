@@ -28,8 +28,6 @@ const answerInsideCloze = new Map([
   ['TF_sideQ_clozeanything3_02_back.html', 'side_A'],
 ]);
 const answerOnlyClozeTemplates = new Map([
-  ['TF_sideQ_clozeanything2_01_front.html', 'side_A'],
-  ['TF_sideQ_clozeanything3_01_front.html', 'side_A'],
   ['TF_clozeanything2_02_back.html', 'A'],
   ['TF_clozeanything3_02_back.html', 'A'],
   ['TF_sideQ_clozeanything2_02_back.html', 'side_A'],
@@ -39,6 +37,8 @@ const frontWithoutAnswerTemplates = new Set([
   'TF_clozeanything1_01_front.html',
   'TF_clozeanything2_01_front.html',
   'TF_clozeanything3_01_front.html',
+  'TF_sideQ_clozeanything2_01_front.html',
+  'TF_sideQ_clozeanything3_01_front.html',
 ]);
 const questionInsideCloze = new Map([
   ['TF_clozeanything1_01_front.html', 'Q'],
@@ -102,11 +102,13 @@ for (const template of templates) {
   }
 
   if (frontWithoutAnswerTemplates.has(template)) {
-    assert.doesNotMatch(source, /\{\{edit:A\}\}/,
-      `${template} must not render A on the front`);
+    assert.doesNotMatch(source, /\{\{edit:A\}\}|\{\{edit:side_A\}\}/,
+      `${template} must not render an answer on the front`);
     const questionField = questionInsideCloze.get(template);
-    assert.match(clozeBody, new RegExp(`\\{\\{edit:${questionField}\\}\\}`),
-      `${template} must process ${questionField} inside the ClozeAnything boundary`);
+    if (questionField) {
+      assert.match(clozeBody, new RegExp(`\\{\\{edit:${questionField}\\}\\}`),
+        `${template} must process ${questionField} inside the ClozeAnything boundary`);
+    }
   }
 }
 

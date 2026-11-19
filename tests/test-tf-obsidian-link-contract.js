@@ -85,13 +85,17 @@ for (const [name, field] of clozeVariantFrontTemplates) {
   const template = read(name);
   assert.match(template, new RegExp(`\\{\\{#${field}\\}\\}`),
     `${name} must be gated by ${field}`);
-  assert.match(template, new RegExp(`\\{\\{edit:${field}\\}\\}`),
-    `${name} must render ${field}`);
-  const answerField = field.startsWith("side_") ? "side_A" : "A";
+  const renderedField = field.startsWith("side_") ? "side_Q" : field;
+  assert.match(template, new RegExp(`\\{\\{edit:${renderedField}\\}\\}`),
+    `${name} must render ${renderedField}`);
+  if (renderedField !== field) {
+    assert.doesNotMatch(template, new RegExp(`\\{\\{edit:${field}\\}\\}`),
+      `${name} must not render ${field}`);
+  }
   const clozeBody = template.match(/<div id="cloze"[^>]*>([\s\S]*?)<\/div>/)?.[1] || "";
   if (field.startsWith("side_")) {
-    assert.match(clozeBody, new RegExp(`\\{\\{edit:${answerField}\\}\\}`),
-      `${name} must process ${answerField} inside the ClozeAnything boundary`);
+    assert.doesNotMatch(template, /\{\{edit:side_A\}\}/,
+      `${name} must not render side_A on the front`);
   } else {
     assert.doesNotMatch(template, /\{\{edit:A\}\}/,
       `${name} must not render A on the front`);
@@ -196,6 +200,23 @@ assert.match(read("TF_sideQ_clozeanything2_02_back.html"), /\{\{edit:side_A\}\}/
   "TF_sideQ_clozeanything2 back must render side_A");
 assert.match(read("TF_sideQ_clozeanything3_02_back.html"), /\{\{edit:side_A\}\}/,
   "TF_sideQ_clozeanything3 back must render side_A");
+for (const name of [
+  "TF_sideQ_clozeanything2_01_front.html",
+  "TF_sideQ_clozeanything3_01_front.html",
+]) {
+  assert.doesNotMatch(read(name), /\{\{edit:side_A\}\}/,
+    `${name} must not render side_A on the front`);
+}
+for (const [name, field] of [
+  ["TF_sideQ_clozeanything2_02_back.html", "side_Q_cloze2"],
+  ["TF_sideQ_clozeanything3_02_back.html", "side_Q_cloze3"],
+]) {
+  const template = read(name);
+  assert.match(template, /\{\{edit:side_Q\}\}/,
+    `${name} must render side_Q`);
+  assert.doesNotMatch(template, new RegExp(`\\{\\{edit:${field}\\}\\}`),
+    `${name} must not render ${field}`);
+}
 
 assert.match(styling, /#tf-front\s+a\.obsidian-link[\s\S]*display:\s*none\s*!important/,
   "front styling must hide legacy links embedded in Q");
