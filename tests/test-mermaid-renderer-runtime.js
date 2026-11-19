@@ -1225,6 +1225,29 @@ async function run() {
     );
     await plainAnswerBackPage.close();
 
+    const clozedQuestionPlainAnswerPage = await browser.newPage();
+    await setCard(
+      clozedQuestionPlainAnswerPage,
+      `<div id="back"></div>
+       <div class="clozed-content">
+         <div id="cloze-question-source">Cue INSTARTc1::decision::INEND.</div>
+         <div id="boolContainer"><div id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="clozed-q-plain-a" data-cloze-input-source="#cloze-question-source" data-cloze-input-review="#cloze-question-source"><p>Plain answer text.</p></div></div>
+         <div id="cloze-input-review"></div>
+       </div>`
+    );
+    await clozedQuestionPlainAnswerPage.addScriptTag({ content: clozeAnythingRuntime });
+    assert.equal(
+      await clozedQuestionPlainAnswerPage.locator("#cloze").textContent(),
+      "Plain answer text.",
+      "a plain A must remain in the answer root when Q contains cloze markers"
+    );
+    assert.equal(
+      await clozedQuestionPlainAnswerPage.locator("#cloze-question-source").textContent(),
+      "Cue decision.",
+      "the visible question source must own Q review rendering"
+    );
+    await clozedQuestionPlainAnswerPage.close();
+
     const crossFieldAnswerPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     await crossFieldAnswerPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: realMermaidRuntime });
@@ -1467,6 +1490,11 @@ async function run() {
       await emptyAnswerPage.locator("#cloze-input-review").textContent(),
       "",
       "legacy review container must remain empty"
+    );
+    assert.equal(
+      await emptyAnswerPage.locator("#cloze").textContent(),
+      "",
+      "an empty A must not be replaced by the question source"
     );
     assert.equal(
       await emptyAnswerPage.locator("#cloze-question-source .cloze-anything-input-answer").count(),

@@ -505,16 +505,18 @@
         .filter(item => item.number === currentClozeNum)
         .map(item => item.index)
       : null;
-    const sourceHasClozes = parseClozeOccurrences(source).length > 0;
-    const expectedSourceHasClozes = parseClozeOccurrences(answerExpectedSource).length > 0;
-    const answerSource = sourceHasClozes || !expectedSourceHasClozes ? source : answerExpectedSource;
-    const answerOccurrenceIndexes = inputMode
-      ? getAnswerOccurrenceIndexes(answerExpectedSource, answerSource, currentClozeNum)
-      : null;
     const isBack = !!document.getElementById('back');
     const reviewTargetSelector = root.getAttribute('data-cloze-input-review');
     const reviewTarget = reviewTargetSelector ? document.querySelector(reviewTargetSelector) : null;
     const reviewQuestionSource = isBack && inputMode && reviewTarget && reviewTarget === expectedSourceElement;
+    const sourceHasClozes = parseClozeOccurrences(source).length > 0;
+    const expectedSourceHasClozes = parseClozeOccurrences(answerExpectedSource).length > 0;
+    const answerSource = reviewQuestionSource
+      ? source
+      : sourceHasClozes || !expectedSourceHasClozes ? source : answerExpectedSource;
+    const answerOccurrenceIndexes = inputMode
+      ? getAnswerOccurrenceIndexes(answerExpectedSource, answerSource, currentClozeNum)
+      : null;
     const config = {
       showBefore: root.getAttribute('data-cloze-show-before') || 'all',
       showAfter: root.getAttribute('data-cloze-show-after') || 'all'
