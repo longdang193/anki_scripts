@@ -303,10 +303,8 @@ assert.match(front, /data-cloze-input="true"/);
 assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
 assert.doesNotMatch(back, /id="cloze-question">\{\{edit:Q\}\}<\/div>/,
   'the back must use one shared question node rather than a duplicate visible copy');
-assert.match(back, /id="cloze-question-source">\{\{edit:Q\}\}<\/div>/,
-  'the back question source must also provide the visible question display');
-assert.doesNotMatch(back, /id="cloze-question-source" class="tf-matching-hidden">/,
-  'the back question source must not be hidden because it is the answer-side question display');
+assert.match(back, /id="cloze-question-source" class="tf-matching-hidden">\{\{edit:Q\}\}<\/div>/,
+  'the back question source must stay hidden because Anki retains the front-side question');
 assert.equal((back.match(/\{\{edit:Q\}\}/g) || []).length, 1,
   'the back must contain exactly one Q field reference');
 assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
