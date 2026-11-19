@@ -301,8 +301,8 @@ const front = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozean
 const back = fs.readFileSync(path.join(rootDir, 'note_types', 'TF', 'TF_clozeanything1_02_back.html'), 'utf8');
 assert.match(front, /data-cloze-input="true"/);
 assert.match(front, /data-cloze-input-id="\{\{nodeid\}\}"/);
-assert.match(back, /id="cloze-question">\{\{edit:Q\}\}<\/div>/,
-  'the answer display must keep one visible copy of the question');
+assert.doesNotMatch(back, /id="cloze-question">\{\{edit:Q\}\}<\/div>/,
+  'the back must not render a second visible question because Anki already shows the front');
 assert.match(back, /id="cloze-question-source" class="tf-matching-hidden">\{\{edit:Q\}\}/,
   'the ClozeAnything question source must stay available to the runtime but hidden from the answer display');
 assert.match(back, /data-cloze-input-source="#cloze-question-source"/);
