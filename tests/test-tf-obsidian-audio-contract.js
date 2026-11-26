@@ -11,6 +11,30 @@ const backTemplates = [
   "TF_reversed_clozeanything2_02_back.html",
   "TF_reversed_clozeanything3_02_back.html",
 ];
+const frontTemplates = [
+  "TF_clozeanything1_01_front.html",
+  "TF_clozeanything2_01_front.html",
+  "TF_clozeanything3_01_front.html",
+  "TF_reversed_clozeanything1_01_front.html",
+  "TF_reversed_clozeanything2_01_front.html",
+  "TF_reversed_clozeanything3_01_front.html",
+];
+
+const config = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "tools", "note-type-config.json"), "utf8"),
+);
+const tfObsidian = config.note_types.tf_obsidian_v2;
+assert.ok(tfObsidian, "T-F_Obsidian-v2 must be configured");
+assert.deepEqual(
+  tfObsidian.fields.find(({ name }) => name === "Q_AUDIO"),
+  { name: "Q_AUDIO", ord: 37 },
+  "T-F_Obsidian-v2 must define Q_AUDIO at the end of its field list",
+);
+
+for (const name of frontTemplates) {
+  const template = fs.readFileSync(path.join(templateDir, name), "utf8");
+  assert.match(template, /\{\{Q_AUDIO\}\}/, `${name} must render Q_AUDIO on the front`);
+}
 
 for (const name of backTemplates) {
   const template = fs.readFileSync(path.join(templateDir, name), "utf8");
