@@ -5,7 +5,9 @@
   <div class="clozed-content">
     <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="{{nodeid}}">
       {{edit:Q}}
-      {{Q_AUDIO}}
+      {{#Q_AUDIO}}
+      <span id="q-audio" class="tf-audio-container linkRender">{{Q_AUDIO}}</span>
+      {{/Q_AUDIO}}
 	  <hr>
       {{edit:A}}
     </div>
@@ -66,5 +68,11 @@
 {{/wave}}
 </div>
 {{/reversed}}
+
+<script type="module">
+  import { initAudioReplay } from "./_audioReplay.js";
+
+  initAudioReplay({ selector: "#q-audio", key: "9" });
+</script>
 
 <script defer src="_mermaidRenderer_v2.js"></script>

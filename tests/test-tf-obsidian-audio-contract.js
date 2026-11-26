@@ -33,7 +33,21 @@ assert.deepEqual(
 
 for (const name of frontTemplates) {
   const template = fs.readFileSync(path.join(templateDir, name), "utf8");
-  assert.match(template, /\{\{Q_AUDIO\}\}/, `${name} must render Q_AUDIO on the front`);
+  assert.match(
+    template,
+    /<(?:div|span) id=["']q-audio["'][^>]*>\s*\{\{Q_AUDIO\}\}\s*<\/(?:div|span)>/,
+    `${name} must render Q_AUDIO in the front audio container`,
+  );
+  assert.match(
+    template,
+    /import\s*\{\s*initAudioReplay\s*\}\s*from\s*["']\.\/\_audioReplay\.js["'];/,
+    `${name} must import the shared audio replay helper`,
+  );
+  assert.match(
+    template,
+    /initAudioReplay\(\{\s*selector:\s*["']#q-audio["'],\s*key:\s*["']9["']\s*\}\);/,
+    `${name} must bind key 9 to Q_AUDIO replay`,
+  );
 }
 
 for (const name of backTemplates) {
