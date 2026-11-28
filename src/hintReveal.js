@@ -62,6 +62,13 @@ function getTextWithLineBreaks(element) {
   return clone.textContent.trim();
 }
 
+function appendTextWithLineBreaks(container, text) {
+  text.split("\n").forEach((line, index) => {
+    if (index > 0) container.appendChild(document.createElement("br"));
+    if (line) container.appendChild(document.createTextNode(line));
+  });
+}
+
 function isWordBoundaryChar(char) {
   return !char || !LETTER_OR_NUMBER_RX.test(char);
 }
@@ -480,7 +487,7 @@ function initProgressiveMode(
 
     tokens.forEach((token) => {
       if (token.isWhitespace) {
-        renderContainer.appendChild(document.createTextNode(token.text));
+        appendTextWithLineBreaks(renderContainer, token.text);
         return;
       }
 
