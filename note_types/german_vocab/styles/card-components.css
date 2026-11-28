@@ -184,6 +184,10 @@
   color: var(--gv-color-bold);
 }
 
+.gv-meaning-text > .hide_context {
+  display: block;
+}
+
 .gv-meaning-context {
   margin-top: var(--gv-space-xs);
 }

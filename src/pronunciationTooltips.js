@@ -16,39 +16,57 @@ const createTooltip = (content, showBullet = false) => {
   return wrapper;
 };
 
-const replacePronunciationText = (node, showBullet) => {
-  const text = node.nodeValue;
-  if (!text) return false;
+const isProcessableTextNode = (node) => {
+  const parent = node.parentNode;
+  return parent && parent.tagName !== "SCRIPT" && parent.tagName !== "STYLE";
+};
 
+const findTextPosition = (textNodes, offset) => {
+  let cursor = 0;
+
+  for (const node of textNodes) {
+    const length = node.nodeValue.length;
+    if (offset <= cursor + length) {
+      return { node, offset: offset - cursor };
+    }
+    cursor += length;
+  }
+
+  const node = textNodes[textNodes.length - 1];
+  return { node, offset: node.nodeValue.length };
+};
+
+const replacePronunciationRanges = (element, showBullet) => {
+  const textNodes = getTextNodes(element).filter(isProcessableTextNode);
+  if (!textNodes.length) return false;
+
+  const text = textNodes.map((node) => node.nodeValue).join("");
   TOOLTIP_RX.lastIndex = 0;
-  const fragment = document.createDocumentFragment();
-  let lastIndex = 0;
-  let matched = false;
+  const matches = [];
   let match;
 
   while ((match = TOOLTIP_RX.exec(text)) !== null) {
-    matched = true;
-    if (match.index > lastIndex) fragment.append(text.slice(lastIndex, match.index));
-    fragment.append(createTooltip(match[1], showBullet));
-    lastIndex = TOOLTIP_RX.lastIndex;
+    matches.push(match);
   }
 
-  if (!matched) return false;
-  if (lastIndex < text.length) fragment.append(text.slice(lastIndex));
-  node.parentNode.replaceChild(fragment, node);
-  return true;
+  for (const match of matches.reverse()) {
+    const start = findTextPosition(textNodes, match.index);
+    const end = findTextPosition(textNodes, match.index + match[0].length);
+    const range = document.createRange();
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+    range.deleteContents();
+    range.insertNode(createTooltip(match[1], showBullet));
+  }
+
+  return matches.length > 0;
 };
 
 export function wrapPronunciations(rootSelector = ".hide_context", showBullet = false) {
   document.querySelectorAll(rootSelector).forEach((element) => {
     if (isProcessed(element, "processedPronunciation")) return;
 
-    getTextNodes(element).forEach((node) => {
-      const parent = node.parentNode;
-      if (parent && parent.tagName !== "SCRIPT" && parent.tagName !== "STYLE") {
-        replacePronunciationText(node, showBullet);
-      }
-    });
+    replacePronunciationRanges(element, showBullet);
 
     markProcessed(element, "processedPronunciation");
   });
