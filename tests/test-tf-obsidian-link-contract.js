@@ -226,5 +226,7 @@ assert.match(styling, /#back\s+a\.obsidian-link[\s\S]*font-size:\s*15px/,
   "back styling must set the legacy link font size");
 assert.match(styling, /\.obsidian-link-field[\s\S]*margin-top:/,
   "dedicated field styling must expose vertical spacing control");
+assert.match(styling, /\.obsidian-link-field\s*\{[^}]*display:\s*inline-block/,
+  "dedicated Obsidian link container must fit its content width");
 
 console.log("TF Obsidian link contract tests passed");
