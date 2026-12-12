@@ -40,13 +40,18 @@ for (const name of frontTemplates) {
   );
   assert.match(
     template,
+    /<(?:div|span) id=["']audiomoney["'][^>]*>\s*\{\{AUDIO\}\}\s*<\/(?:div|span)>/,
+    `${name} must render native AUDIO in the front audio container`,
+  );
+  assert.match(
+    template,
     /import\s*\{\s*initAudioReplay\s*\}\s*from\s*["']\.\/\_audioReplay\.js["'];/,
     `${name} must import the shared audio replay helper`,
   );
   assert.match(
     template,
-    /initAudioReplay\(\{\s*selector:\s*["']#q-audio["'],\s*key:\s*["']9["']\s*\}\);/,
-    `${name} must bind key 9 to Q_AUDIO replay`,
+    /initAudioReplay\(\{\s*selector:\s*["']#audiomoney["'],\s*key:\s*["']9["']\s*\}\);/,
+    `${name} must bind key 9 to native AUDIO replay`,
   );
 }
 
@@ -55,7 +60,7 @@ for (const name of backTemplates) {
 
   assert.match(
     template,
-    /<div id=["']audiomoney["'][^>]*>\s*\{\{AUDIO\}\}\s*<\/div>/,
+    /<(?:div|span) id=["']audiomoney["'][^>]*>\s*\{\{AUDIO\}\}\s*<\/(?:div|span)>/,
     `${name} must render native AUDIO in the dedicated replay container`,
   );
   assert.match(

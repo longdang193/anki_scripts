@@ -8,6 +8,9 @@
       {{#Q_AUDIO}}
       <span id="q-audio" class="tf-audio-container linkRender">{{Q_AUDIO}}</span>
       {{/Q_AUDIO}}
+      {{#AUDIO}}
+      <span id="audiomoney" class="tf-audio-container linkRender">{{AUDIO}}</span>
+      {{/AUDIO}}
     </div>
     <hr>
   </div>
@@ -71,7 +74,7 @@
 <script type="module">
   import { initAudioReplay } from "./_audioReplay.js";
 
-  initAudioReplay({ selector: "#q-audio", key: "9" });
+  initAudioReplay({ selector: "#audiomoney", key: "9" });
 </script>
 
 <script defer src="_mermaidRenderer_v2.js"></script>
