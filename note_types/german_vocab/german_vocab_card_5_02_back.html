@@ -323,7 +323,8 @@
   decorateArticles();
 </script>
 
-<script>
+<script type="module">
+  import { renderNoteLinks } from "./_noteLinkRenderer.js";
   document.querySelectorAll(".gv-gender-band").forEach((el) => {
     el.dataset.gender = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, "");
   });
@@ -354,47 +355,7 @@
     });
   })();
 
-  (function enableNoteLinks() {
-    if (window.AnkiNoteLinkerIsActive) return;
-    const renderLinks = () => {
-      document.querySelectorAll(".linkRender").forEach((el) => {
-        if (el.dataset.linksRendered === "true") return;
-        const html = el.innerHTML;
-        if (!/\[((?:[^\[]|\\\[)*)\|nid\d{13}\]/.test(html)) return;
-        el.innerHTML = html.replace(
-          /\[((?:[^\[]|\\\[)*)\|nid(\d{13})\]/g,
-          (match, title, nid) => {
-            title = title.replace(/\\\[/g, "[");
-            let href = `https://ankiuser.net/edit/${nid}`;
-            if (
-              document.documentElement.classList.contains("iphone") ||
-              document.documentElement.classList.contains("ipad")
-            ) {
-              href = `anki://x-callback-url/search?query=nid%3a${nid}`;
-            } else if (window.AnkiDroidJS) {
-              try {
-                window.jsAPI ||= new AnkiDroidJS({
-                  version: "0.0.3",
-                  developer: "github.com/gugutu"
-                });
-                href = `javascript:window.jsAPI.ankiSearchCard('nid:${nid}')`;
-              } catch (err) {
-                console.warn("AnkiDroidJS unavailable", err);
-              }
-            }
-            return `<a class="noteLink" href="${href}">${title}</a>`;
-          }
-        );
-        el.dataset.linksRendered = "true";
-      });
-    };
-
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", renderLinks, { once: true });
-    } else {
-      renderLinks();
-    }
-  })();
+  renderNoteLinks(document, [".linkRender"]);
 </script>
 
 <hr>

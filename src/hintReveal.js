@@ -55,35 +55,74 @@ const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
 const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
 const TOKEN_SPLIT_RX = /__HINT_TOOLTIP_\d+__|\s+|(?:(?!__HINT_TOOLTIP_\d+__)[^\s])+/g;
 const VALUE_SPLIT_RX = /[;\n,]/;
+const BLOCK_BOUNDARY_TAGS = new Set([
+  "address", "article", "aside", "blockquote", "caption", "dd", "details", "dialog",
+  "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
+  "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol",
+  "p", "pre", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead",
+  "tr", "ul"
+]);
 
-function getTextWithLineBreaks(element) {
-  const clone = element.cloneNode(true);
-  clone.querySelectorAll("br").forEach((lineBreak) => lineBreak.replaceWith("\n"));
-  return clone.textContent.trim();
-}
+function collectProgressiveText(container) {
+  const textSegments = [];
+  const wordBoundaryOffsets = new Set();
+  let text = "";
+  let tooltipIndex = 0;
 
-function appendTextWithLineBreaks(container, text) {
-  text.split("\n").forEach((line, index) => {
-    if (index > 0) container.appendChild(document.createElement("br"));
-    if (line) container.appendChild(document.createTextNode(line));
-  });
+  function visit(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const value = node.nodeValue || "";
+      const start = text.length;
+      text += value;
+      if (value) textSegments.push({ node, start, end: text.length });
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+    const tagName = node.tagName.toLowerCase();
+    if (["style", "script", "template"].includes(tagName)) {
+      text += "\n";
+      return;
+    }
+    if (node.classList.contains("pronunciation-tooltip")) {
+      const token = `__HINT_TOOLTIP_${tooltipIndex++}__`;
+      text += token;
+      return;
+    }
+    if (tagName === "br") {
+      text += "\n";
+      return;
+    }
+
+    const hasBlockBoundary = BLOCK_BOUNDARY_TAGS.has(tagName);
+    if (hasBlockBoundary) wordBoundaryOffsets.add(text.length);
+    Array.from(node.childNodes).forEach(visit);
+    if (hasBlockBoundary) wordBoundaryOffsets.add(text.length);
+  }
+
+  Array.from(container.childNodes).forEach(visit);
+  return { text, textSegments, wordBoundaryOffsets };
 }
 
 function isWordBoundaryChar(char) {
   return !char || !LETTER_OR_NUMBER_RX.test(char);
 }
 
-function hasWordBoundaries(text, start, end) {
+function hasWordBoundaries(text, start, end, wordBoundaryOffsets) {
   const previousChar = start > 0 ? text[start - 1] : "";
   const nextChar = end < text.length ? text[end] : "";
-  return isWordBoundaryChar(previousChar) && isWordBoundaryChar(nextChar);
+  return (
+    (wordBoundaryOffsets.has(start) || isWordBoundaryChar(previousChar)) &&
+    (wordBoundaryOffsets.has(end) || isWordBoundaryChar(nextChar))
+  );
 }
 
 function rangesOverlap(start, end, ranges) {
   return ranges.some((range) => start < range.end && end > range.start);
 }
 
-function findHideRanges(text, hideTokens) {
+function findHideRanges(text, hideTokens, wordBoundaryOffsets = new Set()) {
   if (!text || hideTokens.size === 0) return [];
 
   const lowerText = text.toLowerCase();
@@ -102,7 +141,7 @@ function findHideRanges(text, hideTokens) {
 
       const matchEnd = matchIndex + token.length;
       if (
-        hasWordBoundaries(lowerText, matchIndex, matchEnd) &&
+        hasWordBoundaries(lowerText, matchIndex, matchEnd, wordBoundaryOffsets) &&
         !rangesOverlap(matchIndex, matchEnd, ranges)
       ) {
         ranges.push({ start: matchIndex, end: matchEnd });
@@ -127,8 +166,8 @@ function findOverlappingRange(start, end, ranges, startIndex = 0) {
   return { index, range: null };
 }
 
-export function buildHintRevealTokens(text, hideTokens) {
-  const ranges = findHideRanges(text, hideTokens);
+export function buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets = new Set()) {
+  const ranges = findHideRanges(text, hideTokens, wordBoundaryOffsets);
   const shouldBlurAll = hideTokens.size === 0;
   const tokens = [];
   const tokenRegex = new RegExp(TOKEN_SPLIT_RX);
@@ -142,22 +181,33 @@ export function buildHintRevealTokens(text, hideTokens) {
     const isWhitespace = /^\s+$/.test(tokenText);
     const isTooltip = TOOLTIP_PLACEHOLDER_RX.test(tokenText);
     const hasLetters = /\p{L}/u.test(tokenText);
-    const overlap = shouldBlurAll
-      ? null
-      : findOverlappingRange(start, end, ranges, rangeIndex);
+    const splitOffsets = isWhitespace || isTooltip
+      ? []
+      : Array.from(wordBoundaryOffsets)
+          .filter((offset) => offset > start && offset < end)
+          .sort((a, b) => a - b);
+    const boundaries = [start, ...splitOffsets, end];
 
-    if (overlap) rangeIndex = overlap.index;
+    for (let index = 0; index < boundaries.length - 1; index += 1) {
+      const pieceStart = boundaries[index];
+      const pieceEnd = boundaries[index + 1];
+      const pieceText = text.slice(pieceStart, pieceEnd);
+      const overlap = shouldBlurAll
+        ? null
+        : findOverlappingRange(pieceStart, pieceEnd, ranges, rangeIndex);
+      if (overlap) rangeIndex = overlap.index;
 
-    tokens.push({
-      text: tokenText,
-      isWhitespace,
-      isTooltip,
-      shouldConceal:
-        !isWhitespace &&
-        !isTooltip &&
-        hasLetters &&
-        (shouldBlurAll || Boolean(overlap?.range))
-    });
+      tokens.push({
+        text: pieceText,
+        isWhitespace,
+        isTooltip,
+        shouldConceal:
+          !isWhitespace &&
+          !isTooltip &&
+          /\p{L}/u.test(pieceText) &&
+          (shouldBlurAll || Boolean(overlap?.range))
+      });
+    }
   }
 
   return tokens;
@@ -324,21 +374,12 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
 
   // Process containers - wrap matching words in concealed spans
   containers.forEach((container) => {
-    // Save pronunciation tooltip elements before processing
-    // We'll restore them after text manipulation
-    const tooltipElements = [];
-    container.querySelectorAll(".pronunciation-tooltip").forEach((el, idx) => {
-      tooltipElements.push({
-        idx: idx,
-        html: el.outerHTML,
-        text: el.textContent
-      });
-      // Replace with placeholder that we'll restore later
-      el.replaceWith(`__TOOLTIP_PLACEHOLDER_${idx}__`);
-    });
-
     const textNodes = [];
-    const walker = createTextNodeWalker(container);
+    const walker = createTextNodeWalker(container, (textNode) =>
+      textNode.parentElement?.closest("style, script, template, .pronunciation-tooltip")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT
+    );
     let node;
     while ((node = walker.nextNode())) {
       // Skip empty text nodes
@@ -385,13 +426,6 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
       textNode.parentNode.replaceChild(fragment, textNode);
     });
 
-    // Restore pronunciation tooltip elements
-    if (tooltipElements.length > 0) {
-      tooltipElements.forEach(({ idx, html }) => {
-        const placeholder = `__TOOLTIP_PLACEHOLDER_${idx}__`;
-        container.innerHTML = container.innerHTML.replace(placeholder, html);
-      });
-    }
   });
 
   // Add delegated click handlers to containers (single listener per container)
@@ -438,167 +472,181 @@ function initProgressiveMode(
   keyboardKey,
   buttonSelector
 ) {
-  // Normalize step parameter - ensure it's at least 1
   const normalizedStep = Math.max(1, Number(step) || DEFAULT_STEP);
-
-  // Normalize initialReveal - defaults to 0, or use "auto" to start at step
   let startRevealed = 0;
-  if (initialReveal === "auto") {
+  if (initialReveal === 'auto') {
     startRevealed = normalizedStep;
-  } else if (typeof initialReveal === "number" && initialReveal >= 0) {
-    startRevealed = Math.min(initialReveal, 999); // Cap at reasonable number
+  } else if (typeof initialReveal === 'number' && initialReveal >= 0) {
+    startRevealed = Math.min(initialReveal, 999);
   }
 
-  // Track all word spans across all containers
-  const allWordSpans = [];
+  const allWordGroups = [];
+  let nextGroupId = 0;
 
-  // Process each container - preserve punctuation and match target ranges.
   containers.forEach((container) => {
-    // Replace tooltip elements with inline placeholders so tokenization preserves order.
-    const tooltipMap = new Map();
-    container.querySelectorAll(".pronunciation-tooltip").forEach((el, index) => {
-      const placeholder = `__HINT_TOOLTIP_${index}__`;
-      tooltipMap.set(placeholder, el.cloneNode(true));
-      el.replaceWith(document.createTextNode(placeholder));
-    });
-
-    const text = getTextWithLineBreaks(container);
+    const { text, textSegments, wordBoundaryOffsets } = collectProgressiveText(container);
     if (!text) return;
 
-    // Store original text
-    if (!container.dataset.originalText) {
-      container.dataset.originalText = text;
-    }
-
-    // Create render container
-    let renderContainer = container.querySelector(".hint-reveal-render");
-    if (!renderContainer) {
-      if (!container.dataset.originalHtml) {
-        container.dataset.originalHtml = container.innerHTML;
-      }
-
-      renderContainer = document.createElement("span");
-      renderContainer.className = "hint-reveal-render";
-      container.innerHTML = "";
-      container.appendChild(renderContainer);
-    }
-
-    const tokens = buildHintRevealTokens(text, hideTokens);
+    if (!container.dataset.originalText) container.dataset.originalText = text;
+    const tokens = buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets);
+    const editsByTextNode = new Map();
+    let streamOffset = 0;
+    let segmentIndex = 0;
 
     tokens.forEach((token) => {
-      if (token.isWhitespace) {
-        appendTextWithLineBreaks(renderContainer, token.text);
-        return;
+      const tokenStart = streamOffset;
+      const tokenEnd = tokenStart + token.text.length;
+      streamOffset = tokenEnd;
+      if (token.isWhitespace || token.isTooltip) return;
+
+      const group = {
+        id: ++nextGroupId,
+        text: token.text,
+        revealed: startRevealed,
+        shouldConceal: token.shouldConceal && !excludeSet.has(token.text.toLowerCase()),
+        pieces: []
+      };
+      let hasTextPiece = false;
+
+      while (segmentIndex < textSegments.length && textSegments[segmentIndex].end <= tokenStart) {
+        segmentIndex += 1;
       }
 
-      if (token.isTooltip) {
-        const tooltipNode = tooltipMap.get(token.text);
-        renderContainer.appendChild(
-          tooltipNode ? tooltipNode.cloneNode(true) : document.createTextNode(token.text)
+      for (let index = segmentIndex; index < textSegments.length; index += 1) {
+        const textSegment = textSegments[index];
+        if (textSegment.start >= tokenEnd) break;
+
+        const overlapStart = Math.max(tokenStart, textSegment.start);
+        const overlapEnd = Math.min(tokenEnd, textSegment.end);
+        if (overlapStart >= overlapEnd) continue;
+
+        const localStart = overlapStart - textSegment.start;
+        const localEnd = overlapEnd - textSegment.start;
+        const pieceText = textSegment.node.nodeValue.slice(localStart, localEnd);
+        const revealOffset = countRevealableLetters(
+          token.text.slice(0, overlapStart - tokenStart),
+          excludeSet
         );
-        return;
+        const edit = {
+          start: localStart,
+          end: localEnd,
+          text: pieceText,
+          revealOffset,
+          group
+        };
+        const nodeEdits = editsByTextNode.get(textSegment.node) || [];
+        nodeEdits.push(edit);
+        editsByTextNode.set(textSegment.node, nodeEdits);
+        hasTextPiece = true;
       }
 
-      let shouldConceal = token.shouldConceal;
-      if (shouldConceal && excludeSet.has(token.text.toLowerCase())) {
-        shouldConceal = false;
-      }
-
-      const span = document.createElement("span");
-      span.classList.add("exp-word");
-      span.dataset.text = token.text;
-      span.dataset.revealed = startRevealed.toString();
-      span.dataset.shouldConceal = shouldConceal.toString();
-
-      if (shouldConceal) {
-        span.appendChild(renderRevealableText(token.text, startRevealed, excludeSet));
-      } else {
-        span.textContent = token.text;
-      }
-
-      renderContainer.appendChild(span);
-      allWordSpans.push(span);
+      if (hasTextPiece) allWordGroups.push(group);
     });
 
+    editsByTextNode.forEach((edits, textNode) => {
+      edits.sort((a, b) => a.start - b.start);
+      const sourceText = textNode.nodeValue || '';
+      const fragment = document.createDocumentFragment();
+      let cursor = 0;
+
+      edits.forEach((edit) => {
+        if (edit.start > cursor) {
+          fragment.appendChild(document.createTextNode(sourceText.slice(cursor, edit.start)));
+        }
+
+        const span = document.createElement('span');
+        span.classList.add('exp-word');
+        span.dataset.text = edit.group.text;
+        span.dataset.hintToken = String(edit.group.id);
+        span.dataset.segmentText = edit.text;
+        span.dataset.revealed = String(startRevealed);
+        span.dataset.shouldConceal = String(edit.group.shouldConceal);
+
+        if (edit.group.shouldConceal) {
+          const revealForPiece = Math.max(0, startRevealed - edit.revealOffset);
+          span.appendChild(renderRevealableText(edit.text, revealForPiece, excludeSet));
+        } else {
+          span.textContent = edit.text;
+        }
+
+        edit.group.pieces.push({ span, text: edit.text, revealOffset: edit.revealOffset });
+        fragment.appendChild(span);
+        cursor = edit.end;
+      });
+
+      if (cursor < sourceText.length) {
+        fragment.appendChild(document.createTextNode(sourceText.slice(cursor)));
+      }
+
+      textNode.parentNode.replaceChild(fragment, textNode);
+    });
   });
 
-  if (allWordSpans.length === 0) return;
+  if (allWordGroups.length === 0) return;
 
-  // Delegated click handler - single listener on each container
-  // More efficient than per-element listeners
   const clickCleanups = [];
   containers.forEach((container) => {
-    const renderContainer = container.querySelector(".hint-reveal-render");
-    if (renderContainer) {
-      const clickHandler = (e) => {
-        const target = e.target;
-        if (target.classList.contains("concealed-char")) {
-          target.textContent = target.dataset.char;
-          target.classList.add("revealed-char");
-          target.classList.remove("concealed-char");
-        }
-      };
-      renderContainer.addEventListener("click", clickHandler);
-      clickCleanups.push(() => renderContainer.removeEventListener("click", clickHandler));
-    }
+    const clickHandler = (event) => {
+      const target = event.target;
+      const concealedChar = target?.closest?.('.concealed-char, .blurred-rest');
+      if (!concealedChar || !container.contains(concealedChar)) return;
+
+      const containingLink = concealedChar.closest('a');
+      if (containingLink) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (concealedChar.classList.contains('concealed-char')) {
+        concealedChar.textContent = concealedChar.dataset.char;
+        concealedChar.classList.remove('concealed-char');
+      } else {
+        concealedChar.classList.remove('blurred-rest');
+      }
+      concealedChar.classList.add('revealed-char');
+    };
+    container.addEventListener('click', clickHandler);
+    clickCleanups.push(() => container.removeEventListener('click', clickHandler));
   });
 
-  // Button handler - reveal step letters in EACH word
-  // Cache button element once to avoid repeated DOM queries
   const cachedButton = buttonSelector ? document.querySelector(buttonSelector) : null;
-
   if (cachedButton) {
-    const buttonHandler = () => {
-      revealAllWords(normalizedStep);
-    };
+    const buttonHandler = () => revealAllWords(normalizedStep);
     cachedButton.addEventListener("click", buttonHandler);
     clickCleanups.push(() => cachedButton.removeEventListener("click", buttonHandler));
   }
 
-  // Keyboard handler - advance one step in progressive mode
   let keyboardCleanup = null;
   if (keyboardKey) {
     keyboardCleanup = setupKeyboardShortcut(
-      () => {
-        // Advance by one step (same as button click)
-        revealAllWords(normalizedStep);
-      },
+      () => revealAllWords(normalizedStep),
       keyboardKey
     );
   }
 
-  // Reveal function - reveals step letters in ALL concealed words
   function revealAllWords(additionalStep) {
     let anyRemaining = false;
 
-    allWordSpans.forEach((span) => {
-      const shouldConceal = span.dataset.shouldConceal === "true";
-      if (!shouldConceal) return;
+    allWordGroups.forEach((group) => {
+      if (!group.shouldConceal) return;
 
-      const text = span.dataset.text || "";
-      const total = countRevealableLetters(text, excludeSet);
-      let revealed = parseInt(span.dataset.revealed || "0", 10);
+      const total = countRevealableLetters(group.text, excludeSet);
+      group.revealed = Math.min(group.revealed + additionalStep, total);
 
-      if (revealed < total) {
-        revealed = Math.min(revealed + additionalStep, total);
-        span.dataset.revealed = revealed.toString();
-        span.replaceChildren();
-        span.appendChild(renderRevealableText(text, revealed, excludeSet));
-      }
+      group.pieces.forEach((piece) => {
+        const revealForPiece = Math.max(0, group.revealed - piece.revealOffset);
+        piece.span.dataset.revealed = String(group.revealed);
+        piece.span.replaceChildren(renderRevealableText(piece.text, revealForPiece, excludeSet));
+      });
 
-      if (revealed < total) anyRemaining = true;
+      if (group.revealed < total) anyRemaining = true;
     });
 
-    // Update cached button state
-    if (cachedButton) {
-      cachedButton.disabled = !anyRemaining;
-    }
+    if (cachedButton) cachedButton.disabled = !anyRemaining;
   }
 
-  // Return combined cleanup function
   return function cleanup() {
-    if (keyboardCleanup) keyboardCleanup();
-    clickCleanups.forEach((fn) => fn());
+    keyboardCleanup?.();
+    clickCleanups.forEach((cleanup) => cleanup());
   };
 }
 
@@ -609,6 +657,7 @@ function initProgressiveMode(
 export async function initHintReveal({
   content,
   hideTargets = [],
+  hideTargetValues = null,
   excludeWords = null,
   mode = "show-all",
   step = DEFAULT_STEP,
@@ -649,17 +698,26 @@ export async function initHintReveal({
     (key === "hide_1" ? hideData?.textContent.trim() || "" : "");
 
   const hideTokens = new Set();
-  hideTargets.forEach(({ field, optional }) => {
-    const value = readValue(field);
-    if (value) {
-      value.split(VALUE_SPLIT_RX).forEach((v) => {
-        const trimmed = v.trim();
-        if (trimmed) hideTokens.add(trimmed.toLowerCase());
-      });
-    } else if (!optional) {
-      console.warn(`initHintReveal: required field "${field}" not found`);
-    }
-  });
+  const addHideTargetValue = (value) => {
+    if (!value) return;
+    value.split(VALUE_SPLIT_RX).forEach((part) => {
+      const trimmed = part.trim();
+      if (trimmed) hideTokens.add(trimmed.toLowerCase());
+    });
+  };
+
+  if (Array.isArray(hideTargetValues)) {
+    hideTargetValues.forEach(addHideTargetValue);
+  } else {
+    hideTargets.forEach(({ field, optional }) => {
+      const value = readValue(field);
+      if (value) {
+        addHideTargetValue(value);
+      } else if (!optional) {
+        console.warn(`initHintReveal: required field "${field}" not found`);
+      }
+    });
+  }
 
   // Route to appropriate mode and return combined cleanup
   if (mode === "show-all") {

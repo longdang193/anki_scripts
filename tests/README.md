@@ -47,6 +47,9 @@ These tests protect the reviewed lifecycle and DOM behavior without adding a bro
 - `test-pronunciation-tooltips-contract.js` — verifies targeted tooltip replacement without subtree reparsing.
 - `test-wavesurfer-lifecycle-contract.js` — verifies centralized player teardown and owned-media boundaries.
 - `test-cloze-anything-block-content.js` — verifies block-content rendering and malformed regex fallback.
+- `test-german-vocab-note-links-contract.js` — verifies shared note-link ownership, deployment mapping, and reverse-front field selection.
+- `test-hint-reveal-rich-dom-runtime.js` — browser-checks Yomitan-shaped rich content, note-link rendering, phrase concealment, and reveal behavior.
+- `test-hint-reveal-line-breaks.js` — verifies logical `<br>` boundaries map through progressive hint rendering.
 
 Run an individual focused check with:
 
@@ -56,6 +59,9 @@ node tests/test-context-highlighter-contract.js
 node tests/test-pronunciation-tooltips-contract.js
 node tests/test-wavesurfer-lifecycle-contract.js
 node tests/test-cloze-anything-block-content.js
+node tests/test-german-vocab-note-links-contract.js
+node tests/test-hint-reveal-rich-dom-runtime.js
+node tests/test-hint-reveal-line-breaks.js
 ```
 
 **Run:**

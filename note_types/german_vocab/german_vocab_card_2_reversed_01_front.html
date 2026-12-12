@@ -55,10 +55,24 @@
 <script type="module">
   import { initHintReveal } from "./_gv_hintReveal.js";
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { renderNoteLinks } from "./_noteLinkRenderer.js";
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
     cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+
+  const hideTargetValues = ["word", "base", "variants"].map(readValue);
+  renderNoteLinks(document.querySelector(".gv-card--reverse"), [
+    "#meaning",
+    "#meaning2",
+    "#meaning3",
+    "#meaning4",
+    "#contextShuffled",
+    "#contextDe2",
+    "#contextDe3",
+    "#contextDe4",
+    ".gv-meaning-translation"
+  ]);
 
   const fieldIds = [
     "meaning",
@@ -76,11 +90,7 @@
   // Progressive mode: reveal letters one at a time
   initHintReveal({
     content: fieldIds.map(id => `#${id}`),
-    hideTargets: [
-			{ field: "word", optional: true },
-      { field: "base", optional: true },
-      { field: "variants", optional: true }
-    ],
+    hideTargetValues,
     mode: "progressive",
     step: 1,
 		initialReveal: 0,
