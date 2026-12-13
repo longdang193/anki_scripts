@@ -62,7 +62,7 @@ function replaceTextNodeLinks(textNode) {
  * @returns {number} Number of note links created.
  */
 export function renderNoteLinks(root = document, selectors = [".linkRender"]) {
-  if (window.AnkiNoteLinkerIsActive || !root?.querySelectorAll) return 0;
+  if (!root?.querySelectorAll) return 0;
 
   const fields = new Set();
   selectors.forEach((selector) => {

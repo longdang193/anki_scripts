@@ -58,6 +58,7 @@ const fixture = `
     import { initHintReveal } from "/_gv_hintReveal.js";
     import { renderNoteLinks } from "/_noteLinkRenderer.js";
     window.__initializeHintReveal = () => {
+      window.AnkiNoteLinkerIsActive = true;
       window.__firstLinkCount = renderNoteLinks(document, ["#meaning", "#gv-data-cache"]);
       window.__secondLinkCount = renderNoteLinks(document, ["#meaning", "#gv-data-cache"]);
       return initHintReveal({
