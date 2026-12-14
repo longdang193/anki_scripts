@@ -39,6 +39,9 @@ const fixture = `
         </li></ol>
       </div>
     </div>
+    <div id="otherVariantNote" class="gv-variant-question-note linkRender">
+      <center>[packen|nid1234567890123]<br>[verpacken|nid1234567890124]</center>
+    </div>
     <div id="showAllField">
       <div class="yomitan-glossary">
         <p>Guten <b>Tag</b></p>
@@ -59,8 +62,8 @@ const fixture = `
     import { renderNoteLinks } from "/_noteLinkRenderer.js";
     window.__initializeHintReveal = () => {
       window.AnkiNoteLinkerIsActive = true;
-      window.__firstLinkCount = renderNoteLinks(document, ["#meaning", "#gv-data-cache"]);
-      window.__secondLinkCount = renderNoteLinks(document, ["#meaning", "#gv-data-cache"]);
+      window.__firstLinkCount = renderNoteLinks(document, [".linkRender", "#meaning", "#gv-data-cache"]);
+      window.__secondLinkCount = renderNoteLinks(document, [".linkRender", "#meaning", "#gv-data-cache"]);
       return initHintReveal({
       content: ["#meaning"],
       hideTargets: [{ field: "word" }],
@@ -175,6 +178,11 @@ try {
   assert.equal(structure.noteLinkTitle, "Unterstützung", "note-link marker titles must render as links");
   assert.equal(structure.concealedLinkHref, "https://ankiuser.net/edit/0000000000002", "note link destinations must be preserved through hint rendering");
   assert.equal(structure.noteMarkerStillVisible, false, "eligible note-link markers must not remain visible");
+  assert.deepEqual(
+    await page.locator("#otherVariantNote .noteLink").allTextContents(),
+    ["packen", "verpacken"],
+    "OTHER note-field links must render inside the eligible note wrapper"
+  );
   assert.equal(structure.escapedTitle, "[Referenz", "escaped opening brackets must render as literal title text");
   assert.equal(structure.existingAnchorCount, 1, "existing anchors must remain unchanged");
   assert.equal(structure.nestedNoteAnchorCount, null, "note links must not be nested inside existing anchors");
@@ -182,7 +190,7 @@ try {
   assert.equal(structure.templateMarkerKept, true, "template contents must not be linkified");
   assert.equal(structure.lineBreakCount, 1, "hint processing must preserve br elements");
   assert.equal(structure.lineBreakText, "first\nsecond", "br must remain a visible logical newline");
-  assert.equal(await page.evaluate(() => window.__firstLinkCount), 4, "only eligible contiguous markers must be linkified");
+  assert.equal(await page.evaluate(() => window.__firstLinkCount), 6, "eligible note-field markers must be linkified");
   assert.equal(await page.evaluate(() => window.__secondLinkCount), 0, "repeated rendering must not duplicate links");
   assert.ok((await page.locator("#gv-data-cache").textContent()).includes("[cache|nid0000000000009]"), "hidden cache markers must remain unchanged");
   const normalLinkClick = await page.locator('#meaning a[href="https://ankiuser.net/edit/0000000000006"]').evaluate((anchor) => {

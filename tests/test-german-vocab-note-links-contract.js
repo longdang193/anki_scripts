@@ -49,4 +49,21 @@ for (const filename of migratedBacks) {
     `${filename} must not retain an inline second note-link implementation`);
 }
 
+const noteFieldByTemplate = new Map([
+  ["german_vocab_other_1_02_back.html", "other_1_note"],
+  ["german_vocab_other_2_02_back.html", "other_2_note"],
+  ["german_vocab_other_3_02_back.html", "other_3_note"],
+  ["german_vocab_other_4_02_back.html", "other_4_note"],
+  ["german_vocab_other_5_02_back.html", "other_5_note"]
+]);
+for (const [filename, field] of noteFieldByTemplate) {
+  const template = fs.readFileSync(path.join(germanVocabDir, filename), "utf8");
+  const start = template.indexOf(`{{#${field}}}`);
+  const end = template.indexOf(`{{/${field}}}`, start);
+  assert.ok(start >= 0 && end > start, `${filename} must render ${field}`);
+  const fieldBlock = template.slice(start, end);
+  assert.match(fieldBlock, /class="[^"]*\blinkRender\b[^"]*"/,
+    `${filename} must make ${field} eligible for note-link rendering`);
+}
+
 console.log("German vocab note-link rendering contract tests passed");
