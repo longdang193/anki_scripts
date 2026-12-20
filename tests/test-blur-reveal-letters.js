@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-const source = fs.readFileSync(new URL("../src/blurReveal.js", import.meta.url), "utf8")
-  .replace(/^import .* from "\.\/_domUtils\.js";\s*/m, "");
-const { countRevealableLetters, renderRevealableText } = await import(
-  `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`
-);
+const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "anki-blur-reveal-test-"));
+let blurReveal;
+try {
+  await Promise.all([
+    fs.copyFile(new URL("../src/blurReveal.js", import.meta.url), path.join(tempDir, "_blurReveal.js")),
+    fs.copyFile(new URL("../src/domUtils.js", import.meta.url), path.join(tempDir, "_domUtils.js")),
+    fs.writeFile(path.join(tempDir, "package.json"), '{"type":"module"}'),
+  ]);
+  blurReveal = await import(pathToFileURL(path.join(tempDir, "_blurReveal.js")).href);
+} finally {
+  await fs.rm(tempDir, { recursive: true, force: true });
+}
+const { countRevealableLetters, renderRevealableText } = blurReveal;
 
 globalThis.document = {
   createDocumentFragment: () => ({
