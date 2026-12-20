@@ -93,20 +93,41 @@ try {
   await assertBack();
 
 
-  // Test diagram rendering before and after the Cloze Anything runtime processes markers.
-  // Emit identical labels in order to catch wrongly reused text rather than occurrence ownership.
-  const mermaidStub = 'window.mermaid={initialize(){},async render(_id,source){return {svg:' +
-    '\'<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><foreignObject width="400" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\' + source + \'</span></div></foreignObject></g></svg>\'};}};';
+  // Mermaid may put B before A in its output despite A preceding B in the source.
+  // Both clozes have identical text; only their occurrence identity distinguishes them.
+  const reorderedMermaidStub = String(function () {
+    window.mermaid = {
+      initialize() {},
+      async render(_id, source) {
+        const labels = [...source.matchAll(/([AB])\[([^\]]+)\]/g)].reverse();
+        const nodes = labels.map(([, id, text]) => {
+          // Split the current label across text nodes to exercise Range replacement as well.
+          const label = id === "B" && window.__splitCurrent ? text.replace("same", "<tspan>sa</tspan><tspan>me</tspan>") : text;
+          return '<g class="node" data-source-id="' + id + '"><text class="nodeLabel">' + label + '</text></g>';
+        }).join("");
+        return { svg: '<svg xmlns="http://www.w3.org/2000/svg">' + nodes + '</svg>' };
+      },
+    };
+  });
   const diagram = '<div id="back"><div id="cloze" data-card="TF_clozeanything2" data-cloze-profile="tf">' +
-    '<pre><code class="mermaid">INSTARTc1::same::INEND vs INSTARTc2::same::INEND</code></pre></div></div>';
-  for (const script of [null, modern]) {
-    await render(diagram, script);
-    await page.addScriptTag({ content: mermaidStub });
+    '<pre><code class="mermaid">flowchart LR; A[INSTARTc1::same::INEND] --&gt; B[INSTARTc2::same::INEND]</code></pre></div></div>';
+  const mixed = diagram.replace("INSTARTc2::same::INEND", '<span class="current-cloze">same</span>');
+  for (const [content, script, split] of [
+    [diagram, null, false],
+    [diagram, modern, false],
+    [diagram, modern, true],
+    [mixed, null, true],
+  ]) {
+    await render(content, script);
+    await page.addScriptTag({ content: "window.__splitCurrent=" + split + ";(" + reorderedMermaidStub + ")();" });
     await page.addScriptTag({ content: read("src/mermaidRenderer.js") });
     await page.waitForSelector(".mermaid svg");
-    assert.deepEqual(await styles(".mermaid .nodeLabel > span"), [
-      ["same", "0.65", "none"], ["same", "1", "underline"],
-    ]);
+    assert.deepEqual(await page.locator(".mermaid [data-source-id]").evaluateAll(
+      nodes => nodes.map(node => node.getAttribute("data-source-id")),
+    ), ["B", "A"], "fixture must reorder the rendered nodes");
+    assert.deepEqual(await styles('.mermaid [data-source-id="A"] .cloze-anything-other'), [["same", "0.65", "none"]]);
+    assert.deepEqual(await styles('.mermaid [data-source-id="B"] .anki-mermaid-cloze-text'), [["same", "1", "underline"]]);
+    assert.equal(await page.locator(".mermaid .nodeLabel").allTextContents().then(labels => labels.join("|")), "same|same");
   }
   assert.deepEqual(errors, []);
 } finally {

@@ -93,20 +93,36 @@
     }
   }
 
-  function createBackClozeReplacement(content, current = true) {
+  function createLayoutMarkerFactory(source) {
+    let next = 0;
+    return () => {
+      // Keep the real label in the layout input. These format characters
+      // distinguish occurrences without adding visible glyphs or width.
+      let marker;
+      do {
+        const bits = (++next).toString(2).replace(/[01]/g, bit => bit === "0" ? "\u2061" : "\u2062");
+        marker = mermaidLayoutMarker + bits + mermaidLayoutMarker;
+      } while (source.includes(marker));
+      return marker;
+    };
+  }
+
+  function createBackClozeReplacement(content, marker, current = true) {
     return {
-      sourceToken: `${mermaidLayoutMarker}${encodeMermaidVisibleText(content)}${mermaidLayoutMarker}`,
-      token: `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`,
+      marker,
+      sourceToken: marker + encodeMermaidVisibleText(content) + marker,
+      token: marker + content + marker,
       text: content,
       kind: current ? "current" : "other",
     };
   }
 
-  function createBackAnswerReplacement(element, answerOrder) {
+  function createBackAnswerReplacement(element, answerOrder, marker) {
     const text = element.textContent || "";
     return {
-      sourceToken: `${mermaidLayoutMarker}${encodeMermaidLayoutText(text)}${mermaidLayoutMarker}`,
-      token: `${mermaidLayoutMarker}${text}${mermaidLayoutMarker}`,
+      marker,
+      sourceToken: marker + encodeMermaidLayoutText(text) + marker,
+      token: marker + text + marker,
       text,
       kind: "answer",
       inputIndex: Number(element.getAttribute("data-cloze-input-index")),
@@ -116,7 +132,7 @@
     };
   }
 
-  function normalizeRawClozes(source, codeBlock) {
+  function normalizeRawClozes(source, codeBlock, nextMarker) {
     const context = getMermaidClozeContext();
     const clozeReplacements = [];
     let clozeIndex = 0;
@@ -153,7 +169,7 @@
           });
           return token;
         }
-        const replacement = createBackClozeReplacement(content, isOwnedByCard);
+        const replacement = createBackClozeReplacement(content, nextMarker(), isOwnedByCard);
         clozeReplacements.push(replacement);
         return replacement.sourceToken;
       }
@@ -162,7 +178,7 @@
     return { source: normalizedSource, clozeReplacements };
   }
 
-  function normalizeProcessedClozes(codeBlock) {
+  function normalizeProcessedClozes(codeBlock, nextMarker) {
     const sourceClone = codeBlock.cloneNode(true);
     const clozeReplacements = [];
     let answerOrder = 0;
@@ -176,7 +192,7 @@
         const content = element.getAttribute("data-cloze-layout-content")?.trim();
         if (!content) continue;
 
-        const replacement = createBackClozeReplacement(content);
+        const replacement = createBackClozeReplacement(content, nextMarker());
         element.textContent = replacement.sourceToken;
         clozeReplacements.push({ ...replacement, text: "...", kind: "placeholder" });
         continue;
@@ -186,13 +202,13 @@
         const content = element.textContent.trim();
         if (!content) continue;
 
-        const replacement = createBackClozeReplacement(content, element.matches(".current-cloze"));
+        const replacement = createBackClozeReplacement(content, nextMarker(), element.matches(".current-cloze"));
         element.textContent = replacement.sourceToken;
         clozeReplacements.push(replacement);
         continue;
       }
 
-      const replacement = createBackAnswerReplacement(element, answerOrder++);
+      const replacement = createBackAnswerReplacement(element, answerOrder++, nextMarker());
       element.textContent = replacement.sourceToken;
       clozeReplacements.push(replacement);
     }
@@ -205,13 +221,14 @@
       .map((element) => element.textContent.trim())
       .filter(Boolean);
     const source = codeBlock.textContent.trim();
+    const nextMarker = createLayoutMarkerFactory(source);
 
     const hasProcessedClozes = currentClozeTexts.length > 0 ||
       codeBlock.querySelector(".cloze-anything-other, .cloze-anything-hidden[data-cloze-layout-content]");
     const processedClozes = hasProcessedClozes
-      ? normalizeProcessedClozes(codeBlock)
+      ? normalizeProcessedClozes(codeBlock, nextMarker)
       : { source, clozeReplacements: [] };
-    const rawClozes = normalizeRawClozes(processedClozes.source, codeBlock);
+    const rawClozes = normalizeRawClozes(processedClozes.source, codeBlock, nextMarker);
     const clozeReplacements = [
       ...processedClozes.clozeReplacements,
       ...rawClozes.clozeReplacements,
@@ -418,6 +435,26 @@
     }
   }
 
+  function markedTextBounds(textNodes, marker) {
+    if (!marker) return null;
+    const joined = textNodes.map(node => node.nodeValue).join("");
+    const start = joined.indexOf(marker);
+    if (start < 0) return null;
+    const closing = joined.indexOf(marker, start + marker.length);
+    if (closing < 0) return null;
+    const end = closing + marker.length;
+
+    let startPoint;
+    let offset = 0;
+    for (const node of textNodes) {
+      const next = offset + node.length;
+      if (!startPoint && start < next) startPoint = { node, offset: start - offset };
+      if (startPoint && end <= next) return { start: startPoint, end: { node, offset: end - offset } };
+      offset = next;
+    }
+    return null;
+  }
+
   function replaceTextTokens(container, replacements, darkMode, inputValues) {
     const replacedTexts = new Set();
 
@@ -465,37 +502,15 @@
       }
       if (replaced) continue;
 
-      const marker = mermaidLayoutMarker;
-      let startNode = null;
-      let startOffset = -1;
-      let endNode = null;
-      let endOffset = -1;
-      for (const textNode of textNodes) {
-        const start = (textNode.nodeValue || "").indexOf(marker);
-        if (start >= 0) {
-          startNode = textNode;
-          startOffset = start;
-          break;
-        }
-      }
-      if (!startNode) continue;
-
-      const startIndex = textNodes.indexOf(startNode);
-      for (let index = startIndex; index < textNodes.length; index += 1) {
-        const textNode = textNodes[index];
-        const end = (textNode.nodeValue || "").indexOf(marker, index === startIndex ? startOffset + marker.length : 0);
-        if (end >= 0) {
-          endNode = textNode;
-          endOffset = end;
-          break;
-        }
-      }
-      if (!endNode) continue;
+      // Mermaid may put multiline content in separate text nodes. Only
+      // replace the range carrying this occurrence's own start/end markers.
+      const bounds = markedTextBounds(textNodes, replacement.marker);
+      if (!bounds) continue;
 
       const range = document.createRange();
-      range.setStart(startNode, startOffset);
-      range.setEnd(endNode, endOffset + marker.length);
-      const anchor = startNode.parentElement;
+      range.setStart(bounds.start.node, bounds.start.offset);
+      range.setEnd(bounds.end.node, bounds.end.offset);
+      const anchor = bounds.start.node.parentElement;
       const tagName = anchor?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
       const mark = tagName === "tspan"
         ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
@@ -755,7 +770,9 @@
         container.innerHTML = result.svg;
         const replacedTexts = replaceTextTokens(container, clozeReplacements, darkMode, inputValues);
         const fallbackTexts = clozeTexts.filter((text) => !replacedTexts.has(text));
-        if (fallbackTexts.length) highlightClozeText(container, fallbackTexts, darkMode);
+        // On the answer side, never infer ownership from repeated label text
+        // if Mermaid dropped an occurrence's marker.
+        if (!isAnswerSide() && fallbackTexts.length) highlightClozeText(container, fallbackTexts, darkMode);
 
         if (!parent) continue;
         parent.replaceWith(container);

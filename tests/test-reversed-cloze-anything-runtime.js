@@ -168,21 +168,23 @@ try {
     globalThis.mermaid = {
       initialize() {},
       render(_id, source) {
-        return Promise.resolve({
-          svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\\u2060same answer\\u2060</span></div></foreignObject></g><g class="node"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">\\u2060same answer\\u2060</span></div></foreignObject></g></svg>'
-        });
+        const labels = [...source.matchAll(/([AB])\\[([^\\]]+)\\]/g)].reverse();
+        const nodes = labels.map(([, id, text]) =>
+          '<g class="node" data-source-id="' + id + '"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel">' + text + '</span></div></foreignObject></g>'
+        ).join('');
+        return Promise.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg">' + nodes + '</svg>' });
       }
     };
   ` });
   await duplicateProcessedPage.addScriptTag({ content: mermaidRenderer });
   await duplicateProcessedPage.waitForSelector(".mermaid svg");
   assert.equal(
-    await duplicateProcessedPage.locator(".mermaid .cloze-anything-input-answer").first().evaluate((element) => element.classList.contains("cloze-anything-input-answer--incorrect")),
+    await duplicateProcessedPage.locator('.mermaid [data-source-id="A"] .cloze-anything-input-answer').evaluate((element) => element.classList.contains("cloze-anything-input-answer--incorrect")),
     true,
     "same-text processed answers must retain their answer role and styling"
   );
   assert.equal(
-    await duplicateProcessedPage.locator(".mermaid .anki-mermaid-cloze-text").first().textContent(),
+    await duplicateProcessedPage.locator('.mermaid [data-source-id="B"] .anki-mermaid-cloze-text').textContent(),
     "same answer",
     "same-text processed clozes must retain their separate occurrence"
   );
