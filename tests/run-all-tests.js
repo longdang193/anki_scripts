@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { DEFAULT_CHILD_TIMEOUT_MS, runChildProcess } from './run-child-process.js';
+import { DEFAULT_CHILD_TIMEOUT_MS, SKIPPED_TEST_EXIT_CODE, runChildProcess } from './run-child-process.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +31,7 @@ console.log('');
 
 let passed = 0;
 let failed = 0;
+let skipped = 0;
 
 async function runTest(testFile) {
   const testPath = path.join(testsDir, testFile);
@@ -42,12 +43,15 @@ async function runTest(testFile) {
     timeoutMs: childTimeoutMs,
     cwd: rootDir,
   });
+  if (result.reason === 'exit' && result.code === SKIPPED_TEST_EXIT_CODE) {
+    skipped++;
+    return;
+  }
   if (!result.ok) {
     console.error(`Error running ${testFile}:`, result.reason, result.error || '');
   }
   if (result.ok) passed++;
   else failed++;
-  return result.ok;
 }
 
 async function runAllTests() {
@@ -73,13 +77,14 @@ async function runAllTests() {
   console.log('\n📊 Final Results:');
   console.log(`   ✅ Passed: ${passed}`);
   console.log(`   ❌ Failed: ${failed}`);
+  console.log("   Skipped: " + skipped);
   console.log(`   📝 Total:  ${tests.length + 1}\n`);
   
   if (failed > 0) {
     console.log('❌ Some tests FAILED\n');
     process.exit(1);
   } else {
-    console.log('✅ All tests PASSED\n');
+    console.log('✅ All executed tests PASSED\n');
     process.exit(0);
   }
 }

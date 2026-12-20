@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { runChildProcess } from "./run-child-process.js";
+import { SKIPPED_TEST_EXIT_CODE, runChildProcess } from "./run-child-process.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -126,6 +126,28 @@ if (!process.env.ANKI_RUNNER_SKIP_CWD_CHECK) {
   }
 }
 fs.rmSync(unrelatedDir, { recursive: true, force: true });
+
+const skipFixture = fs.mkdtempSync(path.join(os.tmpdir(), "anki-runner-skip-"));
+try {
+  const fixtures = path.join(skipFixture, "tests");
+  fs.mkdirSync(fixtures);
+  fs.writeFileSync(path.join(skipFixture, "package.json"), '{"type":"module"}');
+  for (const file of ["run-all-tests.js", "run-child-process.js"]) {
+    fs.copyFileSync(path.join(rootDir, "tests", file), path.join(fixtures, file));
+  }
+  fs.writeFileSync(path.join(fixtures, "test-optional.js"), "process.exit(" + SKIPPED_TEST_EXIT_CODE + ");");
+  fs.writeFileSync(path.join(fixtures, "test_smoke.py"), "import unittest\nclass Smoke(unittest.TestCase):\n    def test_runs(self): pass\n");
+  const output = execFileSync(process.execPath, [path.join(fixtures, "run-all-tests.js")], {
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.match(output, /Passed: 1/); // Only Python discovery ran and passed.
+  assert.match(output, /Failed: 0/);
+  assert.match(output, /Skipped: 1/);
+  assert.match(output, /Total:\s+2/);
+} finally {
+  fs.rmSync(skipFixture, { recursive: true, force: true });
+}
 
 const spawnResult = await runChildProcess({
   command: "anki-scripts-command-that-does-not-exist",

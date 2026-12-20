@@ -174,7 +174,7 @@ cd "C:\path\to\anki_scrips"
 powershell -ExecutionPolicy Bypass -File .\tools\deploy-media.ps1 all
 
 # Deploy specific package
-.\tools\deploy-media.ps1 gv         # german_vocab only
+.\tools\deploy-media.ps1 gv         # german_vocab and its media dependencies
 .\tools\deploy-media.ps1 sa2        # speaking_a2 only
 .\tools\deploy-media.ps1 wavesurfer # wavesurfer_anki only
 ```
@@ -205,6 +205,12 @@ To add a new card type:
 7. **Update deployment config**: Add package mapping to `tools/deploy-config.json` (scripts read from this file automatically)
 8. **Update note type config**: Add note type definition to `tools/note-type-config.json` (see [CREATE_NEW_NOTE_TYPE.md](docs/CREATE_NEW_NOTE_TYPE.md))
 9. **Create README**: Document the card type in `note_types/{package_name}/README.md` (reference root README for conventions)
+
+The script validates selected assets and dependencies before writing, and leaves
+byte-identical media files untouched. A full deployment still checks all
+packages. Updates are staged first, and a caught write failure rolls back
+changes already made. Don't run two deployments at once or sync media during
+deployment. Rollback is not crash recovery; if it fails, backup paths are reported.
 
 ### Example Package Structure
 
