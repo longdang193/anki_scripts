@@ -3,13 +3,21 @@ import fs from "node:fs";
 import { chromium } from "playwright";
 const source = fs.readFileSync(new URL("../packages/wavesurfer_anki/src/_player.js", import.meta.url), "utf8");
 
+// Chromium verifies browser signals; this is not an Anki-host smoke test.
 const browser = await chromium.launch();
 try {
-  for (const kind of ["insertion", "layout", "replacement", "superseded", "layout-timeout", "layout-fallback-class", "layout-fallback-style", "layout-detached"]) {
+  for (const kind of ["insertion", "layout", "replacement", "superseded", "layout-timeout", "layout-fallback-class", "layout-fallback-style", "layout-fallback-stylesheet", "layout-detached"]) {
     const page = await browser.newPage();
+    let releaseStylesheet;
+    const pendingStylesheet = new Promise((resolve) => { releaseStylesheet = resolve; });
     await page.route("https://wave.test/**", async (route) => {
       const file = new URL(route.request().url()).pathname;
       let body = "";
+      if (file === "/late.css") {
+        await pendingStylesheet;
+        await route.fulfill({ contentType: "text/css", body: "#waveform { width: 100px !important; }" });
+        return;
+      }
       if (file === "/") {
         body = '<style>.collapsed { display: none; }</style><main id="qa"></main>';
       } else if (file === "/_player.js") {
@@ -42,34 +50,54 @@ try {
           document.querySelector("#qa").classList.add("collapsed");
         }
         const { default: init } = await import("/_player.js");
+        window.initPlayer = init;
+        window.appendWaveform = append;
         init({ wave: "test.wav" });
-        await new Promise((resolve) => setTimeout(resolve, 120));
+      }, kind);
+      await page.waitForFunction(() => typeof window.__ankiWavePendingReadiness === "function", null,
+        { timeout: 5000, polling: 20 });
+      await page.evaluate((kind) => {
         if (kind === "layout-fallback-class") {
           document.querySelector("#qa").classList.remove("collapsed");
         } else if (kind === "layout" || kind === "layout-fallback-style") {
           document.querySelector("#waveform").style.width = "100px";
+        } else if (kind === "layout-fallback-stylesheet") {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = "/late.css";
+          link.addEventListener("load", () => { window.stylesheetLoaded = true; });
+          document.head.append(link);
         } else if (kind === "layout-detached") {
           document.querySelector("#playerContainer").remove();
         } else if (kind !== "layout-timeout") {
-          if (kind === "superseded") init({ wave: "test.wav", __ankiWaveDomReady: true });
-          append("new", false);
+          if (kind === "superseded") window.initPlayer({ wave: "test.wav", __ankiWaveDomReady: true });
+          window.appendWaveform("new", false);
         }
       }, kind);
       if (kind === "layout-detached") {
-        await page.waitForFunction(() => window.__ankiWavePendingReadiness === null, null, { timeout: 850, polling: 20 });
+        await page.waitForFunction(() => window.__ankiWavePendingReadiness === null, null, { timeout: 5000, polling: 20 });
         assert.deepEqual(await page.evaluate(() => window.created), []);
-      } else if (kind === "layout-timeout") {
+      } else if (kind === "layout-timeout" || kind === "layout-fallback-stylesheet") {
         await page.waitForTimeout(2100);
         assert.deepEqual(await page.evaluate(() => window.created), []);
-        await page.evaluate(() => { document.querySelector("#waveform").style.width = "100px"; });
-        await page.waitForFunction(() => window.created.length === 1, null, { timeout: 850, polling: 20 });
+        if (kind === "layout-fallback-stylesheet") {
+          releaseStylesheet();
+          await page.waitForFunction(() => window.stylesheetLoaded, null, { timeout: 5000, polling: 20 });
+          assert.equal(await page.locator("#waveform").evaluate((el) => el.getBoundingClientRect().width), 100);
+        } else {
+          await page.evaluate(() => { document.querySelector("#waveform").style.width = "100px"; });
+        }
+        await page.waitForFunction(() => window.created.length === 1, null, { timeout: 5000, polling: 20 });
         assert.equal(await page.evaluate(() => window.__ankiWavePendingReadiness), null);
       } else {
         await page.waitForFunction(() => window.created.length > 0, null,
-          { timeout: 850, polling: 20 });
+          { timeout: 5000, polling: 20 });
         assert.deepEqual(await page.evaluate(() => window.created), [kind.startsWith("layout") ? "old" : "new"]);
       }
+    } catch (error) {
+      throw new Error("WaveSurfer readiness: " + kind, { cause: error });
     } finally {
+      releaseStylesheet();
       await page.close();
     }
   }

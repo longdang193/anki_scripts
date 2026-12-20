@@ -28,13 +28,24 @@ function watchWaveReadiness(check, target) {
   const attributes = needsLayoutFallback ? { attributeFilter: ["class", "style", "hidden"] } : {};
   mutations.observe(document.documentElement, { childList: true, subtree: true, ...attributes });
   resize?.observe(target);
-  if (needsLayoutFallback) addEventListener("resize", update);
+  const onStylesheetLoad = ({ target: link }) => {
+    if (link?.localName === "link" && link.rel.toLowerCase().split(/\s+/).includes("stylesheet")) update();
+  };
+  if (needsLayoutFallback) {
+    addEventListener("resize", update);
+    // A linked sheet's network completion can change layout without a DOM
+    // mutation or window resize. Its load event does not bubble.
+    document.addEventListener("load", onStylesheetLoad, true);
+  }
   const deadline = setTimeout(() => check(true, stop), WAVE_READINESS_MS);
 
   function stop() {
     mutations.disconnect();
     resize?.disconnect();
-    if (needsLayoutFallback) removeEventListener("resize", update);
+    if (needsLayoutFallback) {
+      removeEventListener("resize", update);
+      document.removeEventListener("load", onStylesheetLoad, true);
+    }
     clearTimeout(deadline);
     if (window.__ankiWavePendingReadiness === stop) window.__ankiWavePendingReadiness = null;
   }
