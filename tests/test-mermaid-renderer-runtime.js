@@ -169,6 +169,24 @@ async function run() {
     );
     await diagramPage.close();
 
+    const uninitializedRuntimePage = await browser.newPage();
+    let uninitializedRuntimeRequests = 0;
+    await uninitializedRuntimePage.route("**/_mermaid.min.js", async (route) => {
+      uninitializedRuntimeRequests += 1;
+      await route.fulfill({
+        contentType: "text/javascript",
+        body: uninitializedRuntimeRequests === 1 ? "/* loaded, but no runtime exported */" : mermaidStub,
+      });
+    });
+    await setCard(uninitializedRuntimePage, '<pre><code class="mermaid">flowchart LR; A[Retry]</code></pre>');
+    await uninitializedRuntimePage.addScriptTag({ content: renderer });
+    await uninitializedRuntimePage.evaluate(() => window.__ankiMermaidRendererState.promise);
+    assert.equal(await uninitializedRuntimePage.locator("pre code").count(), 1, "failed loads must keep the original diagram source");
+    await uninitializedRuntimePage.evaluate(() => document.dispatchEvent(new Event("anki:cloze-content-updated")));
+    await uninitializedRuntimePage.waitForSelector(".mermaid svg", { timeout: 3000 });
+    assert.equal(uninitializedRuntimeRequests, 2, "the next render request must retry an uninitialized runtime");
+    await uninitializedRuntimePage.close();
+
     const lightHighlightPage = await browser.newPage();
     await lightHighlightPage.route("**/_mermaid.min.js", async (route) => {
       await route.fulfill({ contentType: "text/javascript", body: mermaidStub });
@@ -507,13 +525,18 @@ async function run() {
     detachedRenderPage.on("pageerror", (error) => detachedPageErrors.push(error));
     await setCard(
       detachedRenderPage,
-      '<div id="cloze"><pre><code class="mermaid">flowchart LR; A[Pending]</code></pre></div>'
+      '<div id="cloze"><pre><code class="mermaid">flowchart LR; A[Pending]</code></pre><pre><code class="mermaid">flowchart LR; A[Discarded]</code></pre></div>'
     );
     await detachedRenderPage.addScriptTag({ content: `
       globalThis.__resolvePendingMermaid = null;
+      globalThis.__renderedMermaidSources = [];
       globalThis.mermaid = {
         initialize() {},
-        render() {
+        render(_id, source) {
+          globalThis.__renderedMermaidSources.push(source);
+          if (!source.includes("Pending")) {
+            return Promise.resolve({ svg: '<svg><text>Current</text></svg>' });
+          }
           return new Promise((resolve) => {
             globalThis.__resolvePendingMermaid = () => resolve({
               svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>Pending</text></g></g></svg>'
@@ -524,14 +547,19 @@ async function run() {
     ` });
     await detachedRenderPage.addScriptTag({ content: renderer });
     await detachedRenderPage.waitForFunction(() => typeof globalThis.__resolvePendingMermaid === "function");
-    await detachedRenderPage.evaluate(() => document.getElementById("cloze").remove());
-    await detachedRenderPage.evaluate(() => globalThis.__resolvePendingMermaid());
-    await detachedRenderPage.waitForFunction(() => globalThis.__resolvePendingMermaid === null || !document.querySelector(".mermaid"));
-    assert.equal(
-      await detachedRenderPage.locator(".mermaid").count(),
-      0,
-      "a detached card must not receive stale Mermaid DOM"
+    await detachedRenderPage.evaluate(() => {
+      document.getElementById("cloze").remove();
+      document.querySelector("main").innerHTML = '<pre><code class="mermaid">flowchart LR; A[Current]</code></pre>';
+      document.dispatchEvent(new Event("anki:cloze-content-updated"));
+      globalThis.__resolvePendingMermaid();
+    });
+    await detachedRenderPage.waitForSelector(".mermaid svg");
+    assert.deepEqual(
+      await detachedRenderPage.evaluate(() => globalThis.__renderedMermaidSources),
+      ["flowchart LR; A[Pending]", "flowchart LR; A[Current]"],
+      "only the already running diagram and the current card should use Mermaid"
     );
+    assert.equal(await detachedRenderPage.locator(".mermaid").innerText(), "Current");
     assert.deepEqual(detachedPageErrors, [], "a detached pending render must not emit browser errors");
     await detachedRenderPage.close();
 

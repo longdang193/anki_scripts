@@ -255,6 +255,7 @@
           script.dataset.ankiMermaidRuntimeState = "loaded";
           resolve(loadedRuntime);
         } else {
+          script.dataset.ankiMermaidRuntimeState = "failed";
           reject(new Error("Mermaid runtime did not initialize"));
         }
       };
@@ -726,7 +727,9 @@
     const inputValues = readInputValuesSnapshot();
 
     for (const codeBlock of codeBlocks) {
-      if (codeBlock.dataset.mermaidRendered === "true") continue;
+      // Another card can replace this snapshot while a diagram is rendering.
+      // Don't queue more work for a card that is already gone.
+      if (!codeBlock.isConnected || codeBlock.dataset.mermaidRendered === "true") continue;
 
       const { source, clozeReplacements, clozeTexts } = getMermaidSource(codeBlock);
       if (!source) continue;
