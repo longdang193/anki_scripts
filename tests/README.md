@@ -77,7 +77,8 @@ node tests/run-all-tests.js
 ~~~
 
 The Windows deployment test targets a disposable folder; it does not use a
-live Anki installation. The setup tests use a fake AnkiConnect endpoint.
+live Anki installation. Other platforms report it as skipped, not passed.
+The setup tests use a fake AnkiConnect endpoint.
 
 ## Common Issues Detected
 

@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 
 export const DEFAULT_CHILD_TIMEOUT_MS = 120000;
+export const SKIPPED_TEST_EXIT_CODE = 77;
 
 function hasExited(proc) {
   return proc.exitCode !== null || proc.signalCode !== null;

@@ -87,38 +87,87 @@ function Get-ContentHash([string]$path) {
     }
 }
 
+function Remove-DeploymentFile([string]$path) {
+    if (-not [IO.File]::Exists($path)) { return }
+    try { [IO.File]::Delete($path) }
+    catch { Write-Warning "Could not remove deployment file '$path': $_" }
+}
+
 Write-Host "Deploying $Package to: $ankiMedia" -ForegroundColor Cyan
-$copied = 0
+$staged = [System.Collections.Generic.List[object]]::new()
 $unchanged = 0
 $sourceHashes = @{}
-foreach ($item in $plan) {
-    if (Test-Path -LiteralPath $item.Destination -PathType Leaf) {
-        if ((Get-Item -LiteralPath $item.Source).Length -eq (Get-Item -LiteralPath $item.Destination).Length) {
-            if (-not $sourceHashes.ContainsKey($item.Source)) {
-                $sourceHashes[$item.Source] = (Get-ContentHash $item.Source)
-            }
-            if ($sourceHashes[$item.Source] -ceq (Get-ContentHash $item.Destination)) {
-                $unchanged++
-                continue
+$complete = $false
+try {
+    foreach ($item in $plan) {
+        if (Test-Path -LiteralPath $item.Destination -PathType Leaf) {
+            if ((Get-Item -LiteralPath $item.Source).Length -eq (Get-Item -LiteralPath $item.Destination).Length) {
+                if (-not $sourceHashes.ContainsKey($item.Source)) {
+                    $sourceHashes[$item.Source] = (Get-ContentHash $item.Source)
+                }
+                if ($sourceHashes[$item.Source] -ceq (Get-ContentHash $item.Destination)) {
+                    $unchanged++
+                    continue
+                }
             }
         }
-    }
 
-    # Stage beside the target so a failed copy cannot truncate the installed file.
-    $temporary = Join-Path $ankiMedia ('.anki-deploy-' + [guid]::NewGuid().ToString('N') + '.tmp')
-    try {
+        # Stage all changes on the target volume before replacing any installed asset.
+        $temporary = Join-Path $ankiMedia ('.anki-deploy-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        $staged.Add([pscustomobject]@{
+            Item = $item
+            Temporary = $temporary
+            Backup = "$temporary.bak"
+            Published = $null
+        })
         [IO.File]::Copy($item.Source, $temporary)
-        if ([IO.File]::Exists($item.Destination)) {
-            [IO.File]::Replace($temporary, $item.Destination, [NullString]::Value)
-        } else {
-            [IO.File]::Move($temporary, $item.Destination)
-        }
-    } finally {
-        if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
     }
-    $copied++
-    Write-Host "  Updated $($item.Name)"
-}
-Write-Host "Done: $copied updated, $unchanged unchanged." -ForegroundColor Green
-if ($copied) { Write-Host 'Restart the Anki previewer or sync devices to pick up the changes.' }
 
+    foreach ($change in $staged) {
+        $destination = $change.Item.Destination
+        if ([IO.File]::Exists($destination)) {
+            [IO.File]::Replace($change.Temporary, $destination, $change.Backup)
+            $change.Published = 'replaced'
+        } else {
+            [IO.File]::Move($change.Temporary, $destination)
+            $change.Published = 'added'
+        }
+    }
+    $complete = $true
+} catch {
+    $deploymentError = $_
+    $rollbackErrors = @(
+        for ($i = $staged.Count - 1; $i -ge 0; $i--) {
+            $change = $staged[$i]
+            $destination = $change.Item.Destination
+            try {
+                if ([IO.File]::Exists($change.Backup)) {
+                    if ([IO.File]::Exists($destination)) {
+                        [IO.File]::Replace($change.Backup, $destination, [NullString]::Value)
+                    } else {
+                        [IO.File]::Move($change.Backup, $destination)
+                    }
+                } elseif ($change.Published -eq 'added') {
+                    [IO.File]::Delete($destination)
+                } elseif ($change.Published -eq 'replaced') {
+                    throw 'The original backup is missing.'
+                }
+            } catch {
+                "Could not restore '$destination' (backup if present: '$($change.Backup)'): $_"
+            }
+        }
+    )
+    if ($rollbackErrors.Count) {
+        throw "Deployment failed: $deploymentError. Rollback incomplete: $($rollbackErrors -join '; ')"
+    }
+    throw
+} finally {
+    foreach ($change in $staged) {
+        Remove-DeploymentFile $change.Temporary
+        if ($complete) { Remove-DeploymentFile $change.Backup }
+    }
+}
+
+foreach ($change in $staged) { Write-Host "  Updated $($change.Item.Name)" }
+Write-Host "Done: $($staged.Count) updated, $unchanged unchanged." -ForegroundColor Green
+if ($staged.Count) { Write-Host 'Restart the Anki previewer or sync devices to pick up the changes.' }

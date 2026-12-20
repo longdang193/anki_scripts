@@ -208,8 +208,9 @@ To add a new card type:
 
 The script validates selected assets and dependencies before writing, and leaves
 byte-identical media files untouched. A full deployment still checks all
-packages. Updates replace individual files, not the entire media folder
-as one transaction.
+packages. Updates are staged first, and a caught write failure rolls back
+changes already made. Don't run two deployments at once or sync media during
+deployment. Rollback is not crash recovery; if it fails, backup paths are reported.
 
 ### Example Package Structure
 
