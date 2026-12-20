@@ -46,14 +46,28 @@ try {
     }));
   }
 
+  async function assertSubtleUnderline(selector) {
+    const marks = await page.locator(selector).evaluateAll(elements => elements.map(element => [
+      getComputedStyle(element).color,
+      getComputedStyle(element.parentElement).color,
+      getComputedStyle(element).textDecorationColor,
+    ]));
+    assert.ok(marks.length > 0);
+    for (const [text, parent, underline] of marks) {
+      assert.equal(text, parent, "inactive clozes keep the normal text color");
+      assert.equal(underline, "rgba(255, 204, 0, 0.4)", "only the underline is muted");
+    }
+  }
+
   async function assertBack() {
     assert.deepEqual(await styles("#cloze .current-cloze"), [
       ["second", "1", "underline"], ["again", "1", "underline"],
     ]);
     assert.deepEqual(await styles("#cloze .cloze-anything-other"), [
-      ["first", "0.65", "none"], ["Third paragraph", "0.65", "none"],
+      ["first", "1", "underline"], ["Third paragraph", "1", "underline"],
     ]);
     assert.deepEqual(await styles("#cloze i"), [["Context", "1", "none"]]);
+    await assertSubtleUnderline("#cloze .cloze-anything-other");
     assert.equal(await page.locator("#cloze .current-cloze a").getAttribute("href"), "#answer");
     assert.equal(await page.locator("#cloze div.cloze-anything-other > p").count(), 1);
     assert.doesNotMatch(await page.locator("#cloze").textContent(), /\[\.\.\.\]|a hint|INSTART|::/);
@@ -125,7 +139,8 @@ try {
     assert.deepEqual(await page.locator(".mermaid [data-source-id]").evaluateAll(
       nodes => nodes.map(node => node.getAttribute("data-source-id")),
     ), ["B", "A"], "fixture must reorder the rendered nodes");
-    assert.deepEqual(await styles('.mermaid [data-source-id="A"] .cloze-anything-other'), [["same", "0.65", "none"]]);
+    assert.deepEqual(await styles('.mermaid [data-source-id="A"] .cloze-anything-other'), [["same", "1", "underline"]]);
+    await assertSubtleUnderline(".mermaid .cloze-anything-other");
     assert.deepEqual(await styles('.mermaid [data-source-id="B"] .anki-mermaid-cloze-text'), [["same", "1", "underline"]]);
     assert.equal(await page.locator(".mermaid .nodeLabel").allTextContents().then(labels => labels.join("|")), "same|same");
   }

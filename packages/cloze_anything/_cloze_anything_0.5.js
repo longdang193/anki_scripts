@@ -384,7 +384,7 @@
       occurrenceIndex += 1;
       return number === currentClozeNum
         ? `${wrapClozeContent(stripKeepChars(text), 'current-cloze', ' style="opacity:1;text-decoration-line:underline"')}${answerHTML}`
-        : wrapClozeContent(stripKeepChars(text), 'cloze-anything-other', ' style="opacity:var(--cloze-other-opacity,.65)"');
+        : wrapClozeContent(stripKeepChars(text), 'cloze-anything-other', ' style="text-decoration:underline solid var(--cloze-other-underline-color,rgba(255,204,0,.4));text-decoration-thickness:2px;text-underline-offset:5px"');
     });
   }
 

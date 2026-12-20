@@ -36,8 +36,8 @@ lifecycle:
   --shared-color-tooltip-bg: #333;
   --shared-color-tooltip-text: #fff;
 
-  /* Answer-side Cloze Anything emphasis (other numbered clozes). */
-  --cloze-other-opacity: .65;
+  /* Tint only the underline of non-current clozes on answer cards. */
+  --cloze-other-underline-color: rgba(255, 204, 0, .4);
   
   /* Spacing */
   --shared-space-xs: 0.25rem;

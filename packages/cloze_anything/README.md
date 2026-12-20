@@ -97,9 +97,10 @@ Add data attributes to the `#cloze` element:
 The back template must contain an element with `id="back"`, and the cloze
 container must keep `data-card="{{Card}}"` so the script can identify the
 current number. Every occurrence of that number is underlined at full opacity.
-Other numbered clozes are revealed at 65% opacity; surrounding text and typed
-answer feedback are unchanged. Override `--cloze-other-opacity` in the note
-type’s styling if you prefer a different contrast. Question-side visibility and
+Other numbered clozes keep their normal text contrast and get a translucent
+gold underline. Surrounding text and typed answer feedback are unchanged.
+Override `--cloze-other-underline-color` in the note type’s styling to adjust
+the underline color or alpha. Question-side visibility and
 reveal behavior are unchanged.
 
 ### Blur/Reveal Behavior

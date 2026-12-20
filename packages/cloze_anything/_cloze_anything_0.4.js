@@ -188,7 +188,7 @@ limitations under the License.
                 const strippedContent = stripKeepChars(content);
                 return clozeNum === currentClozeNum
                     ? wrapClozeContent(strippedContent, "current-cloze", ' style="opacity:1;text-decoration-line:underline"')
-                    : wrapClozeContent(strippedContent, "cloze-anything-other", ' style="opacity:var(--cloze-other-opacity,.65)"');
+                    : wrapClozeContent(strippedContent, "cloze-anything-other", ' style="text-decoration:underline solid var(--cloze-other-underline-color,rgba(255,204,0,.4));text-decoration-thickness:2px;text-underline-offset:5px"');
             }
 
             // On the front of the card, decide what to do with each cloze.
