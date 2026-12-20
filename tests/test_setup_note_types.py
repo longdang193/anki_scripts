@@ -75,6 +75,52 @@ class FakeAnki:
 
 
 class SetupNoteTypesTests(unittest.TestCase):
+    def test_matching_type_does_not_send_updates_or_read_back_again(self):
+        fake = FakeAnki()
+        fake.fields = ["de_1"]
+        _, fake.templates = setup_note_types.prepare_templates(STYLED_CONFIG)
+        fake.styling = setup_note_types.prepare_styling(STYLED_CONFIG)
+
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+            setup_note_types.update_note_type(STYLED_CONFIG)
+
+        self.assertEqual(
+            [call.args[0] for call in api.call_args_list],
+            ["modelFieldNames", "modelTemplates", "modelStyling"],
+        )
+
+    def test_updates_only_changed_template(self):
+        config = copy.deepcopy(CONFIG)
+        config["templates"].append({
+            **config["templates"][0],
+            "template_name": "Existing match",
+        })
+        fake = FakeAnki()
+        fake.fields = ["de_1"]
+        _, expected = setup_note_types.prepare_templates(config)
+        fake.templates["Existing match"] = expected["Existing match"]
+
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+            setup_note_types.update_note_type(config)
+
+        writes = [c.kwargs["model"]["templates"] for c in api.call_args_list
+                  if c.args[0] == "updateModelTemplates"]
+        self.assertEqual(writes, [{"Expression_1": expected["Expression_1"]}])
+        self.assertEqual(fake.templates, expected)
+
+    def test_lookup_failure_does_not_attempt_model_creation(self):
+        def invoke(action, **params):
+            if action == "version":
+                return 6
+            if action == "modelNames":
+                raise RuntimeError("model names unavailable")
+            self.fail(f"unexpected AnkiConnect action: {action}")
+
+        with patch.object(setup_note_types, "get_note_type_config", return_value=CONFIG):
+            with patch.object(setup_note_types, "invoke", side_effect=invoke):
+                with self.assertRaisesRegex(RuntimeError, "model names unavailable"):
+                    setup_note_types.create_or_update_note_type("example")
+
     def test_update_applies_configured_model_styling(self):
         fake = FakeAnki()
 

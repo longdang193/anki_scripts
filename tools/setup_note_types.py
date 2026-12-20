@@ -75,12 +75,10 @@ def check_anki_connect():
 
 def note_type_exists(model_name):
     """Check if a note type exists."""
-    try:
-        model_names = invoke("modelNames")
-        return model_name in model_names
-    except Exception as e:
-        print(f"Error checking if note type exists: {e}")
-        return False
+    model_names = invoke("modelNames")
+    if not isinstance(model_names, list) or not all(isinstance(name, str) for name in model_names):
+        raise RuntimeError("AnkiConnect returned an invalid model name list")
+    return model_name in model_names
 
 
 def get_template_names(model_name):
@@ -345,36 +343,24 @@ def update_note_type(config):
         field for field in config["fields"]
         if field["name"] not in current_field_names
     ]
-    existing_template_names = set(before["templates"])
-
-    # Separate templates into existing (to update) and new (to add)
-    templates_to_update = {}
-    templates_to_add = []
-
-    print(f"Reading templates:")
-    for template_name, template in template_map.items():
-        if template_name in existing_template_names:
-            # Template exists - add to update dict
-            print(f"    [INFO] Template exists, will update")
-            templates_to_update[template_name] = template
-        else:
-            # Template doesn't exist - add to add list
-            print(f"    [INFO] Template doesn't exist, will add new")
-            templates_to_add.append({
-                "Name": template_name,
-                "Front": template["Front"],
-                "Back": template["Back"]
-            })
+    templates_to_update = {
+        name: template for name, template in template_map.items()
+        if name in before["templates"] and before["templates"][name] != template
+    }
+    templates_to_add = [
+        {"Name": name, **template} for name, template in template_map.items()
+        if name not in before["templates"]
+    ]
+    updated_styling = styling if include_styling and before["styling"] != styling else None
+    if not (missing_fields or templates_to_update or templates_to_add or updated_styling is not None):
+        print(f"[OK] Note type '{config['name']}' already matches; no changes needed.")
+        return
 
     mutations = {
         "added_fields": [],
         "added_templates": {},
-        "updated_styling": styling if include_styling and before["styling"] != styling else None,
-        "updated_templates": {
-            name: template
-            for name, template in templates_to_update.items()
-            if before["templates"].get(name) != template
-        },
+        "updated_styling": updated_styling,
+        "updated_templates": templates_to_update,
     }
 
     try:
