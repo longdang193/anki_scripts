@@ -38,13 +38,17 @@
     return document.querySelector(darkModeSelector) !== null;
   }
 
+  function isAnswerSide(cloze = document.getElementById("cloze")) {
+    return Boolean(document.getElementById("back") || cloze?.dataset.clozePhase === "answer");
+  }
+
   function getMermaidClozeContext() {
     const cloze = document.getElementById("cloze");
     const cardName = cloze?.getAttribute("data-card") || "";
     const cardMatch = cardName.match(/(?:^|[-_])clozeanything(\d+)$/i);
 
     return {
-      isBack: Boolean(document.getElementById("back")),
+      isBack: isAnswerSide(cloze),
       currentClozeNum: cardMatch ? Number.parseInt(cardMatch[1], 10) : null,
       inputMode: cloze?.getAttribute("data-cloze-input") === "true",
     };
@@ -89,12 +93,12 @@
     }
   }
 
-  function createBackClozeReplacement(content) {
+  function createBackClozeReplacement(content, current = true) {
     return {
       sourceToken: `${mermaidLayoutMarker}${encodeMermaidVisibleText(content)}${mermaidLayoutMarker}`,
       token: `${mermaidLayoutMarker}${content}${mermaidLayoutMarker}`,
       text: content,
-      highlight: true,
+      kind: current ? "current" : "other",
     };
   }
 
@@ -109,7 +113,6 @@
       answerOrder,
       className: element.getAttribute("class") || "cloze-anything-input-answer",
       ariaLabel: element.getAttribute("aria-label") || "Your answer",
-      highlight: false,
     };
   }
 
@@ -150,9 +153,7 @@
           });
           return token;
         }
-        if (!isOwnedByCard) return encodeMermaidVisibleText(content);
-
-        const replacement = createBackClozeReplacement(content);
+        const replacement = createBackClozeReplacement(content, isOwnedByCard);
         clozeReplacements.push(replacement);
         return replacement.sourceToken;
       }
@@ -167,7 +168,7 @@
     let answerOrder = 0;
 
     for (const element of sourceClone.querySelectorAll(
-      ".cloze-anything-hidden[data-cloze-layout-content], .current-cloze, .cloze-anything-input-answer[data-cloze-input-index]"
+      ".cloze-anything-hidden[data-cloze-layout-content], .current-cloze, .cloze-anything-other, .cloze-anything-input-answer[data-cloze-input-index]"
     )) {
       if (element.matches(".cloze-anything-hidden[data-cloze-layout-content]")) {
         if (element.textContent.trim() !== "[...]") continue;
@@ -181,11 +182,11 @@
         continue;
       }
 
-      if (element.matches(".current-cloze")) {
+      if (element.matches(".current-cloze, .cloze-anything-other")) {
         const content = element.textContent.trim();
         if (!content) continue;
 
-        const replacement = createBackClozeReplacement(content);
+        const replacement = createBackClozeReplacement(content, element.matches(".current-cloze"));
         element.textContent = replacement.sourceToken;
         clozeReplacements.push(replacement);
         continue;
@@ -206,7 +207,7 @@
     const source = codeBlock.textContent.trim();
 
     const hasProcessedClozes = currentClozeTexts.length > 0 ||
-      codeBlock.querySelector(".cloze-anything-hidden[data-cloze-layout-content]");
+      codeBlock.querySelector(".cloze-anything-other, .cloze-anything-hidden[data-cloze-layout-content]");
     const processedClozes = hasProcessedClozes
       ? normalizeProcessedClozes(codeBlock)
       : { source, clozeReplacements: [] };
@@ -216,7 +217,7 @@
       ...rawClozes.clozeReplacements,
     ];
 
-    if (document.getElementById("back")) {
+    if (isAnswerSide()) {
       return { source: rawClozes.source, clozeReplacements, clozeTexts: currentClozeTexts };
     }
 
@@ -289,20 +290,17 @@
     const label = element.closest(".nodeLabel, .cluster-label, .label");
     const isWholeLabel = label && label.textContent.trim() === element.textContent.trim();
 
-    if (element.namespaceURI === "http://www.w3.org/2000/svg") {
-      element.style.setProperty("fill", color, "important");
-      element.style.setProperty("font-weight", "normal", "important");
-      if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
-      return;
-    }
-
-    element.style.setProperty("color", color, "important");
+    const isSvg = element.namespaceURI === "http://www.w3.org/2000/svg";
+    element.style.setProperty(isSvg ? "fill" : "color", color, "important");
+    const isAnswer = isAnswerSide();
+    if (isAnswer) element.style.setProperty("opacity", "1", "important");
     element.style.setProperty("font-weight", "normal", "important");
+    if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
+    if (isSvg && !isAnswer) return;
     element.style.setProperty("text-decoration", "underline", "important");
     element.style.setProperty("text-decoration-color", underline, "important");
     element.style.setProperty("text-decoration-thickness", "2px", "important");
     element.style.setProperty("text-underline-offset", "5px", "important");
-    if (!isWholeLabel) element.style.setProperty("white-space", "normal", "important");
   }
 
   function setPlaceholderStyle(element, darkMode) {
@@ -372,6 +370,7 @@
 
     let highlighted = false;
     for (const textNode of textNodes) {
+      if (textNode.parentElement?.closest(".cloze-anything-other")) continue;
       const value = textNode.nodeValue || "";
       let cursor = 0;
       let index = value.indexOf(text, cursor);
@@ -397,6 +396,26 @@
       for (const mark of label.querySelectorAll(".anki-mermaid-cloze-text")) centerClozeLabel(mark);
     }
     return highlighted;
+  }
+
+  function styleClozeReplacement(mark, kind, darkMode) {
+    switch (kind) {
+      case "answer":
+        setAnswerStyle(mark);
+        break;
+      case "placeholder":
+        mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
+        setPlaceholderStyle(mark, darkMode);
+        break;
+      case "current":
+        mark.setAttribute("class", "anki-mermaid-cloze-text");
+        setHighlightStyle(mark, darkMode);
+        break;
+      case "other":
+        mark.setAttribute("class", "cloze-anything-other");
+        mark.style.setProperty("opacity", "var(--cloze-other-opacity,.65)");
+        break;
+    }
   }
 
   function replaceTextTokens(container, replacements, darkMode, inputValues) {
@@ -433,22 +452,14 @@
               appendMermaidVisibleText(element, replacement.text, textNode.parentElement);
               return element;
             })();
-        if (replacement.kind === "answer") {
-          setAnswerStyle(mark);
-        } else if (replacement.kind === "placeholder") {
-          mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
-          setPlaceholderStyle(mark, darkMode);
-        } else if (replacement.kind !== "input" && replacement.highlight !== false) {
-          mark.setAttribute("class", "anki-mermaid-cloze-text");
-          setHighlightStyle(mark, darkMode);
-        }
+        styleClozeReplacement(mark, replacement.kind, darkMode);
         fragment.appendChild(mark);
         if (index + match.token.length < value.length) {
           fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
         if (replacement.kind !== "input" && replacement.kind !== "answer") centerClozeLabel(mark);
-        if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
+        if (replacement.kind === "current") replacedTexts.add(replacement.text);
         replaced = true;
         break;
       }
@@ -490,19 +501,11 @@
         ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
         : document.createElement("span");
       appendMermaidVisibleText(mark, replacement.text, anchor);
-      if (replacement.kind === "answer") {
-        setAnswerStyle(mark);
-      } else if (replacement.kind === "placeholder") {
-        mark.setAttribute("class", "anki-mermaid-cloze-placeholder");
-        setPlaceholderStyle(mark, darkMode);
-      } else if (replacement.kind !== "input" && replacement.highlight !== false) {
-        mark.setAttribute("class", "anki-mermaid-cloze-text");
-        setHighlightStyle(mark, darkMode);
-      }
+      styleClozeReplacement(mark, replacement.kind, darkMode);
       range.deleteContents();
       range.insertNode(mark);
       if (replacement.kind !== "input" && replacement.kind !== "answer") centerClozeLabel(mark);
-      if (replacement.kind !== "answer") replacedTexts.add(replacement.text);
+      if (replacement.kind === "current") replacedTexts.add(replacement.text);
       for (const textElement of container.querySelectorAll("text.messageText")) {
         if (!textElement.textContent.trim()) textElement.remove();
       }

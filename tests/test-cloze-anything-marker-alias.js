@@ -64,7 +64,7 @@ for (const scriptPath of scriptPaths) {
   const label = path.basename(scriptPath);
   for (const marker of ['INSTARTc1::Node::INEND', 'INSTARTc1::NodeINEND']) {
     const back = render(script, marker, true);
-    assert.match(back, /<span class="current-cloze">Node<\/span>/, `${label} back alias`);
+    assert.match(back, /<span class="current-cloze"[^>]*>Node<\/span>/, `${label} back alias`);
 
     const front = render(script, marker, false);
     assert.match(front, /current-cloze/, `${label} front alias`);

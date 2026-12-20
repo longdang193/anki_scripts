@@ -253,9 +253,9 @@ limitations under the License.
     const blockContentRegex = /<\s*(?:address|article|aside|blockquote|div|dl|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|ul)(?:\s|>)/i;
 
     /** Wraps content without placing block elements inside an inline span. */
-    const wrapClozeContent = (content, classes) => {
+    const wrapClozeContent = (content, classes, attributes = "") => {
         const tagName = blockContentRegex.test(content) ? "div" : "span";
-        return `<${tagName} class="${classes}">${content}</${tagName}>`;
+        return `<${tagName} class="${classes}"${attributes}>${content}</${tagName}>`;
     };
 
     /** Escapes text for safe use in HTML attributes. */
@@ -546,10 +546,12 @@ limitations under the License.
             const content = parts[0];
             const hint = parts[1] || null; // Hint is optional
 
-            // On the back of the card, reveal all clozes. Highlight the current one.
+            // Reveal all answer content; emphasize only this card’s cloze number.
             if (isBack) {
                 const strippedContent = stripKeepChars(content);
-                return (clozeNum === currentClozeNum) ? wrapClozeContent(strippedContent, "current-cloze") : strippedContent;
+                return clozeNum === currentClozeNum
+                    ? wrapClozeContent(strippedContent, "current-cloze", ' style="opacity:1;text-decoration-line:underline"')
+                    : wrapClozeContent(strippedContent, "cloze-anything-other", ' style="opacity:var(--cloze-other-opacity,.65)"');
             }
 
             // On the front of the card, decide what to do with each cloze.

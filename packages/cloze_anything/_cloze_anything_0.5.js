@@ -383,8 +383,8 @@
       if (number === currentClozeNum) currentOccurrenceOrdinal += 1;
       occurrenceIndex += 1;
       return number === currentClozeNum
-        ? `${wrapClozeContent(stripKeepChars(text), 'current-cloze')}${answerHTML}`
-        : stripKeepChars(text);
+        ? `${wrapClozeContent(stripKeepChars(text), 'current-cloze', ' style="opacity:1;text-decoration-line:underline"')}${answerHTML}`
+        : wrapClozeContent(stripKeepChars(text), 'cloze-anything-other', ' style="opacity:var(--cloze-other-opacity,.65)"');
     });
   }
 
