@@ -33,6 +33,13 @@ assert.deepEqual(
 
 for (const name of frontTemplates) {
   const template = fs.readFileSync(path.join(templateDir, name), "utf8");
+  const clozeRoot = template.match(/<div id=["']cloze["'][^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(clozeRoot, `${name} must define the ClozeAnything root`);
+  assert.doesNotMatch(
+    clozeRoot[1],
+    /\{\{(?:Q_)?AUDIO\}\}/,
+    `${name} must keep native audio fields outside the ClozeAnything root that gets rerendered`,
+  );
   assert.match(
     template,
     /<(?:div|span) id=["']q-audio["'][^>]*>\s*\{\{Q_AUDIO\}\}\s*<\/(?:div|span)>/,
