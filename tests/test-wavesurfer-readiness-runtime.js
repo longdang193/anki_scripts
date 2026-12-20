@@ -6,7 +6,7 @@ const source = fs.readFileSync(new URL("../packages/wavesurfer_anki/src/_player.
 // Chromium verifies browser signals; this is not an Anki-host smoke test.
 const browser = await chromium.launch();
 try {
-  for (const kind of ["insertion", "layout", "replacement", "superseded", "layout-timeout", "layout-fallback-class", "layout-fallback-style", "layout-fallback-stylesheet", "layout-detached"]) {
+  for (const kind of ["insertion", "layout", "replacement", "superseded", "layout-timeout", "layout-fallback-class", "layout-fallback-style", "layout-fallback-stylesheet", "layout-detached", "detached-then-replacement", "legacy-insertion", "legacy-layout", "legacy-timeout"]) {
     const page = await browser.newPage();
     let releaseStylesheet;
     const pendingStylesheet = new Promise((resolve) => { releaseStylesheet = resolve; });
@@ -32,8 +32,11 @@ try {
     });
     try {
       await page.goto("https://wave.test/");
+      // Initialize Playwright's own observer before suppressing the webview API.
+      await page.waitForFunction(() => true);
       await page.evaluate(async (kind) => {
         window.created = [];
+        if (kind.startsWith("legacy")) window.MutationObserver = window.ResizeObserver = undefined;
         if ((kind.startsWith("layout-fallback") || kind === "layout-timeout")) window.ResizeObserver = undefined;
         const originalRaf = window.requestAnimationFrame.bind(window);
         let frames = 0;
@@ -44,7 +47,7 @@ try {
             '<div id="playerContainer"><div id="waveform" data-card="' + card +
             '" style="width:' + (hidden ? "0px" : "100px") + '"></div></div>');
         };
-        if (kind.startsWith("layout") || kind === "replacement") append("old", true);
+        if (kind.startsWith("layout") || ["replacement", "detached-then-replacement", "legacy-layout", "legacy-timeout"].includes(kind)) append("old", true);
         if (kind === "layout-fallback-class") {
           document.querySelector("#waveform").style.width = "100px";
           document.querySelector("#qa").classList.add("collapsed");
@@ -59,7 +62,7 @@ try {
       await page.evaluate((kind) => {
         if (kind === "layout-fallback-class") {
           document.querySelector("#qa").classList.remove("collapsed");
-        } else if (kind === "layout" || kind === "layout-fallback-style") {
+        } else if (["layout", "layout-fallback-style", "legacy-layout"].includes(kind)) {
           document.querySelector("#waveform").style.width = "100px";
         } else if (kind === "layout-fallback-stylesheet") {
           const link = document.createElement("link");
@@ -67,14 +70,20 @@ try {
           link.href = "/late.css";
           link.addEventListener("load", () => { window.stylesheetLoaded = true; });
           document.head.append(link);
-        } else if (kind === "layout-detached") {
+        } else if (["layout-detached", "detached-then-replacement"].includes(kind)) {
           document.querySelector("#playerContainer").remove();
-        } else if (kind !== "layout-timeout") {
+        } else if (!["layout-timeout", "legacy-timeout"].includes(kind)) {
           if (kind === "superseded") window.initPlayer({ wave: "test.wav", __ankiWaveDomReady: true });
           window.appendWaveform("new", false);
         }
       }, kind);
-      if (kind === "layout-detached") {
+      if (kind === "detached-then-replacement") {
+        await page.waitForTimeout(100);
+        assert.deepEqual(await page.evaluate(() => window.created), []);
+        await page.evaluate(() => window.appendWaveform("new", false));
+        await page.waitForFunction(() => window.created.length === 1, null, { timeout: 5000, polling: 20 });
+        assert.deepEqual(await page.evaluate(() => window.created), ["new"]);
+      } else if (kind === "layout-detached" || kind === "legacy-timeout") {
         await page.waitForFunction(() => window.__ankiWavePendingReadiness === null, null, { timeout: 5000, polling: 20 });
         assert.deepEqual(await page.evaluate(() => window.created), []);
       } else if (kind === "layout-timeout" || kind === "layout-fallback-stylesheet") {
@@ -92,7 +101,7 @@ try {
       } else {
         await page.waitForFunction(() => window.created.length > 0, null,
           { timeout: 5000, polling: 20 });
-        assert.deepEqual(await page.evaluate(() => window.created), [kind.startsWith("layout") ? "old" : "new"]);
+        assert.deepEqual(await page.evaluate(() => window.created), [kind.startsWith("layout") || kind === "legacy-layout" ? "old" : "new"]);
       }
     } catch (error) {
       throw new Error("WaveSurfer readiness: " + kind, { cause: error });

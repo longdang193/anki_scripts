@@ -18,15 +18,15 @@ function findActivePlayerRoot() {
 
 // Keep the readiness budget in milliseconds so it does not depend on frame rate.
 const WAVE_READINESS_MS = 2000;
-function watchWaveReadiness(check, target) {
+function watchWaveReadiness(check, target, onCancel) {
   const update = () => check(false, stop);
   const resize = target && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
   const needsLayoutFallback = target && !resize;
-  const mutations = new MutationObserver((records) => {
+  const mutations = typeof MutationObserver === "function" ? new MutationObserver((records) => {
     if (records.some((record) => record.type === "childList" || record.target.contains(target))) update();
-  });
+  }) : null;
   const attributes = needsLayoutFallback ? { attributeFilter: ["class", "style", "hidden"] } : {};
-  mutations.observe(document.documentElement, { childList: true, subtree: true, ...attributes });
+  mutations?.observe(document.documentElement, { childList: true, subtree: true, ...attributes });
   resize?.observe(target);
   const onStylesheetLoad = ({ target: link }) => {
     if (link?.localName === "link" && link.rel.toLowerCase().split(/\s+/).includes("stylesheet")) update();
@@ -37,10 +37,19 @@ function watchWaveReadiness(check, target) {
     // mutation or window resize. Its load event does not bubble.
     document.addEventListener("load", onStylesheetLoad, true);
   }
-  const deadline = setTimeout(() => check(true, stop), WAVE_READINESS_MS);
+  // Only legacy engines without MutationObserver need a short bounded poll.
+  const poll = mutations ? null : setInterval(update, 100);
+  const deadline = setTimeout(() => {
+    check(true, stop);
+    if (!mutations) stop();
+  }, WAVE_READINESS_MS);
+  let stopped = false;
 
-  function stop() {
-    mutations.disconnect();
+  function stop(cancelled = true) {
+    if (stopped) return;
+    stopped = true;
+    mutations?.disconnect();
+    if (poll !== null) clearInterval(poll);
     resize?.disconnect();
     if (needsLayoutFallback) {
       removeEventListener("resize", update);
@@ -48,6 +57,7 @@ function watchWaveReadiness(check, target) {
     }
     clearTimeout(deadline);
     if (window.__ankiWavePendingReadiness === stop) window.__ankiWavePendingReadiness = null;
+    if (cancelled) onCancel?.();
   }
   window.__ankiWavePendingReadiness = stop;
   update();
@@ -1010,27 +1020,20 @@ export default function initPlayer(userCfg = {}) {
 
       if (!wfContainer.isConnected || activeRoot !== playerRoot) {
         stop();
+        // Replacement can arrive in a later task. Restart the bounded
+        // missing-root wait rather than keeping observers on the old element.
+        initPlayer({ ...userCfg, __ankiWaveDomReady: true });
         return;
       }
 
       const rect = wfContainer.getBoundingClientRect();
       if (rect.width > 0) {
-        stop();
+        stop(false);
         createWaveSurfer(audioUrl);
       } else if (expired) {
-        console.warn("[player] Waveform layout is still hidden; waiting for the active card to become visible");
+        console.warn("[player] Waveform layout did not become measurable within the startup budget");
       }
-    }, wfContainer);
-  }
-
-  const boot = () => {
-    if (!isActive()) return;
-    waitForWaveformLayout();
-  };
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
-  } else {
-    boot();
+    }, wfContainer, () => drainCleanups(S.cleanups));
   }
 
   /* ---------- Keyboard ---------- */
@@ -1085,4 +1088,14 @@ export default function initPlayer(userCfg = {}) {
   on(stopBtn,         "click", stopPlayback);
   on(skipBackwardBtn, "click", jumpBack);
   on(resetRegionBtn,  "click", resetRegion);
+
+  const boot = () => {
+    if (!isActive()) return;
+    waitForWaveformLayout();
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  } else {
+    boot();
+  }
 }
