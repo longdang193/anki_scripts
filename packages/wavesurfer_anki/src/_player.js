@@ -16,6 +16,26 @@ function findActivePlayerRoot() {
   return waveform?.closest("#playerContainer") || null;
 }
 
+// Keep the readiness budget in milliseconds so it does not depend on frame rate.
+const WAVE_READINESS_MS = 2000;
+function watchWaveReadiness(check, target) {
+  const update = () => check(false, stop);
+  const mutations = new MutationObserver(update);
+  mutations.observe(document.documentElement, { childList: true, subtree: true });
+  const resize = target && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+  resize?.observe(target);
+  const deadline = setTimeout(() => check(true, stop), WAVE_READINESS_MS);
+
+  function stop() {
+    mutations.disconnect();
+    resize?.disconnect();
+    clearTimeout(deadline);
+    if (window.__ankiWavePendingReadiness === stop) window.__ankiWavePendingReadiness = null;
+  }
+  window.__ankiWavePendingReadiness = stop;
+  update();
+}
+
 function rafThrottle(fn) {
   let rafId = 0;
   return function throttled(...args) {
@@ -168,6 +188,7 @@ export default function initPlayer(userCfg = {}) {
   // On any init, first kill everything else immediately (front/back flip case).
   // Do not suppress this init: Anki can replace card DOM while an earlier boot is
   // still waiting for DOMContentLoaded.
+  window.__ankiWavePendingReadiness?.();
   killAllOtherPlayers(token);
 
   /* ---------- Inputs ---------- */
@@ -232,20 +253,16 @@ export default function initPlayer(userCfg = {}) {
   }
 
   if (!wfContainer) {
-    let attempts = 0;
-    const retryInit = () => {
-      if (!isActive()) return;
+    watchWaveReadiness((expired, stop) => {
+      if (!isActive()) { stop(); return; }
       if (findActivePlayerRoot()) {
+        stop();
         initPlayer(userCfg);
-        return;
-      }
-      if (++attempts < 120) {
-        requestAnimationFrame(retryInit);
-      } else {
+      } else if (expired) {
+        stop();
         console.warn("[player] #waveform not found after deferred card initialization");
       }
-    };
-    requestAnimationFrame(retryInit);
+    });
     return;
   }
 
@@ -965,32 +982,21 @@ export default function initPlayer(userCfg = {}) {
   /* ---------- Init ---------- */
 
   function waitForWaveformLayout() {
-    let attempts = 0;
-    const check = () => {
-      if (!isActive()) return;
-
+    watchWaveReadiness((expired, stop) => {
+      if (!isActive()) { stop(); return; }
       const activeRoot = findActivePlayerRoot();
       if (activeRoot && activeRoot !== playerRoot) {
+        stop();
         initPlayer({ ...userCfg, __ankiWaveDomReady: true });
         return;
       }
 
       const rect = wfContainer?.getBoundingClientRect?.();
-      if (rect?.width > 0) {
-        createWaveSurfer(audioUrl);
-        return;
-      }
-
-      if (++attempts < 120) {
-        requestAnimationFrame(check);
-        return;
-      }
-
-      console.warn("[player] Waveform layout did not become measurable; creating player anyway");
+      if (!rect?.width && !expired) return;
+      stop();
+      if (!rect?.width) console.warn("[player] Waveform layout did not become measurable; creating player anyway");
       createWaveSurfer(audioUrl);
-    };
-
-    check();
+    }, wfContainer);
   }
 
   const boot = () => {
