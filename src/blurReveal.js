@@ -134,99 +134,52 @@ function resolveElement(value) {
   return typeof value === 'string' ? document.querySelector(value) : value;
 }
 
-/**
- * Parses text into words with their character positions.
- * @param {string} text - Text to parse
- * @returns {Array<{word: string, start: number, end: number, isExcluded: boolean}>} Word info array
- */
-function parseWordsWithPositions(text, excludeWords) {
-  const words = [];
-  const wordRegex = /\p{L}+/gu;
-  let match;
-  
-  while ((match = wordRegex.exec(text)) !== null) {
-    const word = match[0];
-    const lowercaseWord = word.toLowerCase();
-    words.push({
-      word: word,
-      start: match.index,
-      end: match.index + word.length,
-      isExcluded: excludeWords.has(lowercaseWord)
-    });
+function* wordParts(text, excludeWords) {
+  let cursor = 0;
+  for (const match of text.matchAll(/\p{L}+/gu)) {
+    if (match.index > cursor) yield [text.slice(cursor, match.index), false];
+
+    const value = match[0];
+    yield [value, !excludeWords.has(value.toLowerCase())];
+    cursor = match.index + value.length;
   }
-  
-  return words;
+  if (cursor < text.length) yield [text.slice(cursor), false];
 }
 
-/**
- * Finds pronunciation tooltip ranges like [(...)] to exclude from blur.
- * @param {string} text - Text to parse
- * @returns {Array<{start: number, end: number}>} Range info array
- */
-function findPronunciationRanges(text) {
-  const ranges = [];
-  let searchIndex = 0;
+// Yield the same spans to the counter and renderer. Complete pronunciation
+// markers are always visible, regardless of which words they contain.
+function* revealParts(text, excludeWords) {
+  let cursor = 0;
+  while (cursor < text.length) {
+    const start = text.indexOf("[(", cursor);
+    const end = start < 0 ? -1 : text.indexOf(")]", start + 2);
+    if (end < 0) break;
 
-  while (searchIndex < text.length) {
-    const start = text.indexOf("[(", searchIndex);
-    if (start === -1) break;
-
-    const end = text.indexOf(")]", start + 2);
-    if (end === -1) break;
-
-    ranges.push({ start, end: end + 2 });
-    searchIndex = end + 2;
+    yield* wordParts(text.slice(cursor, start), excludeWords);
+    cursor = end + 2;
+    yield [text.slice(start, cursor), false];
   }
-
-  return ranges;
+  yield* wordParts(text.slice(cursor), excludeWords);
 }
 
 /**
- * Counts letters within pronunciation tooltip ranges.
- * @param {string} text - Text to parse
- * @returns {number} Number of letters inside pronunciation ranges
- */
-function countPronunciationLetters(text) {
-  const ranges = findPronunciationRanges(text);
-  if (ranges.length === 0) return 0;
-
-  const letterRegex = /\p{L}/u;
-  let count = 0;
-
-  ranges.forEach(({ start, end }) => {
-    for (let i = start; i < end; i++) {
-      if (letterRegex.test(text[i])) {
-        count += 1;
-      }
-    }
-  });
-
-  return count;
-}
-
-/**
- * Counts revealable letters, excluding pronunciation ranges and excluded words.
+ * Counts revealable Unicode letters, ignoring excluded words and pronunciation.
  * @param {string} text - Text to parse
  * @param {Set<string>} excludeSet - Set of excluded words (lowercase)
  * @returns {number} Revealable letter count
  */
 export function countRevealableLetters(text, excludeSet) {
-  const letterCount = (text.match(/\p{L}/gu) || []).length;
-  const wordInfo = parseWordsWithPositions(text, excludeSet);
-  const excludedLetterCount = wordInfo
-    .filter(w => w.isExcluded)
-    .reduce((sum, w) => sum + (w.word.match(/\p{L}/gu) || []).length, 0);
-  const pronunciationLetterCount = countPronunciationLetters(text);
-
-  return Math.max(0, letterCount - excludedLetterCount - pronunciationLetterCount);
+  let count = 0;
+  for (const [part, revealable] of revealParts(text, excludeSet)) {
+    if (!revealable) continue;
+    for (const _letter of part) count++;
+  }
+  return count;
 }
 
 /**
  * Renders text with progressive reveal, showing revealedCount letters.
- * Uses Unicode letter detection to count only letters (not spaces/punctuation).
- * Words in the exclusion list are never concealed.
- * All punctuation is never concealed.
- * 
+ * Punctuation, pronunciation tooltips and excluded words stay visible.
  * @param {string} fullText - The complete text to render
  * @param {number} revealedCount - Number of letters to reveal
  * @param {Set<string>|string[]} [excludeWords] - Set or array of words to never conceal (case-insensitive)
@@ -234,63 +187,32 @@ export function countRevealableLetters(text, excludeSet) {
  */
 export function renderRevealableText(fullText, revealedCount, excludeWords = null) {
   const fragment = document.createDocumentFragment();
-  const letterRegex = /\p{L}/u;
-
-  // Normalize excludeWords to a Set (use helper to avoid repeated conversion)
   const excludeSet = excludeWords instanceof Set ? excludeWords : normalizeExcludeWords(excludeWords);
+  let letterIndex = 0;
 
-  // Parse words with positions
-  const wordInfo = parseWordsWithPositions(fullText, excludeSet);
-  const pronunciationRanges = findPronunciationRanges(fullText);
-  
-  // Create a map of character positions to word exclusion status
-  const charExclusionMap = new Map();
-  wordInfo.forEach(({ start, end, isExcluded }) => {
-    for (let i = start; i < end; i++) {
-      charExclusionMap.set(i, isExcluded);
-    }
-  });
-  
-  let letterIndex = 0; // Only counts non-excluded letters
-  let charIndex = 0;
-  let pronunciationIndex = 0;
-  let currentPronunciationRange = pronunciationRanges[pronunciationIndex] || null;
-  
-  for (const char of fullText) {
-    const isInPronunciationRange = currentPronunciationRange
-      ? charIndex >= currentPronunciationRange.start && charIndex < currentPronunciationRange.end
-      : false;
-
-    if (currentPronunciationRange && charIndex >= currentPronunciationRange.end) {
-      pronunciationIndex += 1;
-      currentPronunciationRange = pronunciationRanges[pronunciationIndex] || null;
+  for (const [part, revealable] of revealParts(fullText, excludeSet)) {
+    if (!revealable) {
+      fragment.appendChild(document.createTextNode(part));
+      continue;
     }
 
-    if (letterRegex.test(char)) {
-      // It's a letter
-      const isInExcludedWord = charExclusionMap.get(charIndex) === true;
-      
-      if (isInExcludedWord || isInPronunciationRange) {
-        // Always reveal excluded words and pronunciation tooltips
-        fragment.appendChild(document.createTextNode(char));
-        // Don't increment letterIndex for excluded words or pronunciation ranges
-      } else if (letterIndex < revealedCount) {
-        // Revealed letter (within revealed count)
-        fragment.appendChild(document.createTextNode(char));
-        letterIndex++;
-      } else {
-        // Blurred letter - wrap in span with blur class
-        const span = document.createElement('span');
-        span.classList.add('blurred-rest');
-        span.textContent = char;
-        fragment.appendChild(span);
-        letterIndex++;
+    let visible = "";
+    for (const letter of part) {
+      if (letterIndex++ < revealedCount) {
+        visible += letter;
+        continue;
       }
-    } else {
-      // Not a letter (space, punctuation, etc.) - append as-is (never concealed)
-      fragment.appendChild(document.createTextNode(char));
+
+      if (visible) {
+        fragment.appendChild(document.createTextNode(visible));
+        visible = "";
+      }
+      const span = document.createElement('span');
+      span.classList.add('blurred-rest');
+      span.textContent = letter;
+      fragment.appendChild(span);
     }
-    charIndex++;
+    if (visible) fragment.appendChild(document.createTextNode(visible));
   }
 
   return fragment;
