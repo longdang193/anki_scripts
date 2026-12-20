@@ -77,4 +77,3 @@ try {
   fs.rmSync(fixture, { recursive: true, force: true });
 }
 console.log('PowerShell deployment integration passed.');
-

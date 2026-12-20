@@ -65,17 +65,19 @@ node tests/test-module-exports.js
 
 ## Running All Tests
 
-Run all tests at once:
+Run the aggregate suite from the repository root with Node.js, npm and Python
+available. The runtime suites use Playwright Chromium; install it in this
+checkout before the first run:
 
-```bash
-node tests/test-import-paths.js && node tests/test-deployment-config.js && node tests/test-module-exports.js
-```
+~~~sh
+python -m pip install -r requirements.txt
+npm install --no-save --no-package-lock playwright@1.66.1
+npx playwright install chromium
+node tests/run-all-tests.js
+~~~
 
-Or use npm scripts (if added to `package.json`):
-
-```bash
-npm test
-```
+The Windows deployment test targets a disposable folder; it does not use a
+live Anki installation. The setup tests use a fake AnkiConnect endpoint.
 
 ## Common Issues Detected
 
