@@ -37,6 +37,48 @@ assert.deepEqual(
   "progressive reveal must conceal the multi-word target including punctuation"
 );
 
+const overlapping = buildHintRevealTokens(
+  "to board a train and heart",
+  new Set(["board", "board a train", "art"])
+);
+assert.deepEqual(
+  overlapping.filter((token) => token.shouldConceal).map((token) => token.text),
+  ["board", "a", "train"],
+  "longest overlapping targets must conceal each whitespace token in the matched phrase without matching inside heart"
+);
+
+const unicode = buildHintRevealTokens("Straße fährt", new Set(["straße"]));
+assert.deepEqual(
+  unicode.filter((token) => token.shouldConceal).map((token) => token.text),
+  ["Straße"],
+  "target matching must retain Unicode letter boundaries"
+);
+
+const emptyTargets = buildHintRevealTokens("Hallo Welt", new Set());
+assert.deepEqual(
+  emptyTargets.filter((token) => token.shouldConceal).map((token) => token.text),
+  ["Hallo", "Welt"],
+  "an empty target set must preserve the progressive conceal-all fallback"
+);
+
+const noMatch = buildHintRevealTokens("Hallo Welt", new Set(["nicht vorhanden"]));
+assert.equal(
+  noMatch.some((token) => token.shouldConceal),
+  false,
+  "a nonempty target set with no match must leave text visible"
+);
+
+const blockBoundary = buildHintRevealTokens(
+  "Grammarschulden",
+  new Set(["schulden"]),
+  new Set([7])
+);
+assert.deepEqual(
+  blockBoundary.map((token) => [token.text, token.shouldConceal]),
+  [["Grammar", false], ["schulden", true]],
+  "block element boundaries must separate adjacent words without adding visible characters"
+);
+
 await fs.rm(tempDir, { recursive: true, force: true });
 
 console.log("Hint reveal target matching regression tests passed");

@@ -8,18 +8,13 @@ const source = fs.readFileSync(path.join(rootDir, "src/hintReveal.js"), "utf8");
 
 assert.match(
   source,
-  /function appendTextWithLineBreaks\(container, text\)/,
-  "progressive hint reveal must preserve line-break whitespace"
+  /if \(tagName === "br"\) \{\s*text \+= "\\n";/,
+  "progressive hint matching must treat br elements as logical newlines"
 );
 assert.match(
   source,
-  /appendChild\(document\.createElement\("br"\)\)/,
-  "progressive hint reveal must render line breaks as br elements"
-);
-assert.match(
-  source,
-  /appendTextWithLineBreaks\(renderContainer, token\.text\)/,
-  "progressive hint reveal must use line-break-aware whitespace rendering"
+  /textSegments\.push\(\{ node, start, end: text\.length \}\)/,
+  "progressive hint reveal must map logical text back to original text nodes"
 );
 
 console.log("Hint reveal line-break regression tests passed");
