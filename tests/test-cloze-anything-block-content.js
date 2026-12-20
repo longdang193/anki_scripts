@@ -47,13 +47,13 @@ function renderFront(html, attributes = {}) {
 const blockContent = '🔴 A. |(c1::<p>Insertion sort must still inspect the data.</p><p>Its best-case time is O(n).</p>|)<p>🟢 B. On nearly sorted input, few shifts may be needed.</p>';
 const renderedBlockContent = renderBack(blockContent);
 
-assert.match(renderedBlockContent, /<div class="current-cloze"><p>Insertion sort must still inspect the data\.<\/p>/);
-assert.doesNotMatch(renderedBlockContent, /<span class="current-cloze"><p>/);
+assert.match(renderedBlockContent, /<div class="current-cloze"[^>]*><p>Insertion sort must still inspect the data\.<\/p>/);
+assert.doesNotMatch(renderedBlockContent, /<span class="current-cloze"[^>]*><p>/);
 
 const inlineContent = 'C. Its worst case is |(c1::<code>O(n²)</code>|), not O(log n).';
 const renderedInlineContent = renderBack(inlineContent);
 
-assert.match(renderedInlineContent, /<span class="current-cloze"><code>O\(n²\)<\/code><\/span>/);
+assert.match(renderedInlineContent, /<span class="current-cloze"[^>]*><code>O\(n²\)<\/code><\/span>/);
 
 assert.doesNotThrow(
   () => renderBack('D. |(c1::keep `this`|).', { 'data-cloze-keep-regex': '[' }),
@@ -61,10 +61,10 @@ assert.doesNotThrow(
 );
 
 const renderedAliasBack = renderBack('E. INSTARTc1::Node::INEND.');
-assert.match(renderedAliasBack, /<span class="current-cloze">Node<\/span>/);
+assert.match(renderedAliasBack, /<span class="current-cloze"[^>]*>Node<\/span>/);
 
 const renderedLegacyAliasBack = renderBack('E2. INSTARTc1::NodeINEND.');
-assert.match(renderedLegacyAliasBack, /<span class="current-cloze">Node<\/span>/);
+assert.match(renderedLegacyAliasBack, /<span class="current-cloze"[^>]*>Node<\/span>/);
 
 const renderedAliasFront = renderFront('F. INSTARTc1::Node::INEND.');
 assert.match(renderedAliasFront, /<span class="current-cloze">\[\.\.\.\]<\/span>/);

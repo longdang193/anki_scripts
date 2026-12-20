@@ -59,9 +59,9 @@ assert.doesNotMatch(inputHTML, /role="button"|cloze-anything-unit/,
   'input mode must not reuse reveal-button wrappers');
 
 const reviewHTML = renderAnswer(source, 1, { 0: 'one', 2: 'wrong' });
-assert.match(reviewHTML, /current-cloze">one<\/span>/);
+assert.match(reviewHTML, /current-cloze"[^>]*>one<\/span>/);
 assert.match(reviewHTML, /cloze-anything-input-answer--correct[^>]*aria-label="Correct answer 1: ✓ one"[^>]*>✓ one<\/span>/);
-assert.match(reviewHTML, /current-cloze">three<\/span>/);
+assert.match(reviewHTML, /current-cloze"[^>]*>three<\/span>/);
 assert.match(reviewHTML, /cloze-anything-input-answer--incorrect[^>]*aria-label="Incorrect answer 3: wrong"[^>]*>wrong<\/span>/);
 assert.doesNotMatch(reviewHTML, /cloze-anything-input-answer[^>]*style=/,
   'inline review answers must not carry geometry styles');
@@ -72,9 +72,9 @@ const formattedReviewHTML = renderAnswer('Cue INSTARTc1::<b>decision</b>::INEND'
 assert.match(formattedReviewHTML, /cloze-anything-input-answer--correct/,
   'answers must compare against visible text rather than inline HTML markup');
 const blockReviewHTML = renderAnswer('Cue |(c1::<p>first line<\/p><p>second line<\/p>|)', 1, { 0: 'first line' });
-assert.match(blockReviewHTML, /<div class="current-cloze"><p>first line<\/p><p>second line<\/p><\/div>/,
+assert.match(blockReviewHTML, /<div class="current-cloze"[^>]*><p>first line<\/p><p>second line<\/p><\/div>/,
   'block cloze content must not be nested inside an inline wrapper');
-assert.doesNotMatch(blockReviewHTML, /<span class="current-cloze"><p>/);
+assert.doesNotMatch(blockReviewHTML, /<span class="current-cloze"[^>]*><p>/);
 const longReviewHTML = renderAnswer('Cue INSTARTc1::answer::INEND', 1, { 0: 'a'.repeat(80) });
 assert.match(longReviewHTML, />a{80}<\/span>/,
   'long answers must remain ordinary inline text');
@@ -95,7 +95,7 @@ assert.equal(
 );
 assert.match(
   reorderedAnswerHTML,
-  /current-cloze">visible answer<\/span><span class="cloze-anything-input-answer[^>]*>typed answer<\/span>/,
+  /current-cloze"[^>]*>visible answer<\/span><span class="cloze-anything-input-answer[^>]*>typed answer<\/span>/,
   'back-side clozes must use the front-side occurrence index even when other clozes precede them'
 );
 

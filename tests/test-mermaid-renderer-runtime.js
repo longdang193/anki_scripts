@@ -95,7 +95,8 @@ const syntaxSafeMermaidStub = `
     initialize() {},
     render(_id, source) {
       globalThis.__syntaxSafeSources.push(source);
-      const visible = "\\u2060Closing ] bracket | quote \\\" ampersand &\\u2060";
+      const marker = source.match(/\\u2060[\\u2061\\u2062]+\\u2060/)?.[0] || "";
+      const visible = marker + "Closing ] bracket | quote \\\" ampersand &" + marker;
       return Promise.resolve({
         svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node"><g class="nodeLabel"><text>' + visible + '</text></g></g></svg>'
       });

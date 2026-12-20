@@ -35,6 +35,9 @@ lifecycle:
   --shared-color-bold: #0099ff;
   --shared-color-tooltip-bg: #333;
   --shared-color-tooltip-text: #fff;
+
+  /* Answer-side Cloze Anything emphasis (other numbered clozes). */
+  --cloze-other-opacity: .65;
   
   /* Spacing */
   --shared-space-xs: 0.25rem;
