@@ -16,6 +16,53 @@ function findActivePlayerRoot() {
   return waveform?.closest("#playerContainer") || null;
 }
 
+// Keep the readiness budget in milliseconds so it does not depend on frame rate.
+const WAVE_READINESS_MS = 2000;
+function watchWaveReadiness(check, target, onCancel) {
+  const update = () => check(false, stop);
+  const resize = target && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+  const needsLayoutFallback = target && !resize;
+  const mutations = typeof MutationObserver === "function" ? new MutationObserver((records) => {
+    if (records.some((record) => record.type === "childList" || record.target.contains(target))) update();
+  }) : null;
+  const attributes = needsLayoutFallback ? { attributeFilter: ["class", "style", "hidden"] } : {};
+  mutations?.observe(document.documentElement, { childList: true, subtree: true, ...attributes });
+  resize?.observe(target);
+  const onStylesheetLoad = ({ target: link }) => {
+    if (link?.localName === "link" && link.rel.toLowerCase().split(/\s+/).includes("stylesheet")) update();
+  };
+  if (needsLayoutFallback) {
+    addEventListener("resize", update);
+    // A linked sheet's network completion can change layout without a DOM
+    // mutation or window resize. Its load event does not bubble.
+    document.addEventListener("load", onStylesheetLoad, true);
+  }
+  // Only legacy engines without MutationObserver need a short bounded poll.
+  const poll = mutations ? null : setInterval(update, 100);
+  const deadline = setTimeout(() => {
+    check(true, stop);
+    if (!mutations) stop();
+  }, WAVE_READINESS_MS);
+  let stopped = false;
+
+  function stop(cancelled = true) {
+    if (stopped) return;
+    stopped = true;
+    mutations?.disconnect();
+    if (poll !== null) clearInterval(poll);
+    resize?.disconnect();
+    if (needsLayoutFallback) {
+      removeEventListener("resize", update);
+      document.removeEventListener("load", onStylesheetLoad, true);
+    }
+    clearTimeout(deadline);
+    if (window.__ankiWavePendingReadiness === stop) window.__ankiWavePendingReadiness = null;
+    if (cancelled) onCancel?.();
+  }
+  window.__ankiWavePendingReadiness = stop;
+  update();
+}
+
 function rafThrottle(fn) {
   let rafId = 0;
   return function throttled(...args) {
@@ -168,6 +215,7 @@ export default function initPlayer(userCfg = {}) {
   // On any init, first kill everything else immediately (front/back flip case).
   // Do not suppress this init: Anki can replace card DOM while an earlier boot is
   // still waiting for DOMContentLoaded.
+  window.__ankiWavePendingReadiness?.();
   killAllOtherPlayers(token);
 
   /* ---------- Inputs ---------- */
@@ -232,20 +280,16 @@ export default function initPlayer(userCfg = {}) {
   }
 
   if (!wfContainer) {
-    let attempts = 0;
-    const retryInit = () => {
-      if (!isActive()) return;
+    watchWaveReadiness((expired, stop) => {
+      if (!isActive()) { stop(); return; }
       if (findActivePlayerRoot()) {
+        stop();
         initPlayer(userCfg);
-        return;
-      }
-      if (++attempts < 120) {
-        requestAnimationFrame(retryInit);
-      } else {
+      } else if (expired) {
+        stop();
         console.warn("[player] #waveform not found after deferred card initialization");
       }
-    };
-    requestAnimationFrame(retryInit);
+    });
     return;
   }
 
@@ -965,42 +1009,31 @@ export default function initPlayer(userCfg = {}) {
   /* ---------- Init ---------- */
 
   function waitForWaveformLayout() {
-    let attempts = 0;
-    const check = () => {
-      if (!isActive()) return;
-
+    watchWaveReadiness((expired, stop) => {
+      if (!isActive()) { stop(); return; }
       const activeRoot = findActivePlayerRoot();
       if (activeRoot && activeRoot !== playerRoot) {
+        stop();
         initPlayer({ ...userCfg, __ankiWaveDomReady: true });
         return;
       }
 
-      const rect = wfContainer?.getBoundingClientRect?.();
-      if (rect?.width > 0) {
+      if (!wfContainer.isConnected || activeRoot !== playerRoot) {
+        stop();
+        // Replacement can arrive in a later task. Restart the bounded
+        // missing-root wait rather than keeping observers on the old element.
+        initPlayer({ ...userCfg, __ankiWaveDomReady: true });
+        return;
+      }
+
+      const rect = wfContainer.getBoundingClientRect();
+      if (rect.width > 0) {
+        stop(false);
         createWaveSurfer(audioUrl);
-        return;
+      } else if (expired) {
+        console.warn("[player] Waveform layout did not become measurable within the startup budget");
       }
-
-      if (++attempts < 120) {
-        requestAnimationFrame(check);
-        return;
-      }
-
-      console.warn("[player] Waveform layout did not become measurable; creating player anyway");
-      createWaveSurfer(audioUrl);
-    };
-
-    check();
-  }
-
-  const boot = () => {
-    if (!isActive()) return;
-    waitForWaveformLayout();
-  };
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
-  } else {
-    boot();
+    }, wfContainer, () => drainCleanups(S.cleanups));
   }
 
   /* ---------- Keyboard ---------- */
@@ -1055,4 +1088,14 @@ export default function initPlayer(userCfg = {}) {
   on(stopBtn,         "click", stopPlayback);
   on(skipBackwardBtn, "click", jumpBack);
   on(resetRegionBtn,  "click", resetRegion);
+
+  const boot = () => {
+    if (!isActive()) return;
+    waitForWaveformLayout();
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  } else {
+    boot();
+  }
 }

@@ -16,7 +16,7 @@ assert.match(
 );
 assert.match(
   player,
-  /if \(rect\?\.width > 0\) \{[\s\S]*?createWaveSurfer\(audioUrl\);[\s\S]*?requestAnimationFrame\(check\)/,
+  /if \(rect\.width > 0\) \{[\s\S]*?createWaveSurfer\(audioUrl\)/,
   "WaveSurfer must wait for a non-zero waveform width on the first card"
 );
 assert.match(

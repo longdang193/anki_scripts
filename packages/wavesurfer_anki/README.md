@@ -169,6 +169,23 @@ The unified script:
 
     ```
 
+## Readiness verification
+
+The Playwright readiness suite runs in Chromium, including scenarios with
+ResizeObserver disabled. It checks DOM readiness and external stylesheet
+loading using a stub at the WaveSurfer creation boundary. This does **not**
+verify Anki's embedded WebView, its local-media policy, or audio playback.
+
+Manual host verification is still outstanding. In a disposable Anki profile
+or collection, deploy this package and preview a test card with local audio:
+
+1. Record the Anki version, platform, and whether the WebView exposes ResizeObserver.
+2. Start the waveform hidden, then reveal it after the two-second warning.
+   Also try a delayed linked stylesheet that changes its width without a card
+   edit or window resize. Test with ResizeObserver disabled in the fixture.
+3. Confirm the player only initializes when measurable and plays once. Flip
+   or remove the card before a reveal and confirm the old waveform stays stopped.
+
 ## Maintenance workflow
 
 1. Edit files in `src/`.
