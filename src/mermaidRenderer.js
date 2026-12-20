@@ -430,7 +430,9 @@
         break;
       case "other":
         mark.setAttribute("class", "cloze-anything-other");
-        mark.style.setProperty("opacity", "var(--cloze-other-opacity,.65)");
+        mark.style.setProperty("text-decoration", "underline solid var(--cloze-other-underline-color,rgba(255,204,0,.4))");
+        mark.style.setProperty("text-decoration-thickness", "2px");
+        mark.style.setProperty("text-underline-offset", "5px");
         break;
     }
   }
