@@ -5,13 +5,13 @@ const source = fs.readFileSync(new URL("../packages/wavesurfer_anki/src/_player.
 
 const browser = await chromium.launch();
 try {
-  for (const kind of ["insertion", "layout", "replacement", "superseded", "layout-timeout"]) {
+  for (const kind of ["insertion", "layout", "replacement", "superseded", "layout-timeout", "layout-fallback-class", "layout-fallback-style", "layout-detached"]) {
     const page = await browser.newPage();
     await page.route("https://wave.test/**", async (route) => {
       const file = new URL(route.request().url()).pathname;
       let body = "";
       if (file === "/") {
-        body = '<main id="qa"></main>';
+        body = '<style>.collapsed { display: none; }</style><main id="qa"></main>';
       } else if (file === "/_player.js") {
         body = source;
       } else if (file.includes("wavesurfer.esm")) {
@@ -26,6 +26,7 @@ try {
       await page.goto("https://wave.test/");
       await page.evaluate(async (kind) => {
         window.created = [];
+        if ((kind.startsWith("layout-fallback") || kind === "layout-timeout")) window.ResizeObserver = undefined;
         const originalRaf = window.requestAnimationFrame.bind(window);
         let frames = 0;
         // Keep Anki's two-frame handoff, then simulate a paused/throttled renderer.
@@ -35,20 +36,39 @@ try {
             '<div id="playerContainer"><div id="waveform" data-card="' + card +
             '" style="width:' + (hidden ? "0px" : "100px") + '"></div></div>');
         };
-        if (kind === "layout" || kind === "replacement" || kind === "layout-timeout") append("old", true);
+        if (kind.startsWith("layout") || kind === "replacement") append("old", true);
+        if (kind === "layout-fallback-class") {
+          document.querySelector("#waveform").style.width = "100px";
+          document.querySelector("#qa").classList.add("collapsed");
+        }
         const { default: init } = await import("/_player.js");
         init({ wave: "test.wav" });
         await new Promise((resolve) => setTimeout(resolve, 120));
-        if (kind === "layout") {
+        if (kind === "layout-fallback-class") {
+          document.querySelector("#qa").classList.remove("collapsed");
+        } else if (kind === "layout" || kind === "layout-fallback-style") {
           document.querySelector("#waveform").style.width = "100px";
+        } else if (kind === "layout-detached") {
+          document.querySelector("#playerContainer").remove();
         } else if (kind !== "layout-timeout") {
           if (kind === "superseded") init({ wave: "test.wav", __ankiWaveDomReady: true });
           append("new", false);
         }
       }, kind);
-      await page.waitForFunction(() => window.created.length > 0, null,
-        { timeout: kind === "layout-timeout" ? 3500 : 850, polling: 20 });
-      assert.deepEqual(await page.evaluate(() => window.created), [kind.startsWith("layout") ? "old" : "new"]);
+      if (kind === "layout-detached") {
+        await page.waitForFunction(() => window.__ankiWavePendingReadiness === null, null, { timeout: 850, polling: 20 });
+        assert.deepEqual(await page.evaluate(() => window.created), []);
+      } else if (kind === "layout-timeout") {
+        await page.waitForTimeout(2100);
+        assert.deepEqual(await page.evaluate(() => window.created), []);
+        await page.evaluate(() => { document.querySelector("#waveform").style.width = "100px"; });
+        await page.waitForFunction(() => window.created.length === 1, null, { timeout: 850, polling: 20 });
+        assert.equal(await page.evaluate(() => window.__ankiWavePendingReadiness), null);
+      } else {
+        await page.waitForFunction(() => window.created.length > 0, null,
+          { timeout: 850, polling: 20 });
+        assert.deepEqual(await page.evaluate(() => window.created), [kind.startsWith("layout") ? "old" : "new"]);
+      }
     } finally {
       await page.close();
     }

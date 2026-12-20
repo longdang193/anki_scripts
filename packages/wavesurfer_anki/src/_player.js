@@ -20,15 +20,21 @@ function findActivePlayerRoot() {
 const WAVE_READINESS_MS = 2000;
 function watchWaveReadiness(check, target) {
   const update = () => check(false, stop);
-  const mutations = new MutationObserver(update);
-  mutations.observe(document.documentElement, { childList: true, subtree: true });
   const resize = target && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+  const needsLayoutFallback = target && !resize;
+  const mutations = new MutationObserver((records) => {
+    if (records.some((record) => record.type === "childList" || record.target.contains(target))) update();
+  });
+  const attributes = needsLayoutFallback ? { attributeFilter: ["class", "style", "hidden"] } : {};
+  mutations.observe(document.documentElement, { childList: true, subtree: true, ...attributes });
   resize?.observe(target);
+  if (needsLayoutFallback) addEventListener("resize", update);
   const deadline = setTimeout(() => check(true, stop), WAVE_READINESS_MS);
 
   function stop() {
     mutations.disconnect();
     resize?.disconnect();
+    if (needsLayoutFallback) removeEventListener("resize", update);
     clearTimeout(deadline);
     if (window.__ankiWavePendingReadiness === stop) window.__ankiWavePendingReadiness = null;
   }
@@ -991,11 +997,18 @@ export default function initPlayer(userCfg = {}) {
         return;
       }
 
-      const rect = wfContainer?.getBoundingClientRect?.();
-      if (!rect?.width && !expired) return;
-      stop();
-      if (!rect?.width) console.warn("[player] Waveform layout did not become measurable; creating player anyway");
-      createWaveSurfer(audioUrl);
+      if (!wfContainer.isConnected || activeRoot !== playerRoot) {
+        stop();
+        return;
+      }
+
+      const rect = wfContainer.getBoundingClientRect();
+      if (rect.width > 0) {
+        stop();
+        createWaveSurfer(audioUrl);
+      } else if (expired) {
+        console.warn("[player] Waveform layout is still hidden; waiting for the active card to become visible");
+      }
     }, wfContainer);
   }
 
