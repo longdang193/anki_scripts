@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { chromium, devices } from "playwright";
+import { decodeAdaptiveWordAudio } from "../src/adaptiveWordAudio.js";
+
+const encodeAudio = tracks => Buffer.from(JSON.stringify(tracks)).toString("base64");
+assert.deepEqual(decodeAdaptiveWordAudio(encodeAudio(["clip one.mp3", "word.ogg"])), ["clip one.mp3", "word.ogg"]);
+for (const name of ["https://example.invalid/clip.mp3", "../clip.mp3", "clip.jpeg", "x\\clip.wav"]) {
+  assert.deepEqual(decodeAdaptiveWordAudio(encodeAudio([name])), []);
+}
 
 const read = (file) => fs.readFile(new URL(file, import.meta.url), "utf8");
 const [baseCss, scheduler] = await Promise.all([
@@ -18,6 +25,7 @@ const fields = {
   en_1: "X-rays can make bones visible.",
   word_audio: "[sound:word.mp3]",
   de_1_audio: "[sound:sentence.mp3]",
+  adaptive_word_audio_data: Buffer.from(JSON.stringify(["sentence.mp3", "word.ogg"])).toString("base64"),
 };
 function render(options = fields) {
   let html = front;
@@ -48,6 +56,7 @@ const assets = new Map(await Promise.all([
   ["/_domUtils.js", "../src/domUtils.js"],
   ["/_pronunciationTooltips.js", "../src/pronunciationTooltips.js"],
   ["/_contextHighlighter.js", "../src/contextHighlighter.js"],
+  ["/_gv_adaptiveWordAudio.js", "../src/adaptiveWordAudio.js"],
   ["/_blur-exclude-words.txt", "../src/blur-exclude-words.txt"],
 ].map(async ([name, file]) => [name, await read(file)])));
 function serveAsset(route, path) {
@@ -135,6 +144,68 @@ try {
         assert.equal(await card.getAttribute("data-direction"), "forward");
       }
     } finally { await mobile.close(); }
+  }
+
+  // The actual assembled front starts audio only after committing to forward.
+  for (const [days, autoplay, expected, android] of [
+    [59, true, "forward", false], [59, false, "forward", true],
+    [60, true, "reverse", false], [60, true, "reverse", true],
+  ]) {
+    const audioPage = await context.newPage();
+    await audioPage.addInitScript(({ days, android }) => {
+      if (android) {
+        const ok = value => ({ success: true, value });
+        globalThis.AnkiDroidJS = class {
+          async ankiGetCardId() { return ok("stable-card"); }
+          async ankiGetCardType() { return ok(2); }
+          async ankiGetCardInterval() { return ok(days); }
+        };
+      } else {
+        globalThis.anki = { mutateNextCardStates() {} };
+        globalThis.gvAdaptiveWordDesktop = { read: () => days };
+      }
+      globalThis.audioSources = [];
+      globalThis.audioStops = 0;
+      globalThis.Audio = class {
+        play() {
+          globalThis.audioSources.push(this.src);
+          globalThis.finishTrack = () => this.onended?.();
+          return Promise.resolve();
+        }
+        pause() { globalThis.audioStops++; }
+        removeAttribute() {}
+        load() {}
+      };
+    }, { days, android });
+    const markup = autoplay ? adaptive : adaptive.replace(
+      "const ADAPTIVE_WORD_AUTOPLAY = true;", "const ADAPTIVE_WORD_AUTOPLAY = false;",
+    );
+    await audioPage.route(base + "/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (assets.has(path)) return serveAsset(route, path);
+      if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + markup });
+    });
+    await audioPage.goto(base);
+    const audioCard = audioPage.locator(`[data-gv-adaptive-word][data-direction="${expected}"]`);
+    await audioCard.waitFor();
+    if (expected === "forward") {
+      const replay = audioCard.locator("[data-gv-play-forward-audio]");
+      await replay.waitFor();
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), autoplay ? ["./sentence.mp3"] : []);
+      if (!autoplay) await audioPage.keyboard.press("9");
+      await audioPage.evaluate(() => finishTrack());
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg"]);
+      await audioCard.evaluate(node => node.remove());
+      await audioPage.waitForFunction(() => audioStops === 1);
+      await audioPage.evaluate(() => finishTrack());
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg"]);
+    } else {
+      await audioPage.keyboard.press("9");
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), []);
+      assert.equal(await audioCard.locator("[data-gv-play-forward-audio]").count(), 0);
+    }
+    await audioPage.close();
   }
 
   // null is the template-wide off switch, not zero days.
