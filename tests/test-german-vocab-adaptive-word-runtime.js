@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { chromium, devices } from "playwright";
-import { decodeAdaptiveWordAudio } from "../src/adaptiveWordAudio.js";
+import { createHash } from "node:crypto";
+import { adaptiveAudioTracks } from "../src/adaptiveWordAudio.js";
 
-const encodeAudio = tracks => Buffer.from(JSON.stringify(tracks)).toString("base64");
-assert.deepEqual(decodeAdaptiveWordAudio(encodeAudio(["clip one.mp3", "word.ogg"])), ["clip one.mp3", "word.ogg"]);
+const clipGroups = [["sentence.mp3"], ["word.ogg"]];
+assert.deepEqual(adaptiveAudioTracks({ version: 1, entries: { key: clipGroups } }, "key"), clipGroups);
 for (const name of ["https://example.invalid/clip.mp3", "../clip.mp3", "clip.jpeg", "x\\clip.wav"]) {
-  assert.deepEqual(decodeAdaptiveWordAudio(encodeAudio([name])), []);
+  assert.deepEqual(adaptiveAudioTracks({ version: 1, entries: { key: [[name], []] } }, "key"), []);
 }
 
 const read = (file) => fs.readFile(new URL(file, import.meta.url), "utf8");
@@ -25,7 +26,6 @@ const fields = {
   en_1: "X-rays can make bones visible.",
   word_audio: "[sound:word.mp3]",
   de_1_audio: "[sound:sentence.mp3]",
-  adaptive_word_audio_data: Buffer.from(JSON.stringify(["sentence.mp3", "word.ogg"])).toString("base64"),
 };
 function render(options = fields) {
   let html = front;
@@ -146,6 +146,10 @@ try {
     } finally { await mobile.close(); }
   }
 
+  const lookup = createHash("sha256")
+    .update(JSON.stringify([fields.word, fields.de_1, fields.meaning, true, true]))
+    .digest("hex");
+  const audioIndex = JSON.stringify({ version: 1, entries: { [lookup]: clipGroups } });
   // The actual assembled front starts audio only after committing to forward.
   for (const [days, autoplay, expected, android] of [
     [59, true, "forward", false], [59, false, "forward", true],
@@ -182,6 +186,10 @@ try {
     );
     await audioPage.route(base + "/**", (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path === "/_gv_adaptive_word_audio.json") {
+        assert.equal(expected, "forward", "reverse must not even request the audio index");
+        return route.fulfill({ contentType: "application/json", body: audioIndex });
+      }
       if (assets.has(path)) return serveAsset(route, path);
       if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + markup });
@@ -196,16 +204,57 @@ try {
       if (!autoplay) await audioPage.keyboard.press("9");
       await audioPage.evaluate(() => finishTrack());
       assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg"]);
-      await audioCard.evaluate(node => node.remove());
-      await audioPage.waitForFunction(() => audioStops === 1);
+      await replay.getByRole("button", { name: "Play word" }).click();
       await audioPage.evaluate(() => finishTrack());
-      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg"]);
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg", "./word.ogg"]);
+      await replay.getByRole("button", { name: "Play sentence" }).click();
+      await audioCard.evaluate(node => node.remove());
+      await audioPage.waitForFunction(() => audioStops === 3);
+      await audioPage.evaluate(() => finishTrack());
+      assert.deepEqual(await audioPage.evaluate(() => audioSources),
+        ["./sentence.mp3", "./word.ogg", "./word.ogg", "./sentence.mp3"]);
     } else {
       await audioPage.keyboard.press("9");
       assert.deepEqual(await audioPage.evaluate(() => audioSources), []);
       assert.equal(await audioCard.locator("[data-gv-play-forward-audio]").count(), 0);
     }
     await audioPage.close();
+  }
+
+  // An old question can disappear while the local asset is still loading.
+  const detachedPage = await context.newPage();
+  let resolveIndex;
+  const indexRequested = new Promise(resolve => { resolveIndex = resolve; });
+  let releaseIndex;
+  const indexMayReturn = new Promise(resolve => { releaseIndex = resolve; });
+  await detachedPage.addInitScript(() => {
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => 59 };
+    globalThis.probe = 0;
+    globalThis.Audio = class { play() { globalThis.probe++; return Promise.resolve(); } };
+  });
+  await detachedPage.route(base + "/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/_gv_adaptive_word_audio.json") {
+      resolveIndex();
+      await indexMayReturn;
+      return route.fulfill({ contentType: "application/json", body: audioIndex });
+    }
+    if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + adaptive });
+  });
+  try {
+    await detachedPage.goto(base);
+    await indexRequested;
+    await detachedPage.locator("[data-gv-adaptive-word]").evaluate(node => node.remove());
+    const loaded = detachedPage.waitForResponse(response => response.url().endsWith("/_gv_adaptive_word_audio.json"));
+    releaseIndex();
+    await (await loaded).finished();
+    assert.equal(await detachedPage.evaluate(() => probe), 0);
+  } finally {
+    releaseIndex();
+    await detachedPage.close();
   }
 
   // null is the template-wide off switch, not zero days.
