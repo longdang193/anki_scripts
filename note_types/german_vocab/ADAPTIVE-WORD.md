@@ -63,6 +63,12 @@ change. Notes without a meaning keep their legacy front controls and waveform.
    media file. It reads `de_1_audio` and `word_audio` without changing notes,
    fields, audio files, or scheduling. It stores hashed prompt keys and local
    clip filenames, not the note text. Ambiguous matches are left silent.
+   The reported `scanned` count is the number of notes whose fields were read.
+   By default, Anki searches for notes with both a nonempty meaning and a
+   nonempty audio field before their contents are read. Use `--full-scan`
+   to bypass this search for troubleshooting. Every run builds from current
+   notes; there is no local cache to invalidate. If you don't need a preview,
+   run once with `--apply` to avoid reading the notes twice.
 3. Below the threshold, WORD has separate **Play sentence** and **Play word**
    controls when those clips exist. **9** plays both in order. With the default
    threshold of 60 days, both controls are absent in reverse at 60 or more.
