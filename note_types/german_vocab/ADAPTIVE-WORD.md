@@ -8,7 +8,7 @@ and FSRS schedule. `WORD_(REVERSE)` and all existing sibling cards are untouched
 
 ## Enable it on a test profile
 
-1. Deploy the German vocabulary assets and update the note type through the
+1. Deploy the usual German vocabulary assets and update the note type through the
    normal template-management workflow. The new `adaptive_word_gloss` field
    is appended; existing fields, templates, and card ordinals stay in place.
 2. On each note that should use the adaptive front, enter a plain-text reverse
@@ -28,7 +28,9 @@ and FSRS schedule. `WORD_(REVERSE)` and all existing sibling cards are untouched
    validation is still required. iOS and AnkiWeb have not been verified for
    adaptive reversal and use forward mode if stats are unavailable.
 
-On opted-in cards both front modes are deliberately text-only. Anki extracts
+The direction logic is embedded in the WORD front, so there is no separate
+adaptive JavaScript media file to deploy. On opted-in cards both front modes
+are deliberately text-only. Anki extracts
 native front audio before template JavaScript runs, so simply hiding the
 controls would still reveal the German answer in reverse mode. The normal
 `WORD` back and its audio are unchanged.
