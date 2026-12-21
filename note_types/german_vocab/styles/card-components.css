@@ -50,6 +50,9 @@
 }
 
 .gv-gender-band {
+  --gv-gender-der: #001d6c;
+  --gv-gender-die: #c6285d;
+  --gv-gender-das: #673ab7;
   display: block;
   margin: var(--gv-space-xs) auto 0;
   padding: 0.35rem 1.25rem;
@@ -61,40 +64,43 @@
   text-transform: lowercase;
 }
 
-.gv-gender-band[data-gender*="der/die"],
-.gv-gender-band[data-gender*="die/der"] {
-  background: linear-gradient(to right, #001d6c 50%, #c6285d 50%);
+.gv-gender-band[data-gender="der/die"] {
+  background: linear-gradient(to right, var(--gv-gender-der) 50%, var(--gv-gender-die) 50%);
 }
 
-.gv-gender-band[data-gender*="der/das"],
-.gv-gender-band[data-gender*="das/der"] {
-  background: linear-gradient(to right, #001d6c 50%, #673ab7 50%);
+.gv-gender-band[data-gender="die/der"] {
+  background: linear-gradient(to right, var(--gv-gender-die) 50%, var(--gv-gender-der) 50%);
 }
 
-.gv-gender-band[data-gender*="die/das"],
-.gv-gender-band[data-gender*="das/die"] {
-  background: linear-gradient(to right, #c6285d 50%, #673ab7 50%);
+.gv-gender-band[data-gender="der/das"] {
+  background: linear-gradient(to right, var(--gv-gender-der) 50%, var(--gv-gender-das) 50%);
+}
+
+.gv-gender-band[data-gender="das/der"] {
+  background: linear-gradient(to right, var(--gv-gender-das) 50%, var(--gv-gender-der) 50%);
+}
+
+.gv-gender-band[data-gender="die/das"] {
+  background: linear-gradient(to right, var(--gv-gender-die) 50%, var(--gv-gender-das) 50%);
+}
+
+.gv-gender-band[data-gender="das/die"] {
+  background: linear-gradient(to right, var(--gv-gender-das) 50%, var(--gv-gender-die) 50%);
+}
+
+.gv-gender-band[data-gender="der"] {
+  background: var(--gv-gender-der);
+}
+
+.gv-gender-band[data-gender="die"] {
+  background: var(--gv-gender-die);
+}
+
+.gv-gender-band[data-gender="das"] {
+  background: var(--gv-gender-das);
 }
 
 .gv-gender-band[data-gender*="plural"] {
-  background: #455a64;
-}
-
-.gv-gender-band[data-gender*="der"] {
-  background: #001d6c;
-}
-
-.gv-gender-band[data-gender*="die"] {
-  background: #c6285d;
-}
-
-.gv-gender-band[data-gender*="das"] {
-  background: #673ab7;
-}
-
-.gv-gender-band[data-gender*="die"][data-gender*="plural"],
-.gv-gender-band[data-gender*="das"][data-gender*="plural"],
-.gv-gender-band[data-gender*="der"][data-gender*="plural"] {
   background: #455a64;
 }
 
