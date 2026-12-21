@@ -1,5 +1,6 @@
 import base64
 import copy
+import hashlib
 import json
 import unittest
 
@@ -10,65 +11,71 @@ def note_fields(**values):
     return {name: {"value": value} for name, value in values.items()}
 
 
+def note(nid=721, audio="pronunciation.ogg"):
+    return {
+        "noteId": nid,
+        "modelName": sync.MODEL,
+        "fields": note_fields(
+            word="<b>A&amp;B</b>",
+            meaning="X-rays",
+            de_1="Before<br>after",
+            de_1_audio="[sound:example.mp3]",
+            word_audio=f"[sound:{audio}]",
+        ),
+    }
+
+
 class FakeCollection:
-    def __init__(self):
-        self.note = {
-            "noteId": 721,
-            "modelName": sync.MODEL,
-            "fields": note_fields(
-                meaning="X-rays",
-                de_1_audio="[sound:example.mp3]",
-                word_audio="[sound:pronunciation.ogg]",
-                adaptive_word_audio_data="",
-            ),
-        }
+    def __init__(self, notes=None):
+        self.notes = notes if notes is not None else [note()]
         self.writes = []
-        self.searches = []
+        self.media = {}
 
     def __call__(self, action, **params):
-        if action == "modelFieldNames":
-            return list(self.note["fields"])
         if action == "findNotes":
-            self.searches.append(params["query"])
-            return [self.note["noteId"]]
+            return [n["noteId"] for n in self.notes]
         if action == "notesInfo":
-            return [copy.deepcopy(self.note)]
-        if action == "multi":
-            for request in params["actions"]:
-                assert request["version"] == 6
-                self.writes.append(request)
-                for key, value in request["params"]["note"]["fields"].items():
-                    self.note["fields"][key]["value"] = value
-            return [{"result": None, "error": None}] * len(params["actions"])
+            return [copy.deepcopy(n) for n in self.notes if n["noteId"] in params["notes"]]
+        if action == "retrieveMediaFile":
+            return self.media.get(params["filename"], False)
+        if action == "storeMediaFile":
+            assert params["deleteExisting"]
+            self.writes.append(params["filename"])
+            self.media[params["filename"]] = params["data"]
+            return params["filename"]
         raise AssertionError(action)
 
 
 class AdaptiveWordAudioSyncTests(unittest.TestCase):
-    def test_build_only_encodes_local_media_in_native_order(self):
-        value = sync.build_payload(note_fields(
-            meaning_2="alternate",
+    def test_hash_matches_rendered_dom_and_clips_stay_separate(self):
+        key, tracks = sync.note_audio_identity(note()["fields"])
+        canonical = json.dumps(["A&B", "Beforeafter", "X-rays", True, True], separators=(",", ":"))
+        self.assertEqual(key, hashlib.sha256(canonical.encode()).hexdigest())
+        self.assertEqual(tracks, [["example.mp3"], ["pronunciation.ogg"]])
+
+    def test_rejects_nonlocal_and_nonmedia_filenames(self):
+        _, tracks = sync.note_audio_identity(note_fields(
+            word="Word", meaning_2="alternate",
             de_1_audio="[sound:example.mp3] [sound:https://example.invalid/x.mp3]",
             word_audio="[sound:pronunciation 2.ogg] [sound:../external.ogg] [sound:picture.jpg]",
         ))
-        self.assertNotIn("[sound:", value)
-        self.assertEqual(json.loads(base64.b64decode(value)), ["example.mp3", "pronunciation 2.ogg"])
-        self.assertEqual(sync.build_payload(note_fields(word_audio="[sound:pronunciation.ogg]")), "")
+        self.assertEqual(tracks, [["example.mp3"], ["pronunciation 2.ogg"]])
+        self.assertIsNone(sync.note_audio_identity(note_fields(word="Word", word_audio="[sound:example.mp3]")))
 
-    def test_apply_only_updates_generated_metadata_and_is_idempotent(self):
+    def test_apply_only_updates_media_and_is_idempotent(self):
         collection = FakeCollection()
-        self.assertEqual(sync.sync_adaptive_word_audio(collection, query="nid:721")["would_change"], 1)
+        before = copy.deepcopy(collection.notes)
+        self.assertEqual(sync.sync_adaptive_word_audio(collection)["indexed"], 1)
         self.assertEqual(collection.writes, [])
-        self.assertIn("(nid:721)", collection.searches[0])
-        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["changed"], 1)
-        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["changed"], 0)
-        self.assertEqual(len(collection.writes), 1)
-        self.assertEqual(set(collection.writes[0]["params"]["note"]["fields"]), {sync.OUTPUT_FIELD})
-        self.assertEqual(collection.note["fields"]["word_audio"]["value"], "[sound:pronunciation.ogg]")
+        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["media_updated"], 1)
+        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["media_updated"], 0)
+        self.assertEqual(collection.writes, [sync.INDEX_FILE])
+        self.assertEqual(collection.notes, before)
+        self.assertNotIn(b"Beforeafter", base64.b64decode(collection.media[sync.INDEX_FILE]))
 
-    def test_removed_source_audio_clears_stale_metadata(self):
-        collection = FakeCollection()
-        sync.sync_adaptive_word_audio(collection, apply=True)
-        for field in sync.AUDIO_FIELDS:
-            collection.note["fields"][field]["value"] = ""
-        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["changed"], 1)
-        self.assertEqual(collection.note["fields"][sync.OUTPUT_FIELD]["value"], "")
+    def test_conflicting_clips_with_identical_text_never_get_an_index_entry(self):
+        collection = FakeCollection([note(1), note(2, "other.wav"), note(3)])
+        counts = sync.sync_adaptive_word_audio(collection, apply=True)
+        self.assertEqual(counts["ambiguous"], 1)
+        self.assertEqual(counts["indexed"], 0)
+        self.assertEqual(json.loads(base64.b64decode(collection.media[sync.INDEX_FILE]))["entries"], {})

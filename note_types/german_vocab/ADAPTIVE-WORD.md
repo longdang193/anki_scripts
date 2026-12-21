@@ -32,8 +32,8 @@ scheduling data. Forward audio still plays if prepared as described below.
    **WORD_(REVERSE)**. Don't paste the raw source with its include comment.
    Both fronts share the same reverse layout source. No gloss or manually
    filled field is required. The retired `adaptive_word_gloss` is never read or
-   automatically deleted from collections that already added it. The model
-   setup adds the generated `adaptive_word_audio_data` field for audio.
+   automatically deleted from collections that already added it. Forward
+   audio needs no note field; the local media index is covered below.
 2. **Anki Desktop:** In Deck Options > Custom Scheduling, use the contents
    of [adaptive-word-desktop-scheduling.js](adaptive-word-desktop-scheduling.js).
    If a previous adaptive snippet is present, replace it; keep any unrelated
@@ -55,18 +55,24 @@ sentence and word clips itself **only after choosing the forward layout**.
 Reverse stays silent, and the normal WORD back and its native audio do not
 change. Notes without a meaning keep their legacy front controls and waveform.
 
-1. With Anki Desktop and AnkiConnect open, run the note-type setup and deploy the
-   updated German vocabulary media assets once.
-2. Run `python tools/sync_adaptive_word_audio.py` to preview the number of
-   affected notes; add `--apply` to write the generated field. For a one-note test,
-   add `--query "nid:123456789"` with the note's ID. This reads existing local
-   `de_1_audio` and `word_audio` sound tags; it doesn't replace them, move media,
-   or change scheduling. Don't type sound tags into the generated field.
-3. On WORD, use the compact button or **9** to replay the sentence then the word.
-   Set `ADAPTIVE_WORD_AUTOPLAY = false` in the WORD front for manual-only
-   playback. Some mobile playback policies may require the first tap.
-4. Sync to other devices. Rerun the audio sync after adding or replacing sound
-   clips. If metadata is absent, the audio remains available on the back.
+1. With Anki Desktop and AnkiConnect open, replace the WORD front using the
+   print command above and deploy the updated German vocabulary media assets.
+   No field setup is required.
+2. Run `python tools/sync_adaptive_word_audio.py` to preview coverage, then
+   add `--apply` to write the single generated `_gv_adaptive_word_audio.json`
+   media file. It reads `de_1_audio` and `word_audio` without changing notes,
+   fields, audio files, or scheduling. It stores hashed prompt keys and local
+   clip filenames, not the note text. Ambiguous matches are left silent.
+3. Below the threshold, WORD has separate **Play sentence** and **Play word**
+   controls when those clips exist. **9** plays both in order. With the default
+   threshold of 60 days, both controls are absent in reverse at 60 or more.
+   `ADAPTIVE_WORD_AUTOPLAY = false` makes forward playback manual-only;
+   some mobile playback policies may require the first tap.
+4. Sync media to other devices. Refresh the index after adding notes or
+   changing prompt text/audio, and reopen the reviewer. On a missing or
+   unmatched index entry, native back audio still works. If the prior version
+   added an audio metadata field, it is no longer read; setup does not delete it.
+
 
 Keep word, context, meaning, and translation fields free of embedded sound/TTS;
 use the dedicated audio fields. If the reverse media modules cannot initialize,

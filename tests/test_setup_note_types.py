@@ -86,7 +86,10 @@ class SetupNoteTypesTests(unittest.TestCase):
         self.assertNotIn("<!-- @include", word)
         self.assertNotIn("{{#show_reverse}}", word)
         self.assertNotIn("adaptive_word_gloss", word)
-        self.assertNotIn("adaptive_word_gloss", [field["name"] for field in config["fields"]])
+        fields = [field["name"] for field in config["fields"]]
+        self.assertNotIn("adaptive_word_gloss", fields)
+        self.assertNotIn("adaptive_word_audio_data", fields)
+        self.assertNotIn("adaptive_word_audio_data", word)
 
     def test_matching_type_does_not_send_updates_or_read_back_again(self):
         fake = FakeAnki()

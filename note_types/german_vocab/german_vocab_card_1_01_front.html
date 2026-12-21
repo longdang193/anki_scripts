@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="_gv_card-components.css">
 
 <style>
-  [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden] { display: none !important; }
+  [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden], [data-gv-audio-group][hidden] { display: none !important; }
 </style>
 <section data-gv-adaptive-word hidden>
 <div data-forward>
@@ -43,10 +43,11 @@
 
 {{/meaning_4}}{{/meaning_3}}{{/meaning_2}}{{/meaning}}
 
-  {{#adaptive_word_audio_data}}
-  <template data-gv-forward-audio>{{text:adaptive_word_audio_data}}</template>
-  <button type="button" class="gv-hint-button" data-gv-play-forward-audio hidden>Play audio (9)</button>
-  {{/adaptive_word_audio_data}}
+  <div data-gv-play-forward-audio data-sentence-audio="{{#de_1_audio}}1{{/de_1_audio}}"
+    data-word-audio="{{#word_audio}}1{{/word_audio}}" hidden>
+    <button type="button" class="gv-hint-button" data-gv-audio-group="sentence" hidden>Play sentence</button>
+    <button type="button" class="gv-hint-button" data-gv-audio-group="word" hidden>Play word</button>
+  </div>
 
   {{#de_1}}
   <section class="gv-contexts">
@@ -109,8 +110,8 @@
       mode: "show-all",
       keyboardKey: "8"
     });
-    const audio = root.querySelector("[data-gv-forward-audio]");
-    if (audio) {
+    const audio = root.querySelector("[data-gv-play-forward-audio]");
+    if (audio?.dataset.sentenceAudio || audio?.dataset.wordAudio) {
       import("./_gv_adaptiveWordAudio.js")
         .then(({ initAdaptiveWordAudio }) => initAdaptiveWordAudio(root, { autoplay: ADAPTIVE_WORD_AUTOPLAY }))
         .catch(() => {}); // The front remains usable if the media module is not installed.
