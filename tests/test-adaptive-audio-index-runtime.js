@@ -50,3 +50,58 @@ await oversized(indexed());
 assert.equal(reads, 2, "headerless bodies must stop at the byte limit");
 assert.equal(aborted, true);
 console.log("Adaptive audio skips unnecessary reads and recovers after a missing index");
+const savedSetTimeout = globalThis.setTimeout;
+const savedClearTimeout = globalThis.clearTimeout;
+const savedFetch = globalThis.fetch;
+try {
+  for (const phase of ["fetch", "body"]) {
+    let runDeadline;
+    let scheduledDelay;
+    let deadlineCleared = false;
+    const timeoutHandle = {};
+    let wakeStall;
+    const enteredStall = new Promise(resolve => { wakeStall = resolve; });
+    let signal;
+    let aborts = 0;
+    let settled = false;
+    globalThis.setTimeout = (callback, delay) => {
+      scheduledDelay = delay;
+      runDeadline = callback;
+      return timeoutHandle;
+    };
+    globalThis.clearTimeout = handle => {
+      assert.equal(handle, timeoutHandle);
+      deadlineCleared = true;
+    };
+    globalThis.fetch = async (_url, options) => {
+      signal = options.signal;
+      const stall = () => new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+          aborts++;
+          reject(signal.reason);
+        }, { once: true });
+        wakeStall();
+      });
+      return phase === "fetch" ? stall() : {
+        ok: true, headers: new Headers(), body: { getReader: () => ({ read: stall }) },
+      };
+    };
+
+    const { initAdaptiveWordAudio: stalled } = await import("../src/adaptiveWordAudio.js?stall=" + phase);
+    const pending = stalled(indexed()).then(() => { settled = true; });
+    await enteredStall;
+    assert.equal(scheduledDelay, 3000, phase + " needs the 3-second deadline");
+    assert.equal(aborts, 0, "deadline must not abort early");
+    assert.equal(settled, false, "request must still be waiting");
+    runDeadline();
+    await pending;
+    assert.equal(signal.aborted, true);
+    assert.equal(aborts, 1, "abort must reach the stalled " + phase);
+    assert.equal(deadlineCleared, true);
+  }
+} finally {
+  globalThis.setTimeout = savedSetTimeout;
+  globalThis.clearTimeout = savedClearTimeout;
+  globalThis.fetch = savedFetch;
+}
+console.log("Adaptive audio aborts both stalled fetches and stalled body reads at its deadline");
