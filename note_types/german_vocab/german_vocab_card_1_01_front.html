@@ -1,3 +1,28 @@
+{{#adaptive_word_gloss}}
+<style>[data-gv-adaptive-word][hidden], [data-gv-adaptive-word] [hidden] { display: none !important; }</style>
+<section class="gv-card" data-gv-adaptive-word hidden>
+  <div class="gv-word-header" data-forward>{{text:word}}</div>
+  <div class="gv-word-header" data-reverse hidden>{{text:adaptive_word_gloss}}</div>
+</section>
+<noscript>{{text:word}}</noscript>
+<script>
+  (() => {
+    const root = document.querySelector("[data-gv-adaptive-word]");
+    // Even when the deployed module is missing, never leave a blank question.
+    setTimeout(() => {
+      if (!root?.isConnected || root.dataset.direction) return;
+      root.dataset.direction = "forward";
+      root.hidden = false;
+    }, 1100);
+  })();
+</script>
+<script type="module">
+  import { showAdaptiveWord } from "./_gv_adaptiveWord.js";
+  showAdaptiveWord();
+</script>
+{{/adaptive_word_gloss}}
+
+{{^adaptive_word_gloss}}
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
@@ -157,3 +182,4 @@
   initPlayer(cfg);
 </script>
 {{/word_wave}}
+{{/adaptive_word_gloss}}
