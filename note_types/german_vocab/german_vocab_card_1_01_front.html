@@ -177,6 +177,7 @@
 <script data-gv-adaptive-controller>
   (() => {
     const SELECTOR = "[data-gv-adaptive-word]";
+    // Current review interval in days, or null to always keep the WORD front.
     const REVERSE_AFTER_DAYS = 60;
     const WAIT_MS = 850;
 
@@ -230,7 +231,7 @@
       // Late module imports may resolve after the next question is mounted.
       // Give this module only its own card, never a document-wide fallback.
       script.textContent = "const adaptiveReverseMount = " + JSON.stringify(mountId) +
-        ";\n" + inertScript.textContent;
+        ";" + inertScript.textContent;
       inertScript.remove();
       forward.remove();
       const mounted = [...content.childNodes];
@@ -263,7 +264,7 @@
       const template = root.querySelector("[data-reverse]");
       const hasPrompt = [...template.content.querySelectorAll(".gv-meaning-text")]
         .some(node => node.textContent.trim());
-      if (!hasPrompt) {
+      if (!validReview(REVERSE_AFTER_DAYS) || !hasPrompt) {
         root.dataset.direction = "forward";
         root.dispatchEvent(new Event("gv-forward-ready"));
         root.hidden = false;

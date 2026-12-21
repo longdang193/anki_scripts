@@ -137,6 +137,28 @@ try {
     } finally { await mobile.close(); }
   }
 
+  // null is the template-wide off switch, not zero days.
+  const disabledPage = await context.newPage();
+  await disabledPage.addInitScript(() => {
+    globalThis.statsRead = 0;
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => { globalThis.statsRead++; return 226; } };
+  });
+  await disabledPage.route(base + "/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+    return route.fulfill({ contentType: "text/html; charset=utf-8",
+      body: "<!doctype html>" + adaptive.replace("const REVERSE_AFTER_DAYS = 60;", "const REVERSE_AFTER_DAYS = null;") });
+  });
+  await disabledPage.goto(base);
+  const disabled = disabledPage.locator('[data-gv-adaptive-word][data-direction="forward"]');
+  await disabled.waitFor();
+  assert.equal(await disabled.locator(".gv-word-header").innerText(), fields.word);
+  assert.equal(await disabledPage.evaluate(() => globalThis.statsRead), 0);
+  assert.equal(await disabled.locator(".gv-card--reverse").count(), 0);
+  await disabledPage.close();
+
   // Missing reverse media must fall back while keeping the answer hidden.
   const brokenPage = await context.newPage();
   await brokenPage.addInitScript(() => {

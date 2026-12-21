@@ -8,6 +8,18 @@ days since the note was added. New, learning, relearning, and unresolved cards
 stay German-first. The card keeps its ID, review history, and FSRS schedule.
 The separate `WORD_(REVERSE)` card and all other siblings remain independent.
 
+## WORD front setting
+
+Edit one line in the existing **WORD** Front Template:
+
+```js
+const REVERSE_AFTER_DAYS = 60;   // Switch at a current review interval of 60 days.
+```
+
+Set the value to `null` to always use the forward WORD layout, without reading
+scheduling data. This does not re-enable native front audio omitted by the
+adaptive template (see below); the back audio is unchanged.
+
 ## Setup and test
 
 1. Deploy the usual German vocabulary assets. Use the existing note-type setup
