@@ -36,6 +36,10 @@ try {
     if (path === "/_gv_adaptiveWord.js") {
       return blockAsset ? route.fulfill({ status: 404 }) : route.fulfill({ contentType: "text/javascript", body: adapter });
     }
+    if (path === "/desktop-scheduling-fixture.js") {
+      const body = "export function install(states) {\n" + scheduler + "\n}";
+      return route.fulfill({ contentType: "text/javascript", body });
+    }
     if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
     return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + adaptive });
   });
@@ -90,9 +94,12 @@ try {
   await page.goto(base);
   await check("forward");
   blockAsset = false;
-  await page.addInitScript(() => { globalThis.anki = { mutateNextCardStates() {} }; });
   await page.goto(base);
-  await page.evaluate(({ scheduler, adaptive }) => {
+  // Mount the canonical front before either Desktop global is available.
+  assert.equal(await page.evaluate(() => typeof globalThis.anki), "undefined");
+  assert.equal(await page.locator("[data-gv-adaptive-word]").isVisible(), false,
+    "the first question should wait for late Desktop startup");
+  await page.evaluate(async (adaptive) => {
     const callbacks = [];
     globalThis.anki = {
       mutateNextCardStates(key, fn) { callbacks.push({ key, fn }); return Promise.resolve(); },
@@ -101,14 +108,14 @@ try {
       document.body.innerHTML = html;
       import("./_gv_adaptiveWord.js").then(({ showAdaptiveWord }) => showAdaptiveWord());
     };
-    const install = new Function("states", scheduler);
+    const { install } = await import("./desktop-scheduling-fixture.js");
     install({ current: { normal: { review: { scheduledDays: 60 } } } });
     globalThis.queue = (key) => {
       anki.mutateNextCardStates(key, () => {});
       _showQuestion(adaptive);
     };
     globalThis.respond = (key, current) => callbacks.find((x) => x.key === key).fn({ current });
-  }, { scheduler, adaptive });
+  }, adaptive);
   await check("reverse"); // First question was mounted before the scheduler initialized.
   await page.evaluate(() => {
     queue("slow old");

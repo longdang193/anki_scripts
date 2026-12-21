@@ -21,12 +21,15 @@ async function androidDays() {
 }
 
 async function desktopDays(root, deadline) {
-  // The supported Custom Scheduling hook may initialize after the front renders.
-  if (typeof globalThis.anki?.mutateNextCardStates !== "function") return null;
-  while (root.isConnected && performance.now() < deadline) {
+  // The Desktop API and the Custom Scheduling bridge can both arrive late.
+  // Never poll beyond this question's existing render budget.
+  while (root.isConnected) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) break;
     const bridge = globalThis.gvAdaptiveWordDesktop;
-    if (bridge) return bridge.read(root);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    if (typeof globalThis.anki?.mutateNextCardStates === "function" &&
+        typeof bridge?.read === "function") return bridge.read(root);
+    await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)));
   }
   return null;
 }
