@@ -3,7 +3,6 @@
 
 <style>
   [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden], [data-gv-audio-group][hidden] { display: none !important; }
-  [data-gv-play-forward-audio] { display: flex; justify-content: center; gap: 2px; }
 </style>
 <section data-gv-adaptive-word hidden>
 <div data-forward>
@@ -34,13 +33,7 @@
   </section>
 
 {{^meaning}}{{^meaning_2}}{{^meaning_3}}{{^meaning_4}}
-  {{#de_1_audio}}
-  <div class="gv-context-audio linkRender">{{de_1_audio}}</div>
-  {{/de_1_audio}}
-
-  <section class="gv-section gv-pronunciation linkRender">
-    {{word_audio}}
-  </section>
+  <div class="gv-primary-audio">{{#de_1_audio}}<div class="gv-context-audio linkRender">{{de_1_audio}}</div>{{/de_1_audio}}{{#word_audio}}<div class="gv-pronunciation linkRender">{{word_audio}}</div>{{/word_audio}}</div>
 
 {{/meaning_4}}{{/meaning_3}}{{/meaning_2}}{{/meaning}}
 
