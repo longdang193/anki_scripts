@@ -2,6 +2,7 @@
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
+<!-- BEGIN shared-reverse-front -->
 <section class="gv-card gv-card--reverse">
   <section id="gv-data-cache" class="gv-hidden">
     <span data-key="word" class="linkRender">{{word}}</span>
@@ -57,48 +58,55 @@
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
   import { renderNoteLinks } from "./_noteLinkRenderer.js";
 
-  const cache = document.querySelector("#gv-data-cache");
-  const readValue = (key) =>
-    cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+  const reverseCard = typeof adaptiveReverseMount === "undefined"
+    ? document.querySelector(".gv-card--reverse")
+    : document.getElementById(adaptiveReverseMount);
+  if (reverseCard?.isConnected) {
+    const cache = reverseCard.querySelector("#gv-data-cache");
+    const readValue = (key) =>
+      cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
 
-  const hideTargetValues = ["word", "base", "variants"].map(readValue);
-  renderNoteLinks(document.querySelector(".gv-card--reverse"), [
-    "#meaning",
-    "#meaning2",
-    "#meaning3",
-    "#meaning4",
-    "#contextShuffled",
-    "#contextDe2",
-    "#contextDe3",
-    "#contextDe4",
-    ".gv-meaning-translation"
-  ]);
+    const hideTargetValues = ["word", "base", "variants"].map(readValue);
+    renderNoteLinks(reverseCard, [
+      "#meaning",
+      "#meaning2",
+      "#meaning3",
+      "#meaning4",
+      "#contextShuffled",
+      "#contextDe2",
+      "#contextDe3",
+      "#contextDe4",
+      ".gv-meaning-translation"
+    ]);
 
-  const fieldIds = [
-    "meaning",
-    "contextShuffled",
-    "meaning2",
-    "contextDe2",
-    "meaning3",
-    "contextDe3",
-    "meaning4",
-    "contextDe4"
-  ];
+    const fieldIds = [
+      "meaning",
+      "contextShuffled",
+      "meaning2",
+      "contextDe2",
+      "meaning3",
+      "contextDe3",
+      "meaning4",
+      "contextDe4"
+    ];
 
-  wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4");
+    wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4");
 
-  // Letters shown per concealed word before the first hint. Use 0 for full concealment.
-  const INITIAL_HINT_LETTERS = 1;
+    // Letters shown per concealed word before the first hint. Use 0 for full concealment.
+    const INITIAL_HINT_LETTERS = 1;
 
-  initHintReveal({
-    content: fieldIds.map(id => `#${id}`),
-    hideTargetValues,
-    excludeWords: { source: "file", filePath: "_blur-exclude-words.txt" },
-    mode: "progressive",
-    step: 1,
-    initialReveal: INITIAL_HINT_LETTERS,
-    keyboardKey: "8",
-    button: "#hintButton"
-  });
+    await initHintReveal({
+      content: fieldIds.map(id => `#${id}`),
+      hideTargetValues,
+      excludeWords: { source: "file", filePath: "_blur-exclude-words.txt" },
+      mode: "progressive",
+      step: 1,
+      initialReveal: INITIAL_HINT_LETTERS,
+      keyboardKey: "8",
+      button: "#hintButton"
+    });
+    reverseCard.dispatchEvent(new Event("gv-reverse-ready", { bubbles: true }));
+  }
 </script>
+<!-- END shared-reverse-front -->
 {{/show_reverse}}

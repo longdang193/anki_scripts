@@ -761,6 +761,12 @@ export async function initHintReveal({
     );
   }
 
+  // The reviewer may replace the question while its media request is pending.
+  if (!containers.some((node) => node.isConnected)) {
+    earlyKeyboardCleanup?.();
+    return;
+  }
+
   const excludeSet = finalExcludeWords
     ? new Set(
         Array.isArray(finalExcludeWords)
