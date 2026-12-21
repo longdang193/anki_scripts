@@ -1,7 +1,9 @@
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
-<style>[data-gv-adaptive-word][hidden] { display: none !important; }</style>
+<style>
+  [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden] { display: none !important; }
+</style>
 <section data-gv-adaptive-word hidden>
 <div data-forward>
 <section class="gv-card">
@@ -40,6 +42,11 @@
   </section>
 
 {{/meaning_4}}{{/meaning_3}}{{/meaning_2}}{{/meaning}}
+
+  {{#adaptive_word_audio_data}}
+  <template data-gv-forward-audio>{{text:adaptive_word_audio_data}}</template>
+  <button type="button" class="gv-hint-button" data-gv-play-forward-audio hidden>Play audio (9)</button>
+  {{/adaptive_word_audio_data}}
 
   {{#de_1}}
   <section class="gv-contexts">
@@ -81,6 +88,8 @@
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
   import { initHintReveal } from "./_gv_hintReveal.js";
 
+  // This is template-managed playback, separate from Anki's native setting.
+  const ADAPTIVE_WORD_AUTOPLAY = true;
   const root = document.querySelector("[data-gv-adaptive-word]");
   function initForward() {
     const cache = root?.querySelector("[data-forward] #gv-data-cache");
@@ -100,6 +109,12 @@
       mode: "show-all",
       keyboardKey: "8"
     });
+    const audio = root.querySelector("[data-gv-forward-audio]");
+    if (audio) {
+      import("./_gv_adaptiveWordAudio.js")
+        .then(({ initAdaptiveWordAudio }) => initAdaptiveWordAudio(root, { autoplay: ADAPTIVE_WORD_AUTOPLAY }))
+        .catch(() => {}); // The front remains usable if the media module is not installed.
+    }
   }
   if (root?.dataset.direction === "forward") initForward();
   else root?.addEventListener("gv-forward-ready", initForward, { once: true });
