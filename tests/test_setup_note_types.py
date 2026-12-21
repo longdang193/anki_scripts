@@ -105,6 +105,35 @@ class SetupNoteTypesTests(unittest.TestCase):
             ["modelFieldNames", "modelTemplates", "modelStyling"],
         )
 
+    def test_bulk_setup_reads_config_and_probes_connection_once(self):
+        names = ["Example 1", "Example 2", "Example 3", "Example 4"]
+        configs = {name: {**STYLED_CONFIG, "name": name} for name in names}
+        fake = FakeAnki()
+        fake.fields = ["de_1"]
+        _, fake.templates = setup_note_types.prepare_templates(STYLED_CONFIG)
+        fake.styling = setup_note_types.prepare_styling(STYLED_CONFIG)
+
+        def invoke(action, **params):
+            if action == "version":
+                return 6
+            if action == "modelNames":
+                return names
+            return fake.invoke(action, **params)
+
+        with (
+            patch.object(setup_note_types, "load_note_type_config", return_value=configs) as load,
+            patch.object(setup_note_types, "invoke", side_effect=invoke) as api,
+            patch.object(setup_note_types, "prepare_templates", wraps=setup_note_types.prepare_templates) as templates,
+            patch.object(setup_note_types, "prepare_styling", wraps=setup_note_types.prepare_styling) as css,
+        ):
+            setup_note_types.setup_all_note_types()
+
+        load.assert_called_once()
+        self.assertEqual(templates.call_count, 4)
+        self.assertEqual(css.call_count, 4)
+        self.assertEqual([call.args[0] for call in api.call_args_list],
+                         ["version", "modelNames"] + ["modelFieldNames", "modelTemplates", "modelStyling"] * 4)
+
     def test_updates_only_changed_template(self):
         config = copy.deepcopy(CONFIG)
         config["templates"].append({
