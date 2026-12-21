@@ -1,8 +1,11 @@
 const MAX_TRACKS = 16;
 const MAX_INDEX_BYTES = 8 * 1024 * 1024;
+const INDEX_TIMEOUT_MS = 3000;
+const INDEX_RETRY_MS = 10000;
 const INDEX_FILE = "./_gv_adaptive_word_audio.json";
 const audioExtension = /\.(?:mp3|wav|ogg|opus|m4a|aac|flac|webm|mp4)$/i;
 let indexPromise;
+let retryIndexAt = 0;
 
 function mediaFilename(value) {
   return typeof value === "string" && value.length <= 255 && audioExtension.test(value) &&
@@ -39,17 +42,51 @@ async function lookupKey(root, button) {
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function localAudioIndex() {
-  indexPromise ??= (async () => {
-    try {
-      const response = await fetch(INDEX_FILE, { cache: "no-cache" });
-      if (!response.ok || Number(response.headers.get("content-length")) > MAX_INDEX_BYTES) return null;
-      const buffer = await response.arrayBuffer();
-      return buffer.byteLength <= MAX_INDEX_BYTES ? JSON.parse(new TextDecoder().decode(buffer)) : null;
-    } catch {
+async function fetchLocalAudioIndex() {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), INDEX_TIMEOUT_MS);
+  try {
+    const response = await fetch(INDEX_FILE, { cache: "no-cache", signal: controller.signal });
+    if (!response.ok || Number(response.headers.get("content-length")) > MAX_INDEX_BYTES || !response.body) {
+      controller.abort();
       return null;
     }
-  })();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const chunks = [];
+    let bytes = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_INDEX_BYTES) {
+        controller.abort();
+        return null;
+      }
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+    const index = JSON.parse(chunks.join(""));
+    return index?.version === 1 && index.entries && typeof index.entries === "object" &&
+      !Array.isArray(index.entries) ? index : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+function localAudioIndex() {
+  if (!indexPromise && performance.now() < retryIndexAt) return null;
+  indexPromise ??= fetchLocalAudioIndex().then(index => {
+    if (!index) {
+      // A synced asset can arrive after the reviewer opens. Cache successes,
+      // but avoid retrying a missing or invalid file on every subsequent card.
+      retryIndexAt = performance.now() + INDEX_RETRY_MS;
+      indexPromise = null;
+    }
+    return index;
+  });
   return indexPromise;
 }
 
@@ -58,7 +95,9 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}) {
   const isForward = () => root.isConnected && root.dataset.direction === "forward";
   if (
     !isForward() || !button || button.dataset.audioReady ||
-    root.querySelector("[data-forward] .gv-pronunciation") // Legacy front already plays native tags.
+    (!button.dataset.sentenceAudio && !button.dataset.wordAudio) ||
+    // Native replay owns the fallback even when only sentence audio exists.
+    root.querySelector("[data-forward] :is(.gv-primary-audio, .gv-pronunciation)")
   ) return;
   const key = await lookupKey(root, button);
   if (!key || !isForward()) return;
