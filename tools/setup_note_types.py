@@ -212,8 +212,9 @@ def validate_config(config):
     field_names = [field["name"] for field in fields]
     if len(field_names) != len(set(field_names)):
         raise ValueError(f"Duplicate field names in configuration: {field_names}")
-    prepare_styling(config)
-    return prepare_templates(config)
+    styling = prepare_styling(config)
+    card_templates, template_map = prepare_templates(config)
+    return card_templates, template_map, styling
 
 
 def get_model_snapshot(invoke_fn, model_name, include_styling=False):
@@ -329,10 +330,9 @@ def raise_with_rollback(
     raise RuntimeError(f"note type update failed and was rolled back: {error}") from error
 
 
-def create_note_type(config):
+def create_note_type(config, *, prepared=None):
     """Create a note type with all fields and templates."""
-    card_templates, _ = validate_config(config)
-    styling = prepare_styling(config)
+    card_templates, _, styling = prepared if prepared is not None else validate_config(config)
     print(f"Reading templates:")
     for template in card_templates:
         print(f"  Template '{template['Name']}' is ready")
@@ -353,10 +353,9 @@ def create_note_type(config):
     print(f"[OK] Added {len(card_templates)} template(s)")
 
 
-def update_note_type(config):
+def update_note_type(config, *, prepared=None):
     """Update existing note type with latest templates and ensure all fields exist."""
-    _, template_map = validate_config(config)
-    styling = prepare_styling(config)
+    _, template_map, styling = prepared if prepared is not None else validate_config(config)
     include_styling = bool(config.get("styling_file"))
     before = get_model_snapshot(
         invoke, config["name"], include_styling=include_styling
@@ -465,7 +464,11 @@ def create_or_update_note_type(note_type_key):
     except (FileNotFoundError, ValueError) as e:
         raise RuntimeError(f"Error loading configuration: {e}") from e
 
-    validate_config(config)
+    _apply_note_type(note_type_key, config)
+
+
+def _apply_note_type(note_type_key, config, *, existing_models=None):
+    prepared = validate_config(config)
 
     print("=" * 60)
     print(f"Anki Note Type Setup: {note_type_key}")
@@ -474,24 +477,26 @@ def create_or_update_note_type(note_type_key):
     print()
 
     # Check AnkiConnect connection
-    if not check_anki_connect():
-        raise RuntimeError("AnkiConnect is unavailable; no note type mutation was attempted")
-
+    if existing_models is None:
+        if not check_anki_connect():
+            raise RuntimeError("AnkiConnect is unavailable; no note type mutation was attempted")
+        exists = note_type_exists(config["name"])
+    else:
+        exists = config["name"] in existing_models
     print()
-
-    # Check if note type exists
-    exists = note_type_exists(config["name"])
 
     if exists:
         print(f"Note type '{config['name']}' exists. Updating...")
         print()
-        update_note_type(config)
+        update_note_type(config, prepared=prepared)
         print()
         print("[OK] Update complete!")
     else:
         print(f"Note type '{config['name']}' not found. Creating...")
         print()
-        create_note_type(config)
+        create_note_type(config, prepared=prepared)
+        if existing_models is not None:
+            existing_models.add(config["name"])
         print()
         print("[OK] Creation complete!")
 
@@ -523,13 +528,14 @@ def setup_all_note_types():
 
     print()
 
+    existing_models = set(invoke("modelNames"))
     failures = []
-    for note_type_key in note_types:
+    for note_type_key, config in note_types.items():
         print(f"\n{'=' * 60}")
         print(f"Processing: {note_type_key}")
         print(f"{'=' * 60}")
         try:
-            create_or_update_note_type(note_type_key)
+            _apply_note_type(note_type_key, config, existing_models=existing_models)
         except Exception as e:
             print(f"[X] Error processing {note_type_key}: {e}")
             failures.append((note_type_key, e))
