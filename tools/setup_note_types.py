@@ -19,6 +19,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -99,6 +100,30 @@ def read_template_file(file_path):
         return f.read()
 
 
+_FRONT_INCLUDE = re.compile(r"<!-- @include ([a-z0-9_]+[.]html)#([a-z0-9-]+) -->")
+
+
+def render_front_template(path):
+    """Expand selected same-package front fragments; Anki receives plain HTML."""
+    def include(match):
+        name, fragment = match.groups()
+        source = read_template_file(path.with_name(name))
+        begin = f"<!-- BEGIN {fragment} -->"
+        end = f"<!-- END {fragment} -->"
+        if source.count(begin) != 1 or source.count(end) != 1:
+            raise ValueError(f"{name}: expected one {fragment} fragment")
+        _, _, remainder = source.partition(begin)
+        body, found, _ = remainder.partition(end)
+        if not found or "<!-- @include" in body:
+            raise ValueError(f"{name}: invalid or nested {fragment} fragment")
+        return body.strip("\n")
+
+    result = _FRONT_INCLUDE.sub(include, read_template_file(path))
+    if "<!-- @include" in result:
+        raise ValueError(f"{path.name}: malformed front include")
+    return result
+
+
 def prepare_styling(config):
     """Read optional model styling from the configured package file."""
     styling_file = config.get("styling_file")
@@ -165,7 +190,7 @@ def prepare_templates(config):
     for template_config in templates_config:
         front_template_path = package_dir / template_config["front_template"]
         back_template_path = package_dir / template_config["back_template"]
-        front_template = read_template_file(front_template_path)
+        front_template = render_front_template(front_template_path)
         back_template = read_template_file(back_template_path)
         template = {
             "Name": template_config["template_name"],
@@ -555,10 +580,16 @@ Examples:
         help="Setup all note types defined in configuration"
     )
 
+    parser.add_argument("--print-front", metavar="CARD_TYPE", help="Print expanded front without connecting to Anki")
     args = parser.parse_args()
 
     try:
-        if args.all:
+        if args.print_front:
+            if not args.note_type_key or args.all:
+                parser.error("--print-front requires exactly one note type key")
+            _, templates = prepare_templates(load_note_type_config()[args.note_type_key])
+            sys.stdout.buffer.write(templates[args.print_front]["Front"].encode("utf-8"))
+        elif args.all:
             setup_all_note_types()
         elif args.note_type_key:
             create_or_update_note_type(args.note_type_key)

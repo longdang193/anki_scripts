@@ -1,33 +1,58 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { chromium, devices } from "playwright";
 
 const read = (file) => fs.readFile(new URL(file, import.meta.url), "utf8");
-const [front, baseCss, scheduler] = await Promise.all([
-  read("../note_types/german_vocab/german_vocab_card_1_01_front.html"),
+const [baseCss, scheduler] = await Promise.all([
   read("../note_types/german_vocab/styles/card-base.css"),
   read("../note_types/german_vocab/adaptive-word-desktop-scheduling.js"),
 ]);
-
-function render(optIn = true) {
-  const branch = /{{([#^])adaptive_word_gloss}}([\s\S]*?){{\/adaptive_word_gloss}}/g;
-  return front.replace(branch, (_, mode, contents) => ((mode === "#") === optIn ? contents : ""))
-    .replace(/{{[#^]\w+}}|{{\/\w+}}/g, "")
-    .replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g, (_, field) => ({
-      word: "die Reihenfolge",
-      adaptive_word_gloss: "the sequence",
-      de_1_audio: "[sound:sentence.mp3]",
-      word_audio: "[sound:word.mp3]",
-    }[field] ?? ""));
+const front = execFileSync(process.env.PYTHON || "python",
+  ["tools/setup_note_types.py", "vocab_german_v3", "--print-front", "WORD"], { encoding: "utf8" });
+const fields = {
+  word: "Röntgenstrahlen",
+  meaning: "X-rays",
+  meaning_2: "X-radiation",
+  de_1: "Röntgenstrahlen können Knochen sichtbar machen.",
+  en_1: "X-rays can make bones visible.",
+  word_audio: "[sound:word.mp3]",
+  de_1_audio: "[sound:sentence.mp3]",
+};
+function render(options = fields) {
+  let html = front;
+  const section = /{{([#^])(\w+)}}((?:(?!{{[#^]|{{\/)[\s\S])*){{\/\2}}/g;
+  while (html.includes("{{/")) {
+    const next = html.replace(section, (_, mode, field, contents) =>
+      ((mode === "#") === Boolean(options[field])) ? contents : "");
+    assert.notEqual(next, html, "all Anki sections must resolve");
+    html = next;
+  }
+  return html.replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g, (_, field) => options[field] ?? "");
 }
 const adaptive = render();
-const legacy = render(false);
+const legacy = render({ ...fields, meaning: "", meaning_2: "" });
 assert.match(legacy, /\[sound:sentence\.mp3\][\s\S]*\[sound:word\.mp3\]/);
-assert.doesNotMatch(legacy, /data-gv-adaptive-controller/);
 assert.match(adaptive, /href="_gv_card-base\.css"/);
 assert.match(adaptive, /href="_gv_card-components\.css"/);
-assert.doesNotMatch(adaptive, /_gv_adaptiveWord\.js/);
-assert.doesNotMatch(adaptive, /\[sound:|id="playerContainer"|type="audio/);
+assert.doesNotMatch(adaptive, /adaptive_word_gloss|<!-- @include|\[sound:|id="playerContainer"|type="audio/);
+assert.match(adaptive, /class="gv-card gv-card--reverse"/);
+assert.match(adaptive, /X-rays can make bones visible/);
+assert.doesNotMatch(render({ ...fields, meaning: "" }), /\[sound:/,
+  "a secondary meaning by itself must also suppress native front autoplay");
+
+const assets = new Map(await Promise.all([
+  ["/_noteLinkRenderer.js", "../src/noteLinkRenderer.js"],
+  ["/_gv_hintReveal.js", "../src/hintReveal.js"],
+  ["/_blurReveal.js", "../src/blurReveal.js"],
+  ["/_domUtils.js", "../src/domUtils.js"],
+  ["/_pronunciationTooltips.js", "../src/pronunciationTooltips.js"],
+  ["/_contextHighlighter.js", "../src/contextHighlighter.js"],
+  ["/_blur-exclude-words.txt", "../src/blur-exclude-words.txt"],
+].map(async ([name, file]) => [name, await read(file)])));
+function serveAsset(route, path) {
+  return route.fulfill({ contentType: path.endsWith(".js") ? "text/javascript" : "text/plain", body: assets.get(path) });
+}
 const base = "https://adaptive-word.test";
 const browser = await chromium.launch();
 try {
@@ -44,6 +69,7 @@ try {
       const body = "export function install(states) {\n" + scheduler + "\n}";
       return route.fulfill({ contentType: "text/javascript", body });
     }
+    if (assets.has(path)) return serveAsset(route, path);
     if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: path === "/_gv_card-base.css" ? baseCss : "" });
     return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + adaptive });
   });
@@ -51,9 +77,17 @@ try {
     const card = page.locator("[data-gv-adaptive-word]");
     await card.waitFor({ state: "visible" });
     assert.equal(await card.getAttribute("data-direction"), expected);
-    assert.equal(await card.evaluate(node => getComputedStyle(node).display), "flex");
-    assert.equal(await card.locator(".gv-word-header").first().evaluate(node => getComputedStyle(node).fontSize), "28px");
-    assert.equal((await card.innerText()).trim(), expected === "reverse" ? "the sequence" : "die Reihenfolge");
+    if (expected === "reverse") {
+      assert.equal(await card.locator("#meaning").innerText(), "X-rays");
+      assert.equal(await card.locator("#meaning2").innerText(), "X-radiation");
+      assert.equal(await card.locator(".gv-meaning-translation").first().innerText(), "X-rays can make bones visible.");
+      assert.equal((await card.locator("#contextShuffled .blurred-rest").allTextContents()).join(""), "öntgenstrahlen");
+      assert.equal(await card.locator(".gv-word-header").count(), 0);
+      assert.equal(await card.locator("#gv-data-cache").count(), 1);
+    } else {
+      assert.equal(await card.locator(".gv-word-header").innerText(), "Röntgenstrahlen");
+      assert.equal(await card.locator(".gv-card--reverse").count(), 0);
+    }
   }
   for (const [type, days, expected, failure = ""] of [
     [0, 0, "forward"], [2, 59, "forward"], [2, 60, "reverse"], [2, 90, "reverse"],
@@ -81,7 +115,8 @@ try {
         standaloneScriptRequests++;
         return route.abort();
       }
-      if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+      if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + adaptive });
     });
     try {
@@ -89,13 +124,60 @@ try {
       const card = fixture.locator("[data-gv-adaptive-word]");
       await card.waitFor({ state: "visible" });
       assert.equal(await card.getAttribute("data-direction"), expected, failure || String(days));
-      assert.equal((await card.innerText()).trim(), expected === "reverse" ? "the sequence" : "die Reihenfolge");
+      if (expected === "reverse") {
+        assert.equal(await card.locator("#meaning").innerText(), "X-rays");
+        assert.ok(await card.locator("#contextShuffled .blurred-rest").count());
+      } else {
+        assert.equal(await card.locator(".gv-word-header").innerText(), "Röntgenstrahlen");
+      }
       if (failure === "slow") {
         await fixture.waitForTimeout(500);
         assert.equal(await card.getAttribute("data-direction"), "forward");
       }
     } finally { await mobile.close(); }
   }
+
+  // null is the template-wide off switch, not zero days.
+  const disabledPage = await context.newPage();
+  await disabledPage.addInitScript(() => {
+    globalThis.statsRead = 0;
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => { globalThis.statsRead++; return 226; } };
+  });
+  await disabledPage.route(base + "/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+    return route.fulfill({ contentType: "text/html; charset=utf-8",
+      body: "<!doctype html>" + adaptive.replace("const REVERSE_AFTER_DAYS = 60;", "const REVERSE_AFTER_DAYS = null;") });
+  });
+  await disabledPage.goto(base);
+  const disabled = disabledPage.locator('[data-gv-adaptive-word][data-direction="forward"]');
+  await disabled.waitFor();
+  assert.equal(await disabled.locator(".gv-word-header").innerText(), fields.word);
+  assert.equal(await disabledPage.evaluate(() => globalThis.statsRead), 0);
+  assert.equal(await disabled.locator(".gv-card--reverse").count(), 0);
+  await disabledPage.close();
+
+  // Missing reverse media must fall back while keeping the answer hidden.
+  const brokenPage = await context.newPage();
+  await brokenPage.addInitScript(() => {
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => 60 };
+  });
+  await brokenPage.route(base + "/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/_noteLinkRenderer.js") return route.abort();
+    if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + adaptive });
+  });
+  await brokenPage.goto(base);
+  const fallback = brokenPage.locator('[data-gv-adaptive-word][data-direction="forward"]');
+  await fallback.waitFor();
+  assert.equal(await fallback.locator(".gv-word-header").innerText(), fields.word);
+  assert.equal(await fallback.locator(".gv-card--reverse").count(), 0);
+  await brokenPage.close();
 
   await page.goto(base);
   await check("forward");
@@ -108,6 +190,8 @@ try {
     setTimeout(() => { globalThis.gvAdaptiveWordDesktop.read = () => Promise.resolve(60); }, 100);
   });
   await check("reverse");
+  await page.keyboard.press("8");
+  assert.equal((await page.locator("#contextShuffled .blurred-rest").allTextContents()).join(""), "ntgenstrahlen");
 
   await page.goto(base);
   // Mount the canonical front before either Desktop global is available.

@@ -1,41 +1,57 @@
-# Adaptive WORD reviews (opt-in)
+# Adaptive WORD reviews
 
-The existing `WORD` card can ask for German when its current review interval is
-at least 60 days. This is the scheduler's interval, not 60 days since the note
-was added. New cards, cards in learning or relearning, and cards whose interval
-can't be read show the German word first. The card keeps its ID, review history,
-and FSRS schedule. `WORD_(REVERSE)` and all existing sibling cards are untouched.
+The existing `WORD` card uses the actual `WORD_(REVERSE)` front layout when
+its current review interval is at least 60 days and the note has a meaning.
+It uses the original meaning, German example, translation, and progressive hint
+(button or key 8), not a separate gloss. This is the scheduler's interval, not
+days since the note was added. New, learning, relearning, and unresolved cards
+stay German-first. The card keeps its ID, review history, and FSRS schedule.
+The separate `WORD_(REVERSE)` card and all other siblings remain independent.
 
-## Enable it on a test profile
+## WORD front setting
 
-1. Deploy the usual German vocabulary assets and update the note type through the
-   normal template-management workflow. The new `adaptive_word_gloss` field
-   is appended; existing fields, templates, and card ordinals stay in place.
-2. On each note that should use the adaptive front, enter a plain-text reverse
-   cue in `adaptive_word_gloss`, e.g. `the sequence`. Leave it blank to keep
-   the existing WORD front, audio, waveform, and shortcuts unchanged.
-   Keep the word and cue text-only: don't paste sound tags, TTS, or media into
-   them. Use the existing audio fields for audio.
-3. **Anki Desktop:** In Deck Options > Custom Scheduling, append the contents
-   of [adaptive-word-desktop-scheduling.js](adaptive-word-desktop-scheduling.js)
-   without replacing existing code. It reads Anki's current scheduling state,
-   does not assign to that state or its custom data, and associates a response
-   with the particular question render. This hook uses current Desktop
-   reviewer functions; if unavailable or slow, the front stays in forward mode.
-   Remove the snippet and reopen the reviewer to disable the stats bridge.
-4. **AnkiDroid:** The same card uses the built-in AnkiDroid JavaScript API;
-   no custom scheduling snippet is needed on Android. Native AnkiDroid
-   validation is still required. iOS and AnkiWeb have not been verified for
-   adaptive reversal and use forward mode if stats are unavailable.
+Edit one line in the existing **WORD** Front Template:
 
-The direction logic is embedded in the WORD front, so there is no separate
-adaptive JavaScript media file to deploy. On opted-in cards both front modes
-are deliberately text-only. Anki extracts
-native front audio before template JavaScript runs, so simply hiding the
-controls would still reveal the German answer in reverse mode. The normal
-`WORD` back and its audio are unchanged.
+```js
+const REVERSE_AFTER_DAYS = 60;   // Switch at a current review interval of 60 days.
+```
 
-Before enabling on existing notes at scale, try a new card, reviews at 59 and
-60 days, and a lapse. Check in both directions that the front shows only its
-prompt and the answer still has German audio. Use a disposable test profile
-when testing the global Desktop snippet or the template deployment.
+Set the value to `null` to always use the forward WORD layout, without reading
+scheduling data. This does not re-enable native front audio omitted by the
+adaptive template (see below); the back audio is unchanged.
+
+## Setup and test
+
+1. Deploy the usual German vocabulary assets. Use the existing note-type setup
+   workflow, or print the exact assembled front for manual installation:
+
+   ```sh
+   python tools/setup_note_types.py vocab_german_v3 --print-front WORD
+   ```
+
+   Paste that output into the existing **WORD** Front Template, not
+   **WORD_(REVERSE)**. Don't paste the raw source with its include comment.
+   Both fronts share the same reverse layout source. No field must be added
+   or filled. The retired `adaptive_word_gloss` is never read or automatically
+   deleted from collections that already added it.
+2. **Anki Desktop:** In Deck Options > Custom Scheduling, use the contents
+   of [adaptive-word-desktop-scheduling.js](adaptive-word-desktop-scheduling.js).
+   If a previous adaptive snippet is present, replace it; keep any unrelated
+   custom scheduling code. Reopen the reviewer. The hook reads the current
+   state without changing the schedule. A preview cannot exercise this hook.
+3. **AnkiDroid:** The front uses AnkiDroid's built-in JavaScript API; it does not
+   need the Desktop snippet. The Android-style browser fixture is automated;
+   actual devices still need a native smoke test. AnkiWeb and iOS are
+   unverified and fall back to German-first without compatible interval data.
+4. Test in Study Now with a WORD review at 59 days and one at 60 days.
+   For a one-card filtered test, enable **Reschedule cards based on my
+   answers**, look at the front and back without grading, then empty the deck.
+
+Anki queues native front sounds before card JavaScript can choose a direction.
+On WORD notes with a meaning, the dedicated front-audio fields and waveform
+are therefore omitted in both directions so the reverse front does not speak
+the answer. The normal WORD back and its audio are unchanged; notes without
+meanings retain their original front audio and waveform. Keep word, context,
+meaning, and translation fields free of embedded sound/TTS; use the dedicated
+audio fields. If the reverse media modules cannot initialize, the front
+falls back to German-first without showing an unmasked reverse prompt.

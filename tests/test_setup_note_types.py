@@ -75,6 +75,19 @@ class FakeAnki:
 
 
 class SetupNoteTypesTests(unittest.TestCase):
+    def test_word_front_reuses_reverse_layout_without_new_field_or_sibling_gate(self):
+        config = setup_note_types.load_note_type_config()["vocab_german_v3"]
+        _, templates = setup_note_types.prepare_templates(config)
+        word = templates["WORD"]["Front"]
+        reverse = templates["WORD_(REVERSE)"]["Front"]
+        shared = reverse.split("<!-- BEGIN shared-reverse-front -->", 1)[1]
+        shared = shared.split("<!-- END shared-reverse-front -->", 1)[0].strip()
+        self.assertIn(shared, word)
+        self.assertNotIn("<!-- @include", word)
+        self.assertNotIn("{{#show_reverse}}", word)
+        self.assertNotIn("adaptive_word_gloss", word)
+        self.assertNotIn("adaptive_word_gloss", [field["name"] for field in config["fields"]])
+
     def test_matching_type_does_not_send_updates_or_read_back_again(self):
         fake = FakeAnki()
         fake.fields = ["de_1"]

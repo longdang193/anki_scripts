@@ -1,85 +1,9 @@
 <link rel="stylesheet" href="_gv_card-base.css">
 <link rel="stylesheet" href="_gv_card-components.css">
 
-{{#adaptive_word_gloss}}
-<style>[data-gv-adaptive-word][hidden], [data-gv-adaptive-word] [hidden] { display: none !important; }</style>
-<section class="gv-card" data-gv-adaptive-word hidden>
-  <div class="gv-word-header" data-forward>{{text:word}}</div>
-  <div class="gv-word-header" data-reverse hidden>{{text:adaptive_word_gloss}}</div>
-</section>
-<noscript>{{text:word}}</noscript>
-<script data-gv-adaptive-controller>
-  (() => {
-    const SELECTOR = "[data-gv-adaptive-word]";
-    const REVERSE_AFTER_DAYS = 60;
-    const WAIT_MS = 850;
-
-    function validReview(days) {
-      return Number.isInteger(days) && days >= 0;
-    }
-
-    async function androidDays() {
-      const api = new AnkiDroidJS({
-        version: "0.0.3",
-        developer: "https://github.com/longdang193/anki_scripts",
-      });
-      const first = await api.ankiGetCardId();
-      if (!first.success) return null;
-      const [type, interval] = await Promise.all([api.ankiGetCardType(), api.ankiGetCardInterval()]);
-      const last = await api.ankiGetCardId();
-      if (!last.success || first.value !== last.value || !type.success || type.value !== 2 ||
-          !interval.success || !validReview(interval.value)) return null;
-      return interval.value;
-    }
-
-    async function desktopDays(root, deadline) {
-      // The Desktop API and the Custom Scheduling bridge can both arrive late.
-      // Never poll beyond this question's existing render budget.
-      while (root.isConnected) {
-        const remaining = deadline - performance.now();
-        if (remaining <= 0) break;
-        const bridge = globalThis.gvAdaptiveWordDesktop;
-        if (typeof globalThis.anki?.mutateNextCardStates === "function" &&
-            typeof bridge?.read === "function") {
-          const days = await bridge.read(root);
-          if (validReview(days)) return days;
-        }
-        await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)));
-      }
-      return null;
-    }
-
-    async function showAdaptiveWord(root = document.querySelector(SELECTOR)) {
-      if (!root?.isConnected) return;
-      const deadline = performance.now() + WAIT_MS;
-      let timeout;
-      let days;
-      try {
-        days = await Promise.race([
-          typeof AnkiDroidJS === "function" ? androidDays() : desktopDays(root, deadline),
-          new Promise((resolve) => { timeout = setTimeout(() => resolve(null), WAIT_MS); }),
-        ]);
-      } catch {
-        days = null;
-      } finally {
-        clearTimeout(timeout);
-      }
-      if (!root.isConnected || root.dataset.direction) return;
-
-      const gloss = root.querySelector("[data-reverse]");
-      const reverse = validReview(days) && days >= REVERSE_AFTER_DAYS && Boolean(gloss.textContent.trim());
-      root.querySelector("[data-forward]").hidden = reverse;
-      gloss.hidden = !reverse;
-      root.dataset.direction = reverse ? "reverse" : "forward";
-      root.hidden = false;
-    }
-
-    void showAdaptiveWord();
-  })();
-</script>
-{{/adaptive_word_gloss}}
-
-{{^adaptive_word_gloss}}
+<style>[data-gv-adaptive-word][hidden] { display: none !important; }</style>
+<section data-gv-adaptive-word hidden>
+<div data-forward>
 <section class="gv-card">
   <header class="gv-word-header linkRender">
     {{edit:word}}
@@ -106,6 +30,7 @@
     {{edit:word_ipa}}
   </section>
 
+{{^meaning}}{{^meaning_2}}{{^meaning_3}}{{^meaning_4}}
   {{#de_1_audio}}
   <div class="gv-context-audio linkRender">{{de_1_audio}}</div>
   {{/de_1_audio}}
@@ -113,6 +38,8 @@
   <section class="gv-section gv-pronunciation linkRender">
     {{word_audio}}
   </section>
+
+{{/meaning_4}}{{/meaning_3}}{{/meaning_2}}{{/meaning}}
 
   {{#de_1}}
   <section class="gv-contexts">
@@ -154,30 +81,34 @@
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
   import { initHintReveal } from "./_gv_hintReveal.js";
 
-  const cache = document.querySelector("#gv-data-cache");
-  const readValue = (key) =>
-    cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+  const root = document.querySelector("[data-gv-adaptive-word]");
+  function initForward() {
+    const cache = root?.querySelector("[data-forward] #gv-data-cache");
+    if (!cache?.isConnected || cache.dataset.initialized) return;
+    cache.dataset.initialized = "true";
+    const readValue = (key) =>
+      cache.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
 
-  const data = {
-    word: readValue("word"),
-    baseForm: readValue("base"),
-    variants: readValue("variants")
-  };
-
-  boldMatchingContext(data);
-  wrapPronunciations();
-  // Show-all mode: reveal all hidden context on keyboard press
-  initHintReveal({
-    content: [".hide_context"],
-
-    mode: "show-all",
-    keyboardKey: "8"
-  });
+    boldMatchingContext({
+      word: readValue("word"),
+      baseForm: readValue("base"),
+      variants: readValue("variants")
+    });
+    wrapPronunciations();
+    initHintReveal({
+      content: [".hide_context"],
+      mode: "show-all",
+      keyboardKey: "8"
+    });
+  }
+  if (root?.dataset.direction === "forward") initForward();
+  else root?.addEventListener("gv-forward-ready", initForward, { once: true });
 </script>
 
 
 <hr>
 
+{{^meaning}}{{^meaning_2}}{{^meaning_3}}{{^meaning_4}}
 {{#word_wave}}
 <!-- Load player styles (you can also @import this in the Styling tab) -->
 <link rel="stylesheet" href="_player.css">
@@ -236,4 +167,132 @@
   initPlayer(cfg);
 </script>
 {{/word_wave}}
-{{/adaptive_word_gloss}}
+{{/meaning_4}}{{/meaning_3}}{{/meaning_2}}{{/meaning}}
+</div>
+<template data-reverse>
+<!-- @include german_vocab_card_2_reversed_01_front.html#shared-reverse-front -->
+</template>
+</section>
+<noscript>{{text:word}}</noscript>
+<script data-gv-adaptive-controller>
+  (() => {
+    const SELECTOR = "[data-gv-adaptive-word]";
+    // Current review interval in days, or null to always keep the WORD front.
+    const REVERSE_AFTER_DAYS = 60;
+    const WAIT_MS = 850;
+
+    function validReview(days) {
+      return Number.isInteger(days) && days >= 0;
+    }
+
+    async function androidDays() {
+      const api = new AnkiDroidJS({
+        version: "0.0.3",
+        developer: "https://github.com/longdang193/anki_scripts",
+      });
+      const first = await api.ankiGetCardId();
+      if (!first.success) return null;
+      const [type, interval] = await Promise.all([api.ankiGetCardType(), api.ankiGetCardInterval()]);
+      const last = await api.ankiGetCardId();
+      if (!last.success || first.value !== last.value || !type.success || type.value !== 2 ||
+          !interval.success || !validReview(interval.value)) return null;
+      return interval.value;
+    }
+
+    async function desktopDays(root, deadline) {
+      // The Desktop API and the Custom Scheduling bridge can both arrive late.
+      // Never poll beyond this question's existing render budget.
+      while (root.isConnected) {
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) break;
+        const bridge = globalThis.gvAdaptiveWordDesktop;
+        if (typeof globalThis.anki?.mutateNextCardStates === "function" &&
+            typeof bridge?.read === "function") {
+          const days = await bridge.read(root);
+          if (validReview(days)) return days;
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)));
+      }
+      return null;
+    }
+
+    async function mountReverse(root, forward, template) {
+      // Detach WORD before mounting reverse: both layouts own the same Anki IDs.
+      const content = template.content.cloneNode(true);
+      const inertScript = content.querySelector("script");
+      const card = content.querySelector(".gv-card--reverse");
+      if (!inertScript || !card) return false;
+      const serial = (globalThis.gvAdaptiveWordMountId ?? 0) + 1;
+      globalThis.gvAdaptiveWordMountId = serial;
+      const mountId = "gv-adaptive-reverse-" + serial;
+      card.id = mountId;
+      const script = document.createElement("script");
+      script.type = "module";
+      // Late module imports may resolve after the next question is mounted.
+      // Give this module only its own card, never a document-wide fallback.
+      script.textContent = "const adaptiveReverseMount = " + JSON.stringify(mountId) +
+        ";" + inertScript.textContent;
+      inertScript.remove();
+      forward.remove();
+      const mounted = [...content.childNodes];
+      root.append(content);
+      let timer;
+      let ready;
+      const completion = new Promise((resolve) => {
+        ready = (event) => {
+          if (event.target === card) resolve(true);
+        };
+        root.addEventListener("gv-reverse-ready", ready);
+        script.addEventListener("error", () => resolve(false), { once: true });
+        timer = setTimeout(() => resolve(false), 1200);
+      });
+      root.append(script);
+      const success = await completion;
+      clearTimeout(timer);
+      root.removeEventListener("gv-reverse-ready", ready);
+      script.remove();
+      if (!success) {
+        mounted.forEach(node => node.remove());
+        root.prepend(forward);
+      }
+      return success;
+    }
+
+    async function showAdaptiveWord(root = document.querySelector(SELECTOR)) {
+      if (!root?.isConnected) return;
+      const forward = root.querySelector("[data-forward]");
+      const template = root.querySelector("[data-reverse]");
+      const hasPrompt = [...template.content.querySelectorAll(".gv-meaning-text")]
+        .some(node => node.textContent.trim());
+      if (!validReview(REVERSE_AFTER_DAYS) || !hasPrompt) {
+        root.dataset.direction = "forward";
+        root.dispatchEvent(new Event("gv-forward-ready"));
+        root.hidden = false;
+        return;
+      }
+      const deadline = performance.now() + WAIT_MS;
+      let timeout;
+      let days;
+      try {
+        days = await Promise.race([
+          typeof AnkiDroidJS === "function" ? androidDays() : desktopDays(root, deadline),
+          new Promise((resolve) => { timeout = setTimeout(() => resolve(null), WAIT_MS); }),
+        ]);
+      } catch {
+        days = null;
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (!root.isConnected || root.dataset.direction) return;
+
+      const reverse = validReview(days) && days >= REVERSE_AFTER_DAYS &&
+        await mountReverse(root, forward, template);
+      if (!root.isConnected) return;
+      root.dataset.direction = reverse ? "reverse" : "forward";
+      if (!reverse) root.dispatchEvent(new Event("gv-forward-ready"));
+      root.hidden = false;
+    }
+
+    void showAdaptiveWord();
+  })();
+</script>
