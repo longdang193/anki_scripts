@@ -87,14 +87,16 @@
 
   wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4");
 
-  // Progressive mode: reveal letters one at a time
+  // Letters shown per concealed word before the first hint. Use 0 for full concealment.
+  const INITIAL_HINT_LETTERS = 1;
+
   initHintReveal({
     content: fieldIds.map(id => `#${id}`),
     hideTargetValues,
     excludeWords: { source: "file", filePath: "_blur-exclude-words.txt" },
     mode: "progressive",
     step: 1,
-		initialReveal: 0,
+    initialReveal: INITIAL_HINT_LETTERS,
     keyboardKey: "8",
     button: "#hintButton"
   });
