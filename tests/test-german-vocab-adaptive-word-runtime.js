@@ -94,6 +94,15 @@ try {
   await page.goto(base);
   await check("forward");
   blockAsset = false;
+  // A published bridge may still be waiting for this question's ticket.
+  await page.goto(base);
+  await page.evaluate(() => {
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => null };
+    setTimeout(() => { globalThis.gvAdaptiveWordDesktop.read = () => Promise.resolve(60); }, 100);
+  });
+  await check("reverse");
+
   await page.goto(base);
   // Mount the canonical front before either Desktop global is available.
   assert.equal(await page.evaluate(() => typeof globalThis.anki), "undefined");
@@ -104,12 +113,13 @@ try {
     globalThis.anki = {
       mutateNextCardStates(key, fn) { callbacks.push({ key, fn }); return Promise.resolve(); },
     };
-    globalThis._showQuestion = (html) => {
+    const show = (html) => {
       document.body.innerHTML = html;
       import("./_gv_adaptiveWord.js").then(({ showAdaptiveWord }) => showAdaptiveWord());
     };
     const { install } = await import("./desktop-scheduling-fixture.js");
     install({ current: { normal: { review: { scheduledDays: 60 } } } });
+    setTimeout(() => { globalThis._showQuestion = show; }, 100);
     globalThis.queue = (key) => {
       anki.mutateNextCardStates(key, () => {});
       _showQuestion(adaptive);

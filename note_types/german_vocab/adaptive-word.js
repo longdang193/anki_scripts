@@ -28,7 +28,10 @@ async function desktopDays(root, deadline) {
     if (remaining <= 0) break;
     const bridge = globalThis.gvAdaptiveWordDesktop;
     if (typeof globalThis.anki?.mutateNextCardStates === "function" &&
-        typeof bridge?.read === "function") return bridge.read(root);
+        typeof bridge?.read === "function") {
+      const days = await bridge.read(root);
+      if (validReview(days)) return days;
+    }
     await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)));
   }
   return null;
