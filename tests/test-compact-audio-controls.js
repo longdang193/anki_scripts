@@ -13,6 +13,7 @@ const packages = {
   _sa2_: "speaking_a2",
 };
 let sides = 0;
+const nativeRows = [];
 for (const model of Object.values(models)) {
   const pkg = "note_types/" + model.package + "/";
   const style = model.styling_file ? await read(pkg + model.styling_file) : "";
@@ -26,10 +27,19 @@ for (const model of Object.values(models)) {
         await read("note_types/" + packages[base] + "/styles/card-base.css")
       )), pkg + file + " must load compact audio styles");
       sides++;
+      if (model.package === "german_vocab" && html.includes("{{word_audio}}")) {
+        const [row] = html.match(/<div class="gv-primary-audio">[^\r\n]+/) ?? [];
+        assert.ok(row, pkg + file + " must group its primary clips");
+        nativeRows.push(row);
+      }
     }
   }
 }
 
+assert.equal(nativeRows.length, 10);
+assert.equal(new Set(nativeRows).size, 1, "all primary replay pairs use the same markup");
+const vocabCss = await read("note_types/german_vocab/styles/card-base.css");
+const vocabComponents = await read("note_types/german_vocab/styles/card-components.css");
 const wave = await read("packages/wavesurfer_anki/src/_player.css");
 const listeningCss = await read("note_types/listening_2/styles/card-base.css");
 const browser = await chromium.launch();
@@ -78,6 +88,29 @@ try {
     }));
     await page.getByRole("link", { name: "Desktop replay" }).click();
     assert.equal(nativeClicks, 1, "the native replay target still receives the click");
+    for (const fields of [[], ["de_1_audio"], ["word_audio"], ["de_1_audio", "word_audio"]]) {
+      const row = nativeRows[0]
+        .replace(/{{#(de_1_audio|word_audio)}}(.*?){{\/\1}}/g, (_match, field, body) => fields.includes(field) ? body : "")
+        .replace(/{{(de_1_audio|word_audio)}}/g, (_match, field) => (
+          '<a href="#" class="replay-button" aria-label="' + field + '">Play</a>'
+        ));
+      await page.setContent("<!doctype html><meta name='viewport' content='width=device-width, initial-scale=1'>" +
+        "<style>" + shared + vocabCss.replace(/@import[^;]+;/g, "") + vocabComponents + "</style>" +
+        '<div class="card nightMode"><section class="gv-card">' + row + "</section></div>");
+      const wrapper = page.locator(".gv-primary-audio");
+      assert.equal(await wrapper.isVisible(), fields.length > 0);
+      assert.equal(await wrapper.getByRole("link").count(), fields.length);
+      const boxes = await wrapper.getByRole("link").evaluateAll(els => els.map(el => {
+        const {x, y, width} = el.getBoundingClientRect();
+        return [el.getAttribute("aria-label"), x, y, width];
+      }));
+      assert.deepEqual(boxes.map(box => box[0]), fields);
+      if (boxes.length === 2) {
+        assert.equal(boxes[0][2], boxes[1][2], "sentence and word controls belong on one row");
+        assert.ok(boxes[1][1] > boxes[0][1]);
+      }
+      assert.ok(boxes.every(box => box[3] === (android ? 44 : 32)));
+    }
     await page.close();
   }
 

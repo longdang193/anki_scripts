@@ -119,6 +119,28 @@ a {
   justify-content: center;
 }
 
+/* Primary sentence and word playback share the same quiet row on either side. */
+.gv-primary-audio,
+[data-gv-play-forward-audio]:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.gv-primary-audio:empty {
+  display: none;
+}
+
+.gv-primary-audio > .gv-context-audio,
+.gv-primary-audio > .gv-pronunciation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+}
+
 .gv-contexts {
   font-size: 16px;
 }
