@@ -46,11 +46,6 @@ code#typeans {
   padding-left: 10px;
 }
 
-.replay-button svg {
-  width: 20px;
-  height: 20px;
-}
-
 .explicit:not(:hover),
 .mobile .explicit:not(:active),
 .iphone .explicit:not(:active) {

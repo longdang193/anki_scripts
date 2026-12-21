@@ -50,9 +50,47 @@ code#typeans { font-family: 'Lucida Console'; font-weight: bold;}
     padding-left: 10px;
 }
 
-.replay-button svg {
-  width: 20px;
-  height: 20px;
+.card .replay-button {
+  --gv-replay-target: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--gv-replay-target);
+  height: var(--gv-replay-target);
+  margin: 0 2px;
+  padding: 0;
+  vertical-align: middle;
+}
+
+.card .replay-button svg {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.card #playPauseButton {
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .card .replay-button {
+    --gv-replay-target: 32px;
+  }
+
+  .card #playPauseButton {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 768px) {
+  .card #playPauseButton {
+    justify-self: end;
+    align-self: center;
+  }
 }
 
 .explicit:not(:hover) {
