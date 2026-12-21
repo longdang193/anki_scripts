@@ -372,6 +372,39 @@ try {
     return respond("relearning", { normal: { relearning: { review: { scheduledDays: 90 } } } });
   });
   await check("forward");
+  // The installed bridge already identified this question, but its state has
+  // no review interval. Treat that as terminal rather than polling until timeout.
+  await page.evaluate(() => {
+    const bridge = globalThis.gvAdaptiveWordDesktop;
+    const read = bridge.read;
+    globalThis.terminalReads = 0;
+    bridge.read = (root) => {
+      globalThis.terminalReads++;
+      return read.call(bridge, root);
+    };
+    queue("preview-without-interval");
+    return respond("preview-without-interval", { filtered: { preview: {} } });
+  });
+  await check("forward");
+  assert.equal(await page.evaluate(() => globalThis.terminalReads), 1,
+    "an exact question that resolved without an interval must not be polled again");
+  await page.goto(base);
+  await page.evaluate(async () => {
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis._showQuestion = () => {};
+    const { install } = await import("./desktop-scheduling-fixture.js");
+    install({ current: { filtered: { preview: {} } } });
+    const bridge = globalThis.gvAdaptiveWordDesktop;
+    const read = bridge.read;
+    globalThis.bootstrapReads = 0;
+    bridge.read = (root) => {
+      globalThis.bootstrapReads++;
+      return read.call(bridge, root);
+    };
+  });
+  await check("forward");
+  assert.equal(await page.evaluate(() => globalThis.bootstrapReads), 1,
+    "an exact bootstrap result without an interval must not be polled again");
   // If two native evaluations occur before the hook exists, neither snapshot
   // is safely identifiable. Do not reverse this unstamped question from stale stats.
   await page.goto(base);

@@ -25,6 +25,8 @@
     let queued = null;
     let shown = null;
     globalThis.gvAdaptiveWordDesktop = {
+      // A matched question returns its promise, even without an interval.
+      // A bare null leaves the template free to wait for a late match.
       read(root) {
         const key = root.previousElementSibling?.dataset.gvAdaptiveTicket;
         if (shown && key === String(shown.sequence)) return shown.promise;
@@ -32,7 +34,7 @@
         if (sequence === 0 && initial && (!initial.root || initial.root === root)) {
           const days = initial.days;
           initial = null;
-          return days;
+          return Promise.resolve(days);
         }
         return null;
       },

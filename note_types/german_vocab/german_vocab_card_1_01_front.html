@@ -226,8 +226,15 @@
         const bridge = globalThis.gvAdaptiveWordDesktop;
         if (typeof globalThis.anki?.mutateNextCardStates === "function" &&
             typeof bridge?.read === "function") {
-          const days = await bridge.read(root);
-          if (validReview(days)) return days;
+          const reading = bridge.read(root);
+          if (validReview(reading)) return reading;
+          // A promise belongs to this exact question. Its null result means
+          // the scheduler has answered, but there is no interval to use.
+          // A bare null is the bridge's "not matched yet" response.
+          if (typeof reading?.then === "function") {
+            const days = await reading;
+            return validReview(days) ? days : null;
+          }
         }
         await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)));
       }
