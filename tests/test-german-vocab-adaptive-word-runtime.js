@@ -200,6 +200,16 @@ try {
     if (expected === "forward") {
       const replay = audioCard.locator("[data-gv-play-forward-audio]");
       await replay.waitFor();
+      for (const name of ["Play sentence", "Play word"]) {
+        const button = replay.getByRole("button", { name });
+        const style = await button.evaluate(node => ({
+          text: node.textContent.trim(),
+          background: getComputedStyle(node).backgroundColor,
+          tapSize: node.getBoundingClientRect().width,
+          iconSize: node.querySelector("svg").getBoundingClientRect().width,
+        }));
+        assert.deepEqual(style, { text: "", background: "rgba(0, 0, 0, 0)", tapSize: 32, iconSize: 18 });
+      }
       assert.deepEqual(await audioPage.evaluate(() => audioSources), autoplay ? ["./sentence.mp3"] : []);
       if (!autoplay) await audioPage.keyboard.press("9");
       await audioPage.evaluate(() => finishTrack());
