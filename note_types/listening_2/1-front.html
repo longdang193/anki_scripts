@@ -6,7 +6,7 @@
 </audio>
 
 <div class="custom-player">
-    <button id="playBtn" class="play-btn">❚❚</button> <input type="range" id="seekBar" class="seek-bar" value="0" min="0" step="0.1">
+    <button id="playBtn" class="play-btn" type="button" aria-label="Play audio" title="Play audio (J)">▶</button> <input type="range" id="seekBar" class="seek-bar" value="0" min="0" step="0.1">
     
     <div id="timeDisplay" class="time-display">00:00</div>
 </div>
@@ -163,13 +163,24 @@ function formatTime(seconds) {
             hasAutoStopped = false;
             var p = audio.play();
             if (p && p.catch) p.catch(function() {});
-            playBtn.innerText = "❚❚";
         } else {
             audio.pause();
-            playBtn.innerText = "▶️";
         }
     }
 
+    function updatePlayControl() {
+        var playing = !audio.paused && !audio.ended && !audio.error;
+        var label = playing ? "Pause audio" : "Play audio";
+        playBtn.dataset.playing = String(playing);
+        playBtn.setAttribute("aria-label", label);
+        playBtn.title = label + " (J)";
+        playBtn.innerText = playing ? "\u275a\u275a" : "\u25b6";
+    }
+
+    ["play", "pause", "ended", "error"].forEach(function(event) {
+        audio.addEventListener(event, updatePlayControl);
+    });
+    updatePlayControl();
     playBtn.onclick = togglePlayPause;
 
     // Keyboard shortcuts: J = play/pause, R = replay from start
@@ -186,7 +197,6 @@ function formatTime(seconds) {
                 audio.currentTime = sentenceGroups.length > 0 ? sentenceGroups[0].startTime : 0;
                 var p = audio.play();
                 if (p && p.catch) p.catch(function() {});
-                playBtn.innerText = "❚❚";
                 currentSentenceIndex = 0;
                 hasAutoStopped = false;
                 updateSentenceHighlight();
@@ -259,7 +269,6 @@ function formatTime(seconds) {
                     if (!isNaN(start)) {
                         audio.currentTime = start;
                         audio.play();
-                        playBtn.innerText = "❚❚";
                         // Update sentence index to the clicked word's group
                         currentSentenceIndex = groupIdx;
                         hasAutoStopped = false;
@@ -315,7 +324,6 @@ function formatTime(seconds) {
             var group = sentenceGroups[currentSentenceIndex];
             if (group && currentTime >= group.endTime) {
                 audio.pause();
-                playBtn.innerText = "▶️";
                 hasAutoStopped = true;
 
                 // Advance to next sentence for the next play
@@ -340,10 +348,6 @@ function formatTime(seconds) {
             }
         }
 
-        // F. Audio ended
-        if (audio.ended) {
-            playBtn.innerText = "▶️";
-        }
     };
 })();
 </script>
