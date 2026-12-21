@@ -12,8 +12,9 @@ for (const name of ["https://example.invalid/clip.mp3", "../clip.mp3", "clip.jpe
 }
 
 const read = (file) => fs.readFile(new URL(file, import.meta.url), "utf8");
-const [baseCss, scheduler] = await Promise.all([
+const [baseCss, sharedCss, scheduler] = await Promise.all([
   read("../note_types/german_vocab/styles/card-base.css"),
+  read("../src/styles/card-base-shared.css"),
   read("../note_types/german_vocab/adaptive-word-desktop-scheduling.js"),
 ]);
 const front = execFileSync(process.env.PYTHON || "python",
@@ -191,7 +192,10 @@ try {
         return route.fulfill({ contentType: "application/json", body: audioIndex });
       }
       if (assets.has(path)) return serveAsset(route, path);
-      if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
+      if (path.endsWith(".css")) return route.fulfill({
+        contentType: "text/css",
+        body: path === "/_gv_card-base.css" ? baseCss : path === "/_card-base-shared.css" ? sharedCss : "",
+      });
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + markup });
     });
     await audioPage.goto(base);
@@ -206,9 +210,9 @@ try {
           text: node.textContent.trim(),
           background: getComputedStyle(node).backgroundColor,
           tapSize: node.getBoundingClientRect().width,
-          iconSize: node.querySelector("svg").getBoundingClientRect().width,
+          iconSize: getComputedStyle(node, "::before").width,
         }));
-        assert.deepEqual(style, { text: "", background: "rgba(0, 0, 0, 0)", tapSize: 32, iconSize: 18 });
+        assert.deepEqual(style, { text: "", background: "rgba(0, 0, 0, 0)", tapSize: 44, iconSize: "18px" });
       }
       assert.deepEqual(await audioPage.evaluate(() => audioSources), autoplay ? ["./sentence.mp3"] : []);
       if (!autoplay) await audioPage.keyboard.press("9");

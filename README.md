@@ -161,6 +161,13 @@ See `note_types/german_vocab/styles/card-base.css` and `note_types/speaking_a2/s
 
 Use the unified deployment script to copy files to Anki's media folder.
 
+Compact playback icons on both sides use the existing shared
+`_card-base-shared.css`. Native replay links still use Anki's own handlers.
+To update an existing collection, deploy the shared media and WaveSurfer files,
+and update the WORD front and Listening front from the repository. No note
+fields or Custom Scheduling changes are needed.
+
+
 Make sure you're in the project root directory (`anki_scrips/`) before running:
 
 ```powershell

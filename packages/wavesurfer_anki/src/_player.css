@@ -85,6 +85,8 @@
   /* BIG primary buttons (bottom row) — bigger */
   #playPauseButton{
     grid-area:play; margin:0;
+    --audio-control-color:#f5f5f5;
+    justify-self:center;
     padding:var(--m-big-btn-pad, var(--big-btn-pad));
     min-height:var(--m-big-btn-h);
     font-size:var(--m-big-btn-fs, var(--big-btn-fs));

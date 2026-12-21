@@ -108,3 +108,76 @@ a {
   text-decoration: underline;
 }
 
+
+/* One compact affordance for native replay links and the custom audio players.
+ * Keep their underlying markup, labels and handlers as a fallback. */
+@supports (mask-image: url("")) or (-webkit-mask-image: url("")) {
+  :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group],
+      #playerContainer #playPauseButton, .custom-player #playBtn):not([hidden]) {
+    --audio-play-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22ZM9 6v12l9-6-9-6Z'/%3E%3C/svg%3E");
+    --audio-pause-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22ZM8 7v10h3V7Zm5 0v10h3V7Z'/%3E%3C/svg%3E");
+    appearance: none;
+    position: relative;
+    display: inline-block;
+    box-sizing: border-box;
+    inline-size: 32px;
+    block-size: 32px;
+    min-inline-size: 0;
+    min-block-size: 0;
+    flex: none;
+    align-self: center;
+    vertical-align: middle;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--audio-control-color, inherit) !important;
+    font-size: 0;
+    line-height: 0;
+    text-decoration: none;
+    opacity: .8;
+    cursor: pointer;
+  }
+
+  :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group],
+      #playerContainer #playPauseButton, .custom-player #playBtn):not([hidden])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    inline-size: 18px;
+    block-size: 18px;
+    background-color: currentColor;
+    -webkit-mask: var(--audio-control-glyph, var(--audio-play-glyph)) center / contain no-repeat;
+    mask: var(--audio-control-glyph, var(--audio-play-glyph)) center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  :is(#playerContainer #playPauseButton, .custom-player #playBtn)[data-playing="true"] {
+    --audio-control-glyph: var(--audio-pause-glyph);
+  }
+
+  :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group]) :is(svg, img) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group],
+      #playerContainer #playPauseButton, .custom-player #playBtn):is(:hover, :focus-visible) {
+    opacity: 1;
+  }
+
+  :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group],
+      #playerContainer #playPauseButton, .custom-player #playBtn):focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  @media (pointer: coarse) {
+    :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group],
+        #playerContainer #playPauseButton, .custom-player #playBtn):not([hidden]) {
+      inline-size: 44px;
+      block-size: 44px;
+    }
+  }
+}

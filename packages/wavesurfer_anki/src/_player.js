@@ -606,10 +606,18 @@ export default function initPlayer(userCfg = {}) {
     audio.setAttribute("playsinline", "playsinline");
     audio.setAttribute("webkit-playsinline", "webkit-playsinline");
     audio.autoplay = false;
+    const updatePlayControl = () => {
+      if (!isActive() || !playPauseBtn || S.audio !== audio) return;
+      const playing = String(!audio.paused && !audio.ended && !audio.error);
+      playPauseBtn.dataset.playing = playing;
+      playPauseBtn.setAttribute("aria-pressed", playing);
+    };
+    for (const event of ["play", "pause", "ended", "error"]) audio.addEventListener(event, updatePlayControl);
     // Safety: if a stale async tries to play this audio after we’re inactive, stop it instantly.
     audio.addEventListener("play", () => { if (!isActive()) { try { audio.pause(); } catch {} } });
 
     S.audio = audio;
+    updatePlayControl();
 
     // cheaper first paint; adapt after 'ready'
     const initialMinPx = 14;
