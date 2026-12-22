@@ -1,6 +1,10 @@
 import copy
+import io
+import json
+import runpy
+import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import setup_note_types
 
@@ -90,6 +94,116 @@ class SetupNoteTypesTests(unittest.TestCase):
         self.assertNotIn("adaptive_word_gloss", fields)
         self.assertNotIn("adaptive_word_audio_data", fields)
         self.assertNotIn("adaptive_word_audio_data", word)
+
+    def adaptive_fixture(self):
+        config = setup_note_types.load_note_type_config()["vocab_german_v3"]
+        _, canonical = setup_note_types.prepare_templates(config)
+        fake = FakeAnki()
+        fake.fields = [field["name"] for field in config["fields"]]
+        fake.templates = copy.deepcopy(canonical)
+        fake.styling = setup_note_types.prepare_styling(config)
+        return config, canonical, fake
+
+    def test_existing_word_settings_survive_template_update_and_noop(self):
+        config, canonical, fake = self.adaptive_fixture()
+        local = (
+            canonical["WORD"]["Front"]
+            .replace("REVERSE_AFTER_DAYS = 60", "REVERSE_AFTER_DAYS = null")
+            .replace("ADAPTIVE_WORD_AUTOPLAY = true", "ADAPTIVE_WORD_AUTOPLAY = false")
+        )
+        fake.templates["WORD"]["Front"] = local + "\n<!-- outdated -->"
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+            setup_note_types.update_note_type(config)
+        self.assertEqual(fake.update_attempts, 1)
+        self.assertEqual(fake.templates["WORD"]["Front"], local)
+        self.assertEqual(fake.templates["WORD_(REVERSE)"], canonical["WORD_(REVERSE)"])
+
+    def test_bad_word_settings_abort_before_any_mutation(self):
+        for replacement in [
+            "const REVERSE_AFTER_DAYS = getPreference();",
+            "let REVERSE_AFTER_DAYS = 61;",
+            "/*\n    const REVERSE_AFTER_DAYS = 81;\n*/",
+            "// const REVERSE_AFTER_DAYS = 61;",
+            "const REVERSE_AFTER_DAYS = 60; const REVERSE_AFTER_DAYS = 90;",
+        ]:
+            with self.subTest(replacement=replacement):
+                config, canonical, fake = self.adaptive_fixture()
+                fake.templates["WORD"]["Front"] = canonical["WORD"]["Front"].replace(
+                    "const REVERSE_AFTER_DAYS = 60;", replacement
+                )
+                fake.fields.pop()  # A mutation would otherwise be planned.
+                with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+                    with self.assertRaisesRegex(ValueError, "REVERSE_AFTER_DAYS"):
+                        setup_note_types.update_note_type(config)
+                self.assertEqual([call.args[0] for call in api.call_args_list],
+                                 ["modelFieldNames", "modelTemplates", "modelStyling"])
+
+    def test_dry_run_shows_preserved_candidate_without_writes(self):
+        config, canonical, fake = self.adaptive_fixture()
+        fake.templates["WORD"]["Front"] = (
+            canonical["WORD"]["Front"].replace("REVERSE_AFTER_DAYS = 60", "REVERSE_AFTER_DAYS = 75")
+            + "\n<!-- outdated -->"
+        )
+        with (
+            patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api,
+            patch("sys.stdout", new_callable=io.StringIO) as stdout,
+        ):
+            setup_note_types.update_note_type(config, dry_run=True)
+        self.assertEqual([call.args[0] for call in api.call_args_list],
+                         ["modelFieldNames", "modelTemplates", "modelStyling"])
+        self.assertIn("Preserved WORD settings: REVERSE_AFTER_DAYS=75", stdout.getvalue())
+        self.assertIn("-<!-- outdated -->", stdout.getvalue())
+        self.assertIn("<!-- outdated -->", fake.templates["WORD"]["Front"])
+
+    def test_legacy_word_front_uses_defaults_when_settings_are_absent(self):
+        config, canonical, fake = self.adaptive_fixture()
+        fake.templates["WORD"]["Front"] = "<div>{{word}}</div>"
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+        self.assertEqual(fake.templates, canonical)
+
+    def test_rollback_restores_previous_word_front_and_settings(self):
+        config, canonical, fake = self.adaptive_fixture()
+        fake.fail_update = True
+        old_front = canonical["WORD"]["Front"].replace(
+            "ADAPTIVE_WORD_AUTOPLAY = true", "ADAPTIVE_WORD_AUTOPLAY = false"
+        ) + "\n<!-- old -->"
+        fake.templates["WORD"]["Front"] = old_front
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            with self.assertRaisesRegex(RuntimeError, "rolled back"):
+                setup_note_types.update_note_type(config)
+        self.assertEqual(fake.templates["WORD"]["Front"], old_front)
+
+    def test_setup_cli_dry_run_reads_but_never_writes(self):
+        config, canonical, fake = self.adaptive_fixture()
+        fake.templates["WORD"]["Front"] += "\n<!-- outdated -->"
+        actions = []
+
+        def post(_url, *, data, timeout):
+            request = json.loads(data)
+            action = request["action"]
+            actions.append(action)
+            if action == "version":
+                result = 6
+            elif action == "modelNames":
+                result = [config["name"]]
+            else:
+                result = fake.invoke(action, **request["params"])
+            response = Mock()
+            response.text = json.dumps({"result": result, "error": None})
+            return response
+
+        with (
+            patch("requests.post", side_effect=post),
+            patch.object(sys, "argv", ["setup_note_types.py", "vocab_german_v3", "--dry-run"]),
+            patch("sys.stdout", new_callable=io.StringIO) as stdout,
+        ):
+            runpy.run_path(setup_note_types.__file__, run_name="__main__")
+        self.assertEqual(actions, ["version", "modelNames", "modelFieldNames",
+                                  "modelTemplates", "modelStyling"])
+        self.assertIn("-<!-- outdated -->", stdout.getvalue())
+        self.assertEqual(fake.update_attempts, 0)
 
     def test_matching_type_does_not_send_updates_or_read_back_again(self):
         fake = FakeAnki()

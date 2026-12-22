@@ -47,6 +47,22 @@ scheduling data. Forward audio still plays if prepared as described below.
    For a one-card filtered test, enable **Reschedule cards based on my
    answers**, look at the front and back without grading, then empty the deck.
 
+### Preview a template update
+
+With Anki Desktop and AnkiConnect running:
+
+```sh
+python tools/setup_note_types.py vocab_german_v3 --dry-run
+```
+
+This shows the front/back template diff without writing to Anki. Routine setup
+preserves the installed WORD front's `REVERSE_AFTER_DAYS` (non-negative integer
+or `null`) and `ADAPTIVE_WORD_AUTOPLAY` (`true` or `false`) when written as
+single-line `const` declarations. Other template edits are not preserved; review
+the diff first. Unsupported declarations stop the model update before it writes.
+The separate offline `--print-front` command still prints Git defaults, so
+reapply your choices if you paste that output manually.
+
 ## Keep forward audio
 
 Anki queues native front sounds before card JavaScript can choose a direction,

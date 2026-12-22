@@ -17,6 +17,7 @@ Usage:
 """
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -32,6 +33,7 @@ except ImportError:
 
 # AnkiConnect API endpoint
 ANKICONNECT_URL = "http://localhost:8765"
+ADAPTIVE_WORD_MODEL = "VOCAB (German) ver 3"
 
 
 def invoke(action, **params):
@@ -353,13 +355,94 @@ def create_note_type(config, *, prepared=None):
     print(f"[OK] Added {len(card_templates)} template(s)")
 
 
-def update_note_type(config, *, prepared=None):
+# Only explicit literals are supported. Never execute user template JavaScript.
+WORD_SETTINGS = {
+    "REVERSE_AFTER_DAYS": r"null|0|[1-9][0-9]*",
+    "ADAPTIVE_WORD_AUTOPLAY": r"true|false",
+}
+SCRIPT_BODY = re.compile(r"<script\b[^>]*>(.*?)</script\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def word_setting(front, name, literals, *, required):
+    """Return the one supported setting literal and its range in the front."""
+    code = [match for match in SCRIPT_BODY.finditer(front)]
+    identifier = rf"\b{name}\b"
+    declaration = rf"\b(?:const|let|var)\s+{name}\b"
+    definitions = sum(len(re.findall(declaration, script[1])) for script in code)
+    if not definitions and not required and not any(
+        re.search(identifier, script[1]) for script in code
+    ):
+        return None  # Older WORD fronts do not have this option yet.
+
+    for script in code:
+        # Keep offsets intact and do not treat commented-out declarations as active.
+        body = re.sub(r"/\*.*?\*/", lambda m: " " * len(m[0]), script[1], flags=re.DOTALL)
+        match = re.search(
+            rf"^[ \t]*const[ \t]+{name}[ \t]*=[ \t]*({literals})[ \t]*;[ \t]*(?://[^\r\n]*)?\r?$",
+            body,
+            re.MULTILINE,
+        )
+        if definitions == 1 and match:
+            start, end = match.span(1)
+            offset = script.start(1)
+            return match[1], start + offset, end + offset
+
+    raise ValueError(
+        f"Cannot preserve WORD setting {name}: expected one single-line const "
+        "with a supported literal. Fix the setting in the WORD Front Template "
+        "before running setup again."
+    )
+
+
+def preserve_word_settings(config, templates, installed):
+    if config["name"] != ADAPTIVE_WORD_MODEL or "WORD" not in installed or "WORD" not in templates:
+        return templates
+    front = templates["WORD"]["Front"]
+    installed_front = installed["WORD"]["Front"]
+    edits = []
+    preserved = []
+    for name, literals in WORD_SETTINGS.items():
+        default, start, end = word_setting(front, name, literals, required=True)
+        local = word_setting(installed_front, name, literals, required=False)
+        if local and local[0] != default:
+            edits.append((start, end, local[0]))
+            preserved.append(f"{name}={local[0]}")
+    if not edits:
+        return templates
+    for start, end, value in sorted(edits, reverse=True):
+        front = front[:start] + value + front[end:]
+    print("  Preserved WORD settings: " + ", ".join(preserved))
+    return {**templates, "WORD": {**templates["WORD"], "Front": front}}
+
+
+def print_update_preview(before, missing_fields, template_updates, template_adds, styling):
+    print("[DRY RUN] No changes written.")
+    for field in missing_fields:
+        print(f"  Would add field: {field['name']}")
+    for template in template_adds:
+        print(f"  Would add card template: {template['Name']}")
+    for name, template in template_updates.items():
+        for side in ("Front", "Back"):
+            for line in difflib.unified_diff(
+                before["templates"][name][side].splitlines(),
+                template[side].splitlines(),
+                fromfile=f"installed/{name}/{side}",
+                tofile=f"proposed/{name}/{side}",
+                lineterm="",
+            ):
+                print(line)
+    if styling is not None:
+        print("  Would update model styling")
+
+
+def update_note_type(config, *, prepared=None, dry_run=False):
     """Update existing note type with latest templates and ensure all fields exist."""
     _, template_map, styling = prepared if prepared is not None else validate_config(config)
     include_styling = bool(config.get("styling_file"))
     before = get_model_snapshot(
         invoke, config["name"], include_styling=include_styling
     )
+    template_map = preserve_word_settings(config, template_map, before["templates"])
     current_field_names = set(before["fields"])
     print(f"  [INFO] Found {len(current_field_names)} existing field(s)")
 
@@ -378,6 +461,10 @@ def update_note_type(config, *, prepared=None):
     updated_styling = styling if include_styling and before["styling"] != styling else None
     if not (missing_fields or templates_to_update or templates_to_add or updated_styling is not None):
         print(f"[OK] Note type '{config['name']}' already matches; no changes needed.")
+        return
+
+    if dry_run:
+        print_update_preview(before, missing_fields, templates_to_update, templates_to_add, updated_styling)
         return
 
     mutations = {
@@ -457,17 +544,17 @@ def update_note_type(config, *, prepared=None):
         print(f"[OK] Added {len(missing_fields)} missing field(s)")
 
 
-def create_or_update_note_type(note_type_key):
+def create_or_update_note_type(note_type_key, *, dry_run=False):
     """Main function: create or update a note type."""
     try:
         config = get_note_type_config(note_type_key)
     except (FileNotFoundError, ValueError) as e:
         raise RuntimeError(f"Error loading configuration: {e}") from e
 
-    _apply_note_type(note_type_key, config)
+    _apply_note_type(note_type_key, config, dry_run=dry_run)
 
 
-def _apply_note_type(note_type_key, config, *, existing_models=None):
+def _apply_note_type(note_type_key, config, *, existing_models=None, dry_run=False):
     prepared = validate_config(config)
 
     print("=" * 60)
@@ -484,6 +571,13 @@ def _apply_note_type(note_type_key, config, *, existing_models=None):
     else:
         exists = config["name"] in existing_models
     print()
+
+    if dry_run:
+        if exists:
+            update_note_type(config, prepared=prepared, dry_run=True)
+        else:
+            print(f"[DRY RUN] Would create note type '{config['name']}'; no changes written.")
+        return
 
     if exists:
         print(f"Note type '{config['name']}' exists. Updating...")
@@ -586,10 +680,13 @@ Examples:
         help="Setup all note types defined in configuration"
     )
 
+    parser.add_argument("--dry-run", action="store_true", help="Preview a single note type update without writing to Anki")
     parser.add_argument("--print-front", metavar="CARD_TYPE", help="Print expanded front without connecting to Anki")
     args = parser.parse_args()
 
     try:
+        if args.dry_run and (not args.note_type_key or args.all or args.print_front):
+            parser.error("--dry-run requires exactly one note type key and cannot be combined with --print-front")
         if args.print_front:
             if not args.note_type_key or args.all:
                 parser.error("--print-front requires exactly one note type key")
@@ -598,7 +695,7 @@ Examples:
         elif args.all:
             setup_all_note_types()
         elif args.note_type_key:
-            create_or_update_note_type(args.note_type_key)
+            create_or_update_note_type(args.note_type_key, dry_run=args.dry_run)
         else:
             print_usage()
     except KeyboardInterrupt:
