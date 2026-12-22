@@ -1,11 +1,11 @@
 {{#image_question}}
-<section class="gv-image-question linkRender">
+<section class="gv-image-question linkRender" data-gv-pronunciation>
   {{image_question}}
 </section>
 {{/image_question}}
 
 {{#image_question_note}}
-<div class="gv-image-question-note">{{image_question_note}}</div>
+<div class="gv-image-question-note" data-gv-pronunciation>{{image_question_note}}</div>
 {{/image_question_note}}
 
 <link rel="stylesheet" href="_gv_card-base.css">
@@ -13,25 +13,25 @@
 
 <div class="gv-back-side">
 <section class="gv-card">
-  <header class="gv-word-header linkRender">
+  <header class="gv-word-header linkRender" data-gv-pronunciation>
     {{edit:word}}
   </header>
 
   {{#noun_forms}}
   <section class="gv-section gv-section--forms">
     <span class="gv-section-title">Noun Forms</span>
-    <span class="gv-forms-value">{{edit:noun_forms}}</span>
+    <span class="gv-forms-value" data-gv-pronunciation>{{edit:noun_forms}}</span>
   </section>
   {{/noun_forms}}
 
   {{#verb_forms}}
   <section class="gv-section gv-section--forms">
     <span class="gv-section-title">Verb Forms</span>
-    <span class="gv-forms-value">{{edit:verb_forms}}</span>
+    <span class="gv-forms-value" data-gv-pronunciation>{{edit:verb_forms}}</span>
   </section>
   {{/verb_forms}}
 
-  <section class="gv-section gv-phonetics linkRender">
+  <section class="gv-section gv-phonetics linkRender" data-gv-pronunciation>
     {{edit:word_ipa}}
   </section>
 
@@ -41,7 +41,7 @@
     {{#noun_gender}}
     <section class="gv-section gv-section--gender">
       <span class="gv-section-title">Gender</span>
-      <span class="gv-gender-band linkRender" data-gender="{{noun_gender}}">
+      <span class="gv-gender-band linkRender" data-gender="{{noun_gender}}" data-gv-pronunciation>
         {{edit:noun_gender}}
       </span>
     </section>
@@ -51,11 +51,11 @@
     <section class="gv-section gv-basic-form">
       <span class="gv-section-title">Basic Form</span>
       <div class="gv-basic-form-main">
-        <span class="gv-basic-form-word linkRender" id="gv-basic-form-value">
+        <span class="gv-basic-form-word linkRender" id="gv-basic-form-value" data-gv-pronunciation>
           {{edit:word_inf}}
         </span>
         {{#word_inf_ipa}}
-        <span class="gv-basic-form-note linkRender">
+        <span class="gv-basic-form-note linkRender" data-gv-pronunciation>
           {{edit:word_inf_ipa}}
         </span>
         {{/word_inf_ipa}}
@@ -73,17 +73,17 @@
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning</span>
     <div class="gv-meaning-text">
-      <span class="linkRender hide_context">{{edit:meaning}}</span>
+      <span class="linkRender hide_context" data-gv-pronunciation>{{edit:meaning}}</span>
     </div>
     {{#de_1}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_1}}</span>
+        <span class="hide_context linkRender" data-gv-pronunciation>{{edit:de_1}}</span>
       </div>
     </div>
     {{/de_1}}
     {{#en_1}}
-    <div class="gv-meaning-translation linkRender">{{edit:en_1}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{edit:en_1}}</div>
     {{/en_1}}
   </section>
   {{/meaning}}
@@ -92,12 +92,12 @@
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning 2</span>
     <div class="gv-meaning-text">
-      <span class="linkRender hide_context">{{edit:meaning_2}}</span>
+      <span class="linkRender hide_context" data-gv-pronunciation>{{edit:meaning_2}}</span>
     </div>
     {{#de_2}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_2}}</span>
+        <span class="hide_context linkRender" data-gv-pronunciation>{{edit:de_2}}</span>
       </div>
       {{#de_2_audio}}
       <div class="gv-context-audio linkRender">{{de_2_audio}}</div>
@@ -105,7 +105,7 @@
     </div>
     {{/de_2}}
     {{#en_2}}
-    <div class="gv-meaning-translation linkRender">{{edit:en_2}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{edit:en_2}}</div>
     {{/en_2}}
   </section>
   {{/meaning_2}}
@@ -114,12 +114,12 @@
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning 3</span>
     <div class="gv-meaning-text">
-      <span class="linkRender hide_context">{{edit:meaning_3}}</span>
+      <span class="linkRender hide_context" data-gv-pronunciation>{{edit:meaning_3}}</span>
     </div>
     {{#de_3}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_3}}</span>
+        <span class="hide_context linkRender" data-gv-pronunciation>{{edit:de_3}}</span>
       </div>
       {{#de_3_audio}}
       <div class="gv-context-audio linkRender">{{de_3_audio}}</div>
@@ -127,7 +127,7 @@
     </div>
     {{/de_3}}
     {{#en_3}}
-    <div class="gv-meaning-translation linkRender">{{edit:en_3}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{edit:en_3}}</div>
     {{/en_3}}
   </section>
   {{/meaning_3}}
@@ -136,12 +136,12 @@
   <section class="gv-section gv-meaning">
     <span class="gv-section-title">Meaning 4</span>
     <div class="gv-meaning-text">
-      <span class="linkRender hide_context">{{edit:meaning_4}}</span>
+      <span class="linkRender hide_context" data-gv-pronunciation>{{edit:meaning_4}}</span>
     </div>
     {{#de_4}}
     <div class="gv-meaning-context">
       <div class="gv-context-line">
-        <span class="hide_context linkRender">{{edit:de_4}}</span>
+        <span class="hide_context linkRender" data-gv-pronunciation>{{edit:de_4}}</span>
       </div>
       {{#de_4_audio}}
       <div class="gv-context-audio linkRender">{{de_4_audio}}</div>
@@ -149,7 +149,7 @@
     </div>
     {{/de_4}}
     {{#en_4}}
-    <div class="gv-meaning-translation linkRender">{{edit:en_4}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{edit:en_4}}</div>
     {{/en_4}}
   </section>
   {{/meaning_4}}
@@ -157,13 +157,13 @@
   {{#think}}
   <section class="gv-section gv-think">
     <span class="gv-section-title">Think</span>
-    <div class="linkRender">{{edit:think}}</div>
+    <div class="linkRender" data-gv-pronunciation>{{edit:think}}</div>
   </section>
   {{/think}}
 
   {{#image}}
   <section class="gv-section gv-image">
-    <div class="main_image {{Tags}} linkRender">{{edit:image}}</div>
+    <div class="main_image {{Tags}} linkRender" data-gv-pronunciation>{{edit:image}}</div>
   </section>
   {{/image}}
   <section class="gv-section">
@@ -172,31 +172,31 @@
       {{#noun_genetiv}}
       <div class="gv-grammar-item">
         <strong>Genitive Singular:</strong>
-        <span class="linkRender">{{noun_genetiv}}</span>
+        <span class="linkRender" data-gv-pronunciation>{{noun_genetiv}}</span>
       </div>
       {{/noun_genetiv}}
       {{#noun_plural}}
       <div class="gv-grammar-item">
         <strong>Plural:</strong>
-        <span class="linkRender">{{noun_plural}}</span>
+        <span class="linkRender" data-gv-pronunciation>{{noun_plural}}</span>
       </div>
       {{/noun_plural}}
       {{#verb_present}}
       <div class="gv-grammar-item">
         <strong>3rd Person Present:</strong>
-        <span class="linkRender">{{verb_present}}</span>
+        <span class="linkRender" data-gv-pronunciation>{{verb_present}}</span>
       </div>
       {{/verb_present}}
       {{#verb_past}}
       <div class="gv-grammar-item">
         <strong>Simple Past:</strong>
-        <span class="linkRender">{{verb_past}}</span>
+        <span class="linkRender" data-gv-pronunciation>{{verb_past}}</span>
       </div>
       {{/verb_past}}
       {{#verb_perfect}}
       <div class="gv-grammar-item">
         <strong>Perfect:</strong>
-        <span class="linkRender">{{verb_perfect}}</span>
+        <span class="linkRender" data-gv-pronunciation>{{verb_perfect}}</span>
       </div>
       {{/verb_perfect}}
     </div>
@@ -205,7 +205,7 @@
   {{#see_also}}
   <section class="gv-section gv-see-also">
     <span class="gv-section-title">See Also</span>
-    <div class="linkRender" data-separators>{{edit:see_also}}</div>
+    <div class="linkRender" data-separators data-gv-pronunciation>{{edit:see_also}}</div>
   </section>
   {{/see_also}}
 
@@ -237,7 +237,7 @@
 
 <script type="module">
   import { boldMatchingContext } from "./_contextHighlighter.js";
-  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { stripPronunciationAnnotations, wrapPronunciations } from "./_pronunciationTooltips.js";
   import { initAudioReplay } from "./_audioReplay.js";
   import { applySeparators } from "./_separators.js";
 
@@ -245,7 +245,7 @@
 
   const cache = document.querySelector("#gv-data-cache");
   const readValue = (key) =>
-    cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+    stripPronunciationAnnotations(cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "").trim();
 
   const data = {
     word: readValue("word"),
@@ -254,8 +254,7 @@
   };
 
   boldMatchingContext(data);
-  wrapPronunciations();
-  wrapPronunciations(".gv-forms-value");
+  wrapPronunciations("[data-gv-pronunciation]");
   applySeparators({
     selector: "[data-separators]",
     itemClass: "gv-separator-item"
@@ -336,7 +335,7 @@
     const cache = document.querySelector("#gv-data-cache");
     const wordRaw =
       cache?.querySelector('[data-key="word"]')?.textContent || "";
-    const word = wordRaw.replace(/\s*\(.*?\)\s*/g, "").trim();
+    const word = stripPronunciationAnnotations(wordRaw.replace(/\s*\(.*?\)\s*/g, "").trim()).trim();
     const frame = document.getElementById("gv-dictionary-frame");
     const iframe = document.getElementById("gv-dictionary-iframe");
     if (!word || !frame || !iframe) return;

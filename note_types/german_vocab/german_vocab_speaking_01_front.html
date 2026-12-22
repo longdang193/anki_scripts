@@ -4,11 +4,11 @@
 <link rel="stylesheet" href="_player.css">
 
 <section class="sa2-card">  
-  <div id="de-container" class="sa2-expression-text">
+  <div id="de-container" class="sa2-expression-text" data-gv-pronunciation data-gv-pronunciation-conceal>
     {{edit:de_1}}
   </div>
 
-  <div class="sa2-meaning-text">
+  <div class="sa2-meaning-text" data-gv-pronunciation>
     {{edit:en_1}}
   </div>
 
@@ -38,6 +38,7 @@
   // Unified progressive mode:
   // - If hide_1 has content: conceal those specific phrases
   // - If no hide_1: conceal entire content word-by-word (same mechanism)
+  wrapPronunciations("[data-gv-pronunciation]");
   initHintReveal({
     content: "#de-container",
     hideTargets: [
@@ -50,7 +51,6 @@
     button: "#hint-button"
   });
 
-  wrapPronunciations("#de-container", false);
 initAudioReplay({ selector: ".sa2-audio-container", key: "9" });
 
   // On mobile with sticky player, keep the hint button visible above the player.

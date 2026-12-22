@@ -4,9 +4,9 @@
 <div id="tf-front">
   <div class="clozed-content">
     <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="{{nodeid}}">
-      {{edit:Q}}
+      <section data-tf-pronunciation>{{edit:Q}}</section>
 	  <hr id=answer>
-      {{edit:A}}
+      <section data-tf-pronunciation>{{edit:A}}</section>
     </div>
   </div>
 </div>
@@ -68,3 +68,7 @@
 {{/reversed_5}}
 
 <script defer src="_mermaidRenderer_v2.js"></script>
+<script type="module">
+  import { initTfPronunciationTooltips } from "./_tfPronunciationTooltips.js";
+  initTfPronunciationTooltips();
+</script>

@@ -178,7 +178,7 @@
     root.innerHTML = '';
 
     function chip(label3, cls) {
-      return el('div', { class: 'tf-chip ' + cls, text: label3 });
+      return el('div', { class: 'tf-chip ' + cls }, [el('span', { text: label3, 'data-tf-pronunciation': '' })]);
     }
 
     var okAll = correctCount === total && total > 0;
@@ -218,6 +218,7 @@
     root.appendChild(sum);
     root.appendChild(cols);
     root.appendChild(legend);
+    if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('anki:tf-matching-updated'));
   }
 
   global.Matching = global.Matching || {};

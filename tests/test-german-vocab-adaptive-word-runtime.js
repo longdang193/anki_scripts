@@ -239,6 +239,8 @@ try {
   // The slot must have a stable height even when the index is missing.
   for (const [label, viewport, cardFields, groups, expectSlot] of [
     ["desktop two clips", { viewport: { width: 800, height: 600 } }, fields, clipGroups, 32],
+    ["indexed pronunciation", { viewport: { width: 800, height: 600 } },
+      { ...fields, word: fields.word + " [(word pronunciation)]" }, clipGroups, 32],
     ["touch two clips", devices["Pixel 7"], fields, clipGroups, 44],
     ["touch one clip", devices["Pixel 7"], { ...fields, word_audio: "" }, [clipGroups[0], []], 44],
     ["missing index entry", devices["Pixel 7"], fields, null, 44],
@@ -282,6 +284,9 @@ try {
       const card = layoutPage.locator('[data-gv-adaptive-word][data-direction="forward"]');
       await card.waitFor();
       if (requestsIndex) await requestedIndex;
+      if (label === "indexed pronunciation") {
+        assert.equal(await card.locator(".gv-word-header .tooltiptext").textContent(), "word pronunciation");
+      }
       const slot = card.locator("[data-gv-play-forward-audio]");
       const contextLine = card.locator(".gv-contexts").first();
       const position = () => contextLine.evaluate(node => node.getBoundingClientRect().top);
@@ -308,6 +313,33 @@ try {
       await layoutContext.close();
     }
   }
+
+  const guardedPage = await context.newPage();
+  const componentCss = await read("../note_types/german_vocab/styles/card-components.css");
+  await guardedPage.addInitScript(() => {
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => 60 };
+  });
+  await guardedPage.route(base + "/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css",
+      body: path === "/_gv_card-components.css" ? componentCss : "" });
+    return route.fulfill({ contentType: "text/html; charset=utf-8",
+      body: "<!doctype html>" + render({ ...fields, de_1: fields.de_1 + " [(guarded pronunciation)]" }) });
+  });
+  try {
+    await guardedPage.goto(base);
+    const reverse = guardedPage.locator('[data-gv-adaptive-word][data-direction="reverse"]');
+    await reverse.waitFor();
+    const guarded = reverse.locator("#contextShuffled .pronunciation-tooltip");
+    assert.equal(await guarded.locator(".tooltiptext").textContent(), "guarded pronunciation");
+    assert.equal(await guarded.evaluate(node => getComputedStyle(node).visibility), "hidden");
+    await reverse.locator("#hintButton").evaluate((button, steps) => {
+      for (let i = 0; i < steps && !button.disabled; i++) button.click();
+    }, fields.word.length);
+    assert.equal(await guarded.evaluate(node => getComputedStyle(node).visibility), "visible");
+  } finally { await guardedPage.close(); }
 
   // An old question can disappear while the local asset is still loading.
   const detachedPage = await context.newPage();

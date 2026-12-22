@@ -13,7 +13,7 @@
   {{/items}}
 
   {{#Obsidian_Link}}
-  <div class="obsidian-link-field">{{Obsidian_Link}}</div>
+  <div class="obsidian-link-field" data-tf-pronunciation>{{Obsidian_Link}}</div>
   {{/Obsidian_Link}}
 
   {{#AUDIO}}
@@ -37,7 +37,7 @@
 {{#E}}
 <hr>
 
-{{edit:E}}
+<div data-tf-pronunciation>{{edit:E}}</div>
 {{/E}}
 
 {{#wave}}
@@ -100,3 +100,7 @@
 </script>
 
 <script defer src="_mermaidRenderer_v2.js"></script>
+<script type="module">
+  import { initTfPronunciationTooltips } from "./_tfPronunciationTooltips.js";
+  initTfPronunciationTooltips();
+</script>

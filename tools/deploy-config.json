@@ -4,6 +4,7 @@
     "src/audioReplay.js": "_audioReplay.js",
     "src/adaptiveWordAudio.js": "_gv_adaptiveWordAudio.js",
     "src/pronunciationTooltips.js": "_pronunciationTooltips.js",
+    "src/tfPronunciationTooltips.js": "_tfPronunciationTooltips.js",
     "src/contextHighlighter.js": "_contextHighlighter.js",
     "src/separators.js": "_separators.js",
     "src/concealWords.js": "_concealWords.js",

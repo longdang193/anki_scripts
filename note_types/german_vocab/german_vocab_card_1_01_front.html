@@ -7,7 +7,7 @@
 <section data-gv-adaptive-word hidden>
 <div data-forward>
 <section class="gv-card">
-  <header class="gv-word-header linkRender">
+  <header class="gv-word-header linkRender" data-gv-pronunciation>
     {{edit:word}}
   </header>
 
@@ -28,7 +28,7 @@
   </section>
   {{/verb_forms}}
 
-  <section class="gv-section gv-phonetics linkRender">
+  <section class="gv-section gv-phonetics linkRender" data-gv-pronunciation>
     {{edit:word_ipa}}
   </section>
 
@@ -55,7 +55,7 @@
   <section class="gv-contexts">
     <div id="contextShuffled" class="gv-context-link linkRender">{{de_1}}</div>
     <div class="gv-context-line">
-      (1) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_1}}</span>
+      (1) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}" data-gv-pronunciation data-gv-pronunciation-conceal>{{edit:de_1}}</span>
     </div>
   </section>
   {{/de_1}}
@@ -64,7 +64,7 @@
   <section class="gv-contexts">
     <div id="contextShuffled2" class="gv-context-link linkRender">{{de_2}}</div>
     <div class="gv-context-line">
-      (2) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_2}}</span>
+      (2) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}" data-gv-pronunciation data-gv-pronunciation-conceal>{{edit:de_2}}</span>
     </div>
   </section>
   {{/de_2}}
@@ -73,7 +73,7 @@
   <section class="gv-contexts">
     <div id="contextShuffled3" class="gv-context-link linkRender">{{de_3}}</div>
     <div class="gv-context-line">
-      (3) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}">{{edit:de_3}}</span>
+      (3) <span class="{{Tags}} hide_context linkRender" data-tags="{{Tags}}" data-gv-pronunciation data-gv-pronunciation-conceal>{{edit:de_3}}</span>
     </div>
   </section>
   {{/de_3}}
@@ -88,7 +88,7 @@
 
 <script type="module">
   import { boldMatchingContext } from "./_contextHighlighter.js";
-  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { stripPronunciationAnnotations, wrapPronunciations } from "./_pronunciationTooltips.js";
   import { initHintReveal } from "./_gv_hintReveal.js";
 
   // This is template-managed playback, separate from Anki's native setting.
@@ -99,14 +99,14 @@
     if (!cache?.isConnected || cache.dataset.initialized) return;
     cache.dataset.initialized = "true";
     const readValue = (key) =>
-      cache.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+      stripPronunciationAnnotations(cache.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "").trim();
 
     boldMatchingContext({
       word: readValue("word"),
       baseForm: readValue("base"),
       variants: readValue("variants")
     });
-    wrapPronunciations();
+    wrapPronunciations(root.querySelectorAll("[data-forward] [data-gv-pronunciation]"));
     initHintReveal({
       content: [".hide_context"],
       mode: "show-all",

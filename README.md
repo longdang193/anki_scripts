@@ -122,6 +122,16 @@ Import shared scripts in your templates using ES module syntax:
 </script>
 ```
 
+### Pronunciation annotations
+
+In `VOCAB (German) ver 3` and `T-F_Obsidian-v2`, append a marker such as
+`reibungslos [(ˈʁaɪ̯bʊŋsloːs)]` to visible text. The reviewer keeps the word and
+shows a compact pronunciation dot; hover, tap or focus it to read the annotation.
+The stored fields and audio lookup identity remain unchanged. Markers in hidden
+cloze content must not expose the answer before reveal. Audio, raw matching data,
+diagram source, code blocks and other non-display data are not rewritten.
+Deploy the updated templates and shared media together; no new fields are required.
+
 ### Using Shared Styles
 
 Package-specific styles can import shared base styles:

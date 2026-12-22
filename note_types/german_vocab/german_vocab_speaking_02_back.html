@@ -5,11 +5,11 @@
 
 
 <section class="sa2-card">
-  <div class="sa2-expression-text">
+  <div class="sa2-expression-text" data-gv-pronunciation>
     {{edit:de_1}}
   </div>
   
-  <div class="sa2-meaning-text">
+  <div class="sa2-meaning-text" data-gv-pronunciation>
     {{edit:en_1}}
   </div>
 
@@ -54,8 +54,7 @@
   import { initAudioReplay } from "./_audioReplay.js";
   
   // Initialize pronunciation tooltips
-  wrapPronunciations(".sa2-expression-text", false);
-  wrapPronunciations(".sa2-meaning-text", false);
+  wrapPronunciations("[data-gv-pronunciation]");
   
   // Initialize audio autoplay
   initAudioReplay({ selector: ".sa2-audio-container", key: "9" });

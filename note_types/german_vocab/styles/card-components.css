@@ -487,3 +487,19 @@
   color: #ffb38a;
 }
 
+
+/* Keep pronunciation inaccessible until the field's concealed text is revealed. */
+@supports selector(:has(*)) {
+  [data-gv-pronunciation-conceal]:has(.blurred-rest, .blurred) .pronunciation-tooltip,
+  [data-gv-pronunciation-conceal]:has(.blurred-rest, .blurred) .pronunciation-tooltip .tooltiptext {
+    visibility: hidden !important;
+    pointer-events: none;
+  }
+}
+@supports not selector(:has(*)) {
+  [data-gv-pronunciation-conceal] .pronunciation-tooltip,
+  [data-gv-pronunciation-conceal] .pronunciation-tooltip .tooltiptext {
+    visibility: hidden !important;
+    pointer-events: none;
+  }
+}
