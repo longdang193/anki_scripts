@@ -31,10 +31,24 @@ class FakeCollection:
         self.writes = []
         self.media = {}
         self.calls = []
+        self.profile = "test"
+        self.mod_supported = True
+        self.recent = None
+        self.mods = {n["noteId"]: 1 for n in self.notes}
 
     def __call__(self, action, **params):
         self.calls.append((action, params))
+        if action == "getActiveProfile":
+            return self.profile
+        if action == "modelNames":
+            return [sync.MODEL]
+        if action == "notesModTime":
+            if not self.mod_supported:
+                raise RuntimeError("unsupported action")
+            return [{"noteId": nid, "mod": self.mods.get(nid, 1)} for nid in params["notes"]]
         if action == "findNotes":
+            if params["query"] == f'note:"{sync.MODEL}" edited:1':
+                return [n["noteId"] for n in self.notes if self.recent is None or n["noteId"] in self.recent]
             if params["query"] == f'note:"{sync.MODEL}"':
                 return [n["noteId"] for n in self.notes]
             self.assert_candidate_query(params["query"])
@@ -139,3 +153,116 @@ class AdaptiveWordAudioSyncTests(unittest.TestCase):
         self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["indexed"], 1)
         entries = json.loads(base64.b64decode(collection.media[sync.INDEX_FILE]))["entries"]
         self.assertEqual(list(entries.values()), [[["example.mp3"], ["updated.ogg"]]])
+
+class AudioIndexWatcherTests(unittest.TestCase):
+    def index(self, collection):
+        return json.loads(base64.b64decode(collection.media[sync.INDEX_FILE]))["entries"]
+
+    def test_import_edit_delete_and_noop_refresh(self):
+        collection = FakeCollection([note(1)])
+        watcher = sync.AudioIndexWatcher(collection)
+        self.assertEqual(watcher.refresh(now=0)["indexed"], 1)
+        self.assertEqual(watcher.refresh(now=30)["scanned"], 0)
+        self.assertEqual(collection.writes, [sync.INDEX_FILE])
+        new = note(2, "Bezeichnung.ogg")
+        new["fields"].update(note_fields(word="Bezeichnung", de_1="Ich habe die Bezeichnung des Films vergessen.", meaning="designation"))
+        new2 = note(3, "vergebens.ogg")
+        new2["fields"].update(note_fields(word="vergebens", de_1="Ich wartete vergebens.", meaning="in vain"))
+        collection.notes += [new, new2]
+        counts = watcher.refresh(now=60)
+        self.assertEqual((counts["scanned"], counts["indexed"]), (2, 3))
+        self.assertEqual(watcher.refresh(now=90)["scanned"], 0)
+        self.assertEqual(len(collection.writes), 2)
+        new["fields"]["word_audio"]["value"] = "[sound:changed.mp3]"
+        collection.mods[2] = 2
+        self.assertEqual(watcher.refresh(now=120)["scanned"], 1)
+        key, tracks = sync.note_audio_identity(new["fields"])
+        self.assertEqual(self.index(collection)[key], tracks)
+        collection.notes.remove(new2)
+        self.assertEqual(watcher.refresh(now=150)["indexed"], 2)
+
+    def test_ambiguity_can_be_created_and_resolved_by_import_deletion(self):
+        collection = FakeCollection([note(1)])
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        collection.notes.append(note(2, "other.ogg"))
+        counts = watcher.refresh(now=30)
+        self.assertEqual((counts["indexed"], counts["ambiguous"]), (0, 1))
+        collection.notes.pop()
+        self.assertEqual(watcher.refresh(now=60)["indexed"], 1)
+
+    def test_same_second_edit_and_external_index_damage_repaired_at_audit(self):
+        collection = FakeCollection()
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        collection.notes[0]["fields"]["de_1_audio"]["value"] = "[sound:changed.mp3]"
+        # A note's mod timestamp can remain identical for same-second edits.
+        self.assertEqual(watcher.refresh(now=30)["scanned"], 0)
+        collection.media[sync.INDEX_FILE] = "damaged"
+        counts = watcher.refresh(now=sync.WATCH_AUDIT_SECONDS)
+        self.assertEqual((counts["scanned"], counts["media_updated"]), (1, 1))
+        self.assertEqual(list(self.index(collection).values()), [[["changed.mp3"], ["pronunciation.ogg"]]])
+
+    def test_unsupported_mod_time_falls_back_to_bounded_full_audit(self):
+        collection = FakeCollection()
+        collection.mod_supported = False
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        self.assertEqual(watcher.refresh(now=30)["scanned"], 0)
+        collection.notes[0]["fields"]["word_audio"]["value"] = "[sound:changed.ogg]"
+        self.assertEqual(watcher.refresh(now=sync.WATCH_LEGACY_AUDIT_SECONDS)["media_updated"], 1)
+        self.assertEqual(sum(a=="notesModTime" for a,_ in collection.calls), 1)
+
+    def test_incomplete_mod_and_note_read_preserve_previous_index(self):
+        collection = FakeCollection()
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        old = copy.deepcopy(collection.media)
+        collection.mods[721] = 2
+        for bad_action in ("notesModTime", "notesInfo"):
+            def call(action, **params):
+                if action == bad_action:
+                    return []
+                return collection(action, **params)
+            watcher.call = call
+            with self.assertRaises(RuntimeError):
+                watcher.refresh(now=30)
+            self.assertEqual(collection.media, old)
+        watcher.call = collection
+        self.assertEqual(watcher.refresh(now=60)["scanned"], 1)
+
+    def test_profile_switch_during_read_prevents_media_write(self):
+        collection = FakeCollection()
+        def call(action, **params):
+            result = collection(action, **params)
+            if action == "notesInfo":
+                collection.profile = "other"
+            return result
+        with self.assertRaisesRegex(RuntimeError, "profile changed"):
+            sync.AudioIndexWatcher(call).refresh(now=0)
+        self.assertEqual(collection.writes, [])
+
+    def test_last_candidate_removed_clears_index_for_existing_type(self):
+        collection = FakeCollection()
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        collection.notes.clear()
+        counts = watcher.refresh(now=30)
+        self.assertEqual((counts["indexed"], counts["media_updated"]), (0, 1))
+
+    def test_idle_older_notes_avoid_mod_reads_and_recent_edits_are_detected(self):
+        collection = FakeCollection([note(i) for i in range(1, 21)])
+        collection.recent = set()
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        collection.calls.clear()
+        counts = watcher.refresh(now=30)
+        self.assertEqual(counts["scanned"], 0)
+        self.assertFalse(any(action in ("notesInfo", "notesModTime", "retrieveMediaFile") for action, _ in collection.calls))
+        collection.recent.add(4)
+        collection.mods[4] = 2
+        collection.notes[3]["fields"]["word_audio"]["value"] = "[sound:changed.mp3]"
+        collection.calls.clear()
+        self.assertEqual(watcher.refresh(now=60)["scanned"], 1)
+        self.assertEqual([p["notes"] for a, p in collection.calls if a == "notesModTime"], [[4]])
+        self.assertEqual([p["notes"] for a, p in collection.calls if a == "notesInfo"], [[4]])

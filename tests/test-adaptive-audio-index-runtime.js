@@ -33,6 +33,14 @@ clock += 11000;
 await Promise.all([init(indexed()), init(indexed())]);
 await init(indexed());
 assert.equal(requests, 2, "one shared retry, then successful index reuse");
+// The second read was a valid but stale index missing the note. Cache misses
+// must be allowed to refresh it even though the last HTTP request succeeded.
+clock += 11000;
+await Promise.all([init(indexed()), init(indexed())]);
+assert.equal(requests, 3, "a stale successful index can be refreshed on a cache miss");
+await init(indexed());
+assert.equal(requests, 3, "cache misses cannot read the index on every question");
+
 
 let reads = 0;
 let aborted = false;
