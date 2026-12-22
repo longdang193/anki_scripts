@@ -30,10 +30,17 @@ class FakeCollection:
         self.notes = notes if notes is not None else [note()]
         self.writes = []
         self.media = {}
+        self.calls = []
 
     def __call__(self, action, **params):
+        self.calls.append((action, params))
         if action == "findNotes":
-            return [n["noteId"] for n in self.notes]
+            if params["query"] == f'note:"{sync.MODEL}"':
+                return [n["noteId"] for n in self.notes]
+            self.assert_candidate_query(params["query"])
+            return [n["noteId"] for n in self.notes
+                    if any(n["fields"].get(f, {}).get("value") for f in sync.MEANING_FIELDS)
+                    and any(n["fields"].get(f, {}).get("value") for f in sync.AUDIO_FIELDS)]
         if action == "notesInfo":
             return [copy.deepcopy(n) for n in self.notes if n["noteId"] in params["notes"]]
         if action == "retrieveMediaFile":
@@ -44,6 +51,12 @@ class FakeCollection:
             self.media[params["filename"]] = params["data"]
             return params["filename"]
         raise AssertionError(action)
+
+    @staticmethod
+    def assert_candidate_query(query):
+        assert query == (f'note:"{sync.MODEL}" '
+                         '(meaning:_* or meaning_2:_* or meaning_3:_* or meaning_4:_*) '
+                         '(de_1_audio:_* or word_audio:_*)'), query
 
 
 class AdaptiveWordAudioSyncTests(unittest.TestCase):
@@ -79,3 +92,50 @@ class AdaptiveWordAudioSyncTests(unittest.TestCase):
         self.assertEqual(counts["ambiguous"], 1)
         self.assertEqual(counts["indexed"], 0)
         self.assertEqual(json.loads(base64.b64decode(collection.media[sync.INDEX_FILE]))["entries"], {})
+
+    def test_candidate_search_preserves_full_scan_output_and_ambiguity(self):
+        def row(nid, **updates):
+            result = note(nid)
+            result["fields"].update(note_fields(**updates))
+            return result
+
+        rows = [row(i, meaning="") for i in range(1, 202)]
+        rows += [
+            row(202), row(203, word_audio="unsupported but nonempty"),
+            row(204, word="Only alternate meaning", meaning="", meaning_4="<i>word</i>"),
+            row(205, word="Nothing to play", de_1_audio="", word_audio=""),
+        ]
+        narrowed = FakeCollection(rows)
+        full = FakeCollection(rows)
+        narrowed_counts = sync.sync_adaptive_word_audio(narrowed, apply=True)
+        full_counts = sync.sync_adaptive_word_audio(full, apply=True, full_scan=True)
+        self.assertEqual(full.media, narrowed.media)
+        self.assertEqual(narrowed_counts["ambiguous"], 1)
+        self.assertEqual(narrowed_counts["indexed"], 1)
+        self.assertEqual(narrowed_counts["scanned"], 3)
+        self.assertEqual(full_counts["scanned"], len(rows))
+        self.assertEqual(sum(a == "notesInfo" for a, _ in narrowed.calls), 1)
+        self.assertEqual(sum(a == "notesInfo" for a, _ in full.calls), 2)
+
+    def test_search_failure_and_empty_result_fall_back_to_full_scan(self):
+        for result in ([], ValueError("search not supported"), None):
+            with self.subTest(result=result):
+                collection = FakeCollection()
+
+                def call(action, **params):
+                    if action == "findNotes" and " or " in params["query"]:
+                        if isinstance(result, Exception):
+                            raise result
+                        return result
+                    return collection(action, **params)
+
+                self.assertEqual(sync.sync_adaptive_word_audio(call)["indexed"], 1)
+
+    def test_next_run_recomputes_changes_and_drops_deleted_rows(self):
+        collection = FakeCollection([note(1), note(2, "alt.ogg")])
+        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["indexed"], 0)
+        collection.notes.pop()
+        collection.notes[0]["fields"]["word_audio"]["value"] = "[sound:updated.ogg]"
+        self.assertEqual(sync.sync_adaptive_word_audio(collection, apply=True)["indexed"], 1)
+        entries = json.loads(base64.b64decode(collection.media[sync.INDEX_FILE]))["entries"]
+        self.assertEqual(list(entries.values()), [[["example.mp3"], ["updated.ogg"]]])

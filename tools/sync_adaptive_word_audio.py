@@ -89,8 +89,27 @@ def note_audio_identity(fields: dict) -> tuple[str, list[list[str]]] | None:
     return key, clips
 
 
-def sync_adaptive_word_audio(call: Callable = invoke, *, apply: bool = False) -> dict[str, int]:
-    note_ids = call("findNotes", query=f'note:"{MODEL}"')
+def find_candidate_notes(call: Callable, *, full_scan: bool) -> list[int]:
+    model_query = f'note:"{MODEL}"'
+    if not full_scan:
+        # Keep every note that could share a lookup key with playable audio.
+        # Nonempty but unsupported audio still counts for ambiguity detection.
+        meanings = " or ".join(f"{field}:_*" for field in MEANING_FIELDS)
+        audio = " or ".join(f"{field}:_*" for field in AUDIO_FIELDS)
+        try:
+            candidates = call("findNotes", query=f"{model_query} ({meanings}) ({audio})")
+        except Exception:
+            candidates = None
+        if isinstance(candidates, list) and candidates and all(type(nid) is int for nid in candidates):
+            return candidates
+        # A legacy, failed, or unexpectedly empty search must not empty the media index.
+    return call("findNotes", query=model_query)
+
+
+def sync_adaptive_word_audio(
+    call: Callable = invoke, *, apply: bool = False, full_scan: bool = False
+) -> dict[str, int]:
+    note_ids = find_candidate_notes(call, full_scan=full_scan)
     if not isinstance(note_ids, list) or not note_ids:
         raise RuntimeError(f"No {MODEL} notes found; no media file was changed.")
     entries: dict[str, list[list[str]]] = {}
@@ -121,21 +140,23 @@ def sync_adaptive_word_audio(call: Callable = invoke, *, apply: bool = False) ->
     raw = json.dumps({"version": 1, "entries": playable}, ensure_ascii=False, sort_keys=True).encode("utf-8")
     if len(raw) > MAX_INDEX_BYTES:
         raise RuntimeError("Audio index exceeds its supported size; no media file was changed.")
-    payload = base64.b64encode(raw).decode("ascii")
     changed = False
-    if apply and call("retrieveMediaFile", filename=INDEX_FILE) != payload:
-        name = call("storeMediaFile", filename=INDEX_FILE, data=payload, deleteExisting=True)
-        if name != INDEX_FILE or call("retrieveMediaFile", filename=INDEX_FILE) != payload:
-            raise RuntimeError("Audio-index media read-back failed; rerun the sync.")
-        changed = True
+    if apply:
+        payload = base64.b64encode(raw).decode("ascii")
+        if call("retrieveMediaFile", filename=INDEX_FILE) != payload:
+            name = call("storeMediaFile", filename=INDEX_FILE, data=payload, deleteExisting=True)
+            if name != INDEX_FILE or call("retrieveMediaFile", filename=INDEX_FILE) != payload:
+                raise RuntimeError("Audio-index media read-back failed; rerun the sync.")
+            changed = True
     return {"scanned": len(note_ids), "indexed": len(playable), "ambiguous": len(ambiguous), "media_updated": int(changed)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help=f"Update the generated {INDEX_FILE} media file only.")
+    parser.add_argument("--full-scan", action="store_true", help="Read every note instead of using Anki's field search.")
     args = parser.parse_args()
-    print(json.dumps(sync_adaptive_word_audio(apply=args.apply)))
+    print(json.dumps(sync_adaptive_word_audio(apply=args.apply, full_scan=args.full_scan)))
 
 
 if __name__ == "__main__":
