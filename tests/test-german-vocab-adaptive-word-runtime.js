@@ -363,10 +363,13 @@ try {
     const slot = card.locator("[data-gv-play-forward-audio]");
     assert.equal(await slot.getByRole("button").count(), 0);
     assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), []);
+    await slot.getByRole("status").waitFor();
+    assert.match(await slot.getByRole("status").textContent(), /refresh index on Desktop/);
     refreshed = true;
     await recoveryPage.clock.fastForward(11000);
     await slot.getByRole("button", { name: "Play sentence" }).waitFor();
     assert.equal(await slot.getByRole("button").count(), 2);
+    assert.equal(await slot.getByRole("status").count(), 0);
     assert.equal(recoveryReads, 2, "one bounded reload after the missing entry");
     assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), [], "no delayed autoplay");
     await slot.getByRole("button", { name: "Play word" }).click();

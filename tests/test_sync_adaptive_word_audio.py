@@ -181,6 +181,25 @@ class AudioIndexWatcherTests(unittest.TestCase):
         collection.notes.remove(new2)
         self.assertEqual(watcher.refresh(now=150)["indexed"], 2)
 
+    def test_edited_prompt_replaces_stale_key_without_guessing_audio(self):
+        collection = FakeCollection([note(1), note(2, "unrelated.ogg")])
+        collection.notes[1]["fields"].update(note_fields(word="Other", meaning="other"))
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        old_key, original_clips = sync.note_audio_identity(collection.notes[0]["fields"])
+        self.assertIn(old_key, self.index(collection))
+        collection.notes[0]["fields"].update(note_fields(meaning="edited definition", de_1="Edited example"))
+        collection.mods[1] = 2
+        new_key, current_clips = sync.note_audio_identity(collection.notes[0]["fields"])
+        self.assertNotEqual(old_key, new_key)
+        self.assertNotIn(new_key, self.index(collection))
+        self.assertEqual(watcher.refresh(now=30)["scanned"], 1)
+        entries = self.index(collection)
+        self.assertNotIn(old_key, entries)
+        self.assertEqual(entries[new_key], original_clips)
+        self.assertEqual(entries[new_key], current_clips)
+        self.assertEqual(len(entries), 2)
+
     def test_ambiguity_can_be_created_and_resolved_by_import_deletion(self):
         collection = FakeCollection([note(1)])
         watcher = sync.AudioIndexWatcher(collection)

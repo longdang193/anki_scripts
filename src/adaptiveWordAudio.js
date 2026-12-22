@@ -141,8 +141,16 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
     // Native replay owns the fallback even when only sentence audio exists.
     root.querySelector("[data-forward] :is(.gv-primary-audio, .gv-pronunciation)")
   ) return;
+  const status = button.querySelector?.("[data-gv-audio-status]");
   const key = await lookupKey(root, button);
-  if (!key || !isForward()) return;
+  if (!isForward()) return;
+  if (!key) {
+    if (status) {
+      status.textContent = "Audio lookup unavailable on this device";
+      status.hidden = false;
+    }
+    return;
+  }
   let groups = adaptiveAudioTracks(await localAudioIndex(recoveryAttempt > 0), key);
   // A cached successful index may simply predate this note. A miss can
   // refresh sooner than the ordinary TTL (but never on every question).
@@ -152,6 +160,7 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
   const tracks = groups.flat();
   if (!isForward() || button.dataset.audioReady) return;
   if (!tracks.length) {
+    if (status) status.hidden = false;
     recoverMissingAudio(root, isForward, recoveryAttempt, next => {
       // Do not start surprising late autoplay after an extended blank row.
       // Newly recovered controls are immediately usable via click or key 9.
@@ -161,6 +170,7 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
   }
   recoveringRoots.get(root)?.();
   button.dataset.audioReady = "true";
+  if (status) status.hidden = true;
   const controls = ["sentence", "word"].flatMap((name, index) => {
     const control = button.querySelector(`[data-gv-audio-group="${name}"]`);
     if (!control || !groups[index].length) return [];
