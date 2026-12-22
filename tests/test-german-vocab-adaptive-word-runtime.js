@@ -235,6 +235,80 @@ try {
     await audioPage.close();
   }
 
+  // Measure the real card layout before and after a deliberately delayed index.
+  // The slot must have a stable height even when the index is missing.
+  for (const [label, viewport, cardFields, groups, expectSlot] of [
+    ["desktop two clips", { viewport: { width: 800, height: 600 } }, fields, clipGroups, 32],
+    ["touch two clips", devices["Pixel 7"], fields, clipGroups, 44],
+    ["touch one clip", devices["Pixel 7"], { ...fields, word_audio: "" }, [clipGroups[0], []], 44],
+    ["missing index entry", devices["Pixel 7"], fields, null, 44],
+    ["no audio", devices["Pixel 7"], { ...fields, word_audio: "", de_1_audio: "" }, null, 0],
+    ["native only", devices["Pixel 7"], { ...fields, meaning: "", meaning_2: "" }, null, 0],
+  ]) {
+    const layoutContext = await browser.newContext(viewport);
+    const layoutPage = await layoutContext.newPage();
+    let release;
+    const mayReturn = new Promise(resolve => { release = resolve; });
+    const requestsIndex = expectSlot > 0;
+    let requested;
+    const requestedIndex = new Promise(resolve => { requested = resolve; });
+    let requests = 0;
+    await layoutPage.addInitScript(() => {
+      globalThis.anki = { mutateNextCardStates() {} };
+      globalThis.gvAdaptiveWordDesktop = { read: () => 59 };
+    });
+    const key = createHash("sha256").update(JSON.stringify([
+      cardFields.word, cardFields.de_1, cardFields.meaning,
+      Boolean(cardFields.de_1_audio), Boolean(cardFields.word_audio),
+    ])).digest("hex");
+    await layoutPage.route(base + "/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/_gv_adaptive_word_audio.json") {
+        requests++;
+        requested();
+        await mayReturn;
+        return route.fulfill({ contentType: "application/json",
+          body: JSON.stringify({ version: 1, entries: groups ? { [key]: groups } : {} }) });
+      }
+      if (assets.has(path)) return serveAsset(route, path);
+      if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css",
+        body: path === "/_gv_card-base.css" ? baseCss : path === "/_card-base-shared.css" ? sharedCss : "" });
+      return route.fulfill({ contentType: "text/html; charset=utf-8",
+        body: "<!doctype html>" + render(cardFields).replace(
+          "const ADAPTIVE_WORD_AUTOPLAY = true;", "const ADAPTIVE_WORD_AUTOPLAY = false;") });
+    });
+    try {
+      await layoutPage.goto(base);
+      const card = layoutPage.locator('[data-gv-adaptive-word][data-direction="forward"]');
+      await card.waitFor();
+      if (requestsIndex) await requestedIndex;
+      const slot = card.locator("[data-gv-play-forward-audio]");
+      const contextLine = card.locator(".gv-contexts").first();
+      const position = () => contextLine.evaluate(node => node.getBoundingClientRect().top);
+      const before = await position();
+      assert.equal(await slot.evaluate(node => node.getBoundingClientRect().height), expectSlot, label);
+      assert.equal(await slot.getByRole("button").count(), 0, label + ": no controls before lookup");
+      const response = requestsIndex && layoutPage.waitForResponse(r => r.url().endsWith("/_gv_adaptive_word_audio.json"));
+      release();
+      if (response) await (await response).finished();
+      if (groups) {
+        await slot.getByRole("button", { name: "Play sentence" }).waitFor();
+        assert.equal(await slot.getByRole("button").count(), groups[1].length ? 2 : 1, label);
+      } else {
+        // Wait for the settled lookup or module initialization before inspecting.
+        await layoutPage.waitForFunction(() => document.querySelector("[data-forward] #gv-data-cache")?.dataset.initialized);
+        await layoutPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await slot.getByRole("button").count(), 0, label);
+      }
+      assert.equal(await slot.evaluate(node => node.getBoundingClientRect().height), expectSlot, label);
+      assert.equal(await position(), before, label + ": sentence must not jump");
+      assert.equal(requests, requestsIndex ? 1 : 0, label);
+    } finally {
+      release();
+      await layoutContext.close();
+    }
+  }
+
   // An old question can disappear while the local asset is still loading.
   const detachedPage = await context.newPage();
   let resolveIndex;

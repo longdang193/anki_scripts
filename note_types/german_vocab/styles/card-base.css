@@ -121,12 +121,31 @@ a {
 
 /* Primary sentence and word playback share the same quiet row on either side. */
 .gv-primary-audio,
-[data-gv-play-forward-audio]:not([hidden]) {
+[data-gv-play-forward-audio]:is([data-sentence-audio="1"], [data-word-audio="1"]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 2px;
+}
+
+/* Allocate the adaptive slot on the first paint, independent of async audio
+ * lookup. A missing index keeps the slot stable, but does not enable controls.
+ * Native audio and notes without audio fields need no adaptive slot at all. */
+[data-gv-play-forward-audio],
+.gv-primary-audio ~ [data-gv-play-forward-audio] {
+  display: none;
+}
+
+[data-gv-play-forward-audio]:is([data-sentence-audio="1"], [data-word-audio="1"]) {
+  block-size: 32px;
+  flex-wrap: nowrap;
+}
+
+@media (pointer: coarse) {
+  [data-gv-play-forward-audio]:is([data-sentence-audio="1"], [data-word-audio="1"]) {
+    block-size: 44px;
+  }
 }
 
 .gv-primary-audio:empty {
