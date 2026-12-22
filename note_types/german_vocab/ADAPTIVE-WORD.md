@@ -91,6 +91,23 @@ change. Notes without a meaning keep their legacy front controls and waveform.
    task scheduler; no additional Anki add-on or note field is required.
    No local cache or note content is saved by the watcher.
 
+   **Windows:** to avoid forgetting to restart the watcher, opt in to a
+   current-user scheduled task from the stable repository checkout. Stop any
+   manually running watcher first:
+
+   ```powershell
+   ./tools/manage-adaptive-audio-watcher.ps1 -Action Install
+   ./tools/manage-adaptive-audio-watcher.ps1 -Action Status
+   ```
+
+   The first command registers a login trigger and starts it immediately in
+   the background, using the current Python installation. It does not install
+   an Anki add-on or change any cards. The task runs without elevation and
+   ignores duplicate task starts. Use `-Action Install -WhatIf` to preview,
+   `-Action Remove` to stop and unregister it, and the foreground command
+   above for troubleshooting. Reinstall after moving the checkout or changing
+   Python. The task is optional; the one-time rebuild remains supported.
+
    For a one-time rebuild, run `python tools/sync_adaptive_word_audio.py`
    to preview coverage, then add `--apply` to write the single generated
    `_gv_adaptive_word_audio.json` media file. It reads `de_1_audio` and `word_audio` without changing notes,
@@ -107,7 +124,7 @@ change. Notes without a meaning keep their legacy front controls and waveform.
    threshold of 60 days, both controls are absent in reverse at 60 or more.
    Cards with audio fields reserve one compact row before the index is read,
    so the example does not jump when the buttons become ready. A missing
-   index leaves that row empty until it can be refreshed; notes without audio
+   index shows a brief refresh message until it can be refreshed; notes without audio
    reserve no extra space. The reviewer refreshes capped successful snapshots
    after 30 seconds, can refresh missing entries after 10 seconds, and retries
    an unanswered lookup up to five times while that exact question is open.

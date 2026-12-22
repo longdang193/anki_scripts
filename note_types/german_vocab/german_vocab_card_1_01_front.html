@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="_gv_card-components.css">
 
 <style>
-  [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden], [data-gv-audio-group][hidden] { display: none !important; }
+  [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden], [data-gv-audio-group][hidden], [data-gv-audio-status][hidden] { display: none !important; }
 </style>
 <section data-gv-adaptive-word hidden>
 <div data-forward>
@@ -49,6 +49,7 @@
         <path fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22ZM9 6v12l9-6-9-6Z"/>
       </svg>
     </button>
+    <span data-gv-audio-status role="status" hidden style="font-size: 12px; opacity: .8;">Audio unavailable · refresh index on Desktop</span>
   </div>
 
   {{#de_1}}
