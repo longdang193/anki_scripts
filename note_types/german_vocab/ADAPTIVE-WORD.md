@@ -88,6 +88,9 @@ change. Notes without a meaning keep their legacy front controls and waveform.
 3. Below the threshold, WORD has separate **Play sentence** and **Play word**
    controls when those clips exist. **9** plays both in order. With the default
    threshold of 60 days, both controls are absent in reverse at 60 or more.
+   Cards with audio fields reserve one compact row before the index is read,
+   so the example does not jump when the buttons become ready. A missing
+   index leaves that row empty; notes without audio reserve no extra space.
    `ADAPTIVE_WORD_AUTOPLAY = false` makes forward playback manual-only;
    some mobile playback policies may require the first tap.
 4. Sync media to other devices. Refresh the index after adding notes or
