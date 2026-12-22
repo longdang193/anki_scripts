@@ -42,6 +42,11 @@ const vocabCss = await read("note_types/german_vocab/styles/card-base.css");
 const vocabComponents = await read("note_types/german_vocab/styles/card-components.css");
 const wave = await read("packages/wavesurfer_anki/src/_player.css");
 const listeningCss = await read("note_types/listening_2/styles/card-base.css");
+// Anki Desktop's installed reviewer.css defines these native defaults. Use
+// its actual stylesheet when supplied; the fixture keeps CI reproducible.
+const reviewerCss = process.env.ANKI_REVIEWER_CSS
+  ? await fs.readFile(process.env.ANKI_REVIEWER_CSS, "utf8")
+  : "button{margin:1em .5em}.replay-button{text-decoration:none;display:inline-flex;vertical-align:middle;margin:3px}.replay-button svg{width:40px;height:40px}";
 const browser = await chromium.launch();
 try {
   for (const android of [false, true]) {
@@ -95,8 +100,13 @@ try {
           '<a href="#" class="replay-button" aria-label="' + field + '">Play</a>'
         ));
       await page.setContent("<!doctype html><meta name='viewport' content='width=device-width, initial-scale=1'>" +
-        "<style>" + shared + vocabCss.replace(/@import[^;]+;/g, "") + vocabComponents + "</style>" +
-        '<div class="card nightMode"><section class="gv-card">' + row + "</section></div>");
+        "<style>" + reviewerCss + shared + vocabCss.replace(/@import[^;]+;/g, "") + vocabComponents + "</style>" +
+        '<div class="card nightMode"><section class="gv-card">' + row + '</section>' +
+        '<section class="gv-card"><div data-gv-play-forward-audio ' +
+        (fields.includes("de_1_audio") ? 'data-sentence-audio="1" ' : '') +
+        (fields.includes("word_audio") ? 'data-word-audio="1" ' : '') + '>' +
+        fields.map(field => '<button data-gv-audio-group="' + (field === "de_1_audio" ? "sentence" : "word") + '"></button>').join("") +
+        '</div></section></div>');
       const wrapper = page.locator(".gv-primary-audio");
       assert.equal(await wrapper.isVisible(), fields.length > 0);
       assert.equal(await wrapper.getByRole("link").count(), fields.length);
@@ -110,6 +120,16 @@ try {
         assert.ok(boxes[1][1] > boxes[0][1]);
       }
       assert.ok(boxes.every(box => box[3] === (android ? 44 : 32)));
+      const adaptiveBoxes = await page.locator("[data-gv-audio-group]").evaluateAll(els => els.map(el => {
+        const {x, width} = el.getBoundingClientRect();
+        return [x, width];
+      }));
+      assert.deepEqual(adaptiveBoxes, boxes.map(box => [box[1], box[3]]),
+        "native back and adaptive front controls must have identical horizontal geometry under reviewer.css");
+      if (boxes.length === 2) {
+        assert.equal(boxes[1][1] - boxes[0][1], (android ? 44 : 32) + 2,
+          "the row gap, not Anki's native margins, must determine center spacing");
+      }
     }
     await page.close();
   }

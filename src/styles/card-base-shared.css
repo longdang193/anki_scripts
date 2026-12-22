@@ -164,6 +164,12 @@ a {
     cursor: pointer;
   }
 
+  /* Native reviewer links have their own margins, unlike adaptive buttons.
+   * Let each audio row own spacing; don't alter standalone player layout. */
+  :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group]):not([hidden]) {
+    margin: 0;
+  }
+
   :is(a.replay-button, a.replaybutton, a.soundLink, button[data-gv-audio-group],
       #playerContainer #playPauseButton, .custom-player #playBtn):not([hidden])::before {
     content: "";
