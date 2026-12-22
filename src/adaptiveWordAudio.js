@@ -2,10 +2,15 @@ const MAX_TRACKS = 16;
 const MAX_INDEX_BYTES = 8 * 1024 * 1024;
 const INDEX_TIMEOUT_MS = 3000;
 const INDEX_RETRY_MS = 10000;
+const INDEX_TTL_MS = 30000;
+const MAX_RECOVERY_ATTEMPTS = 5;
 const INDEX_FILE = "./_gv_adaptive_word_audio.json";
 const audioExtension = /\.(?:mp3|wav|ogg|opus|m4a|aac|flac|webm|mp4)$/i;
 let indexPromise;
 let retryIndexAt = 0;
+let indexReadAt = -Infinity;
+let indexPending = false;
+const recoveringRoots = new WeakMap();
 
 function mediaFilename(value) {
   return typeof value === "string" && value.length <= 255 && audioExtension.test(value) &&
@@ -35,10 +40,14 @@ function content(node) {
 
 async function lookupKey(root, button) {
   if (!globalThis.crypto?.subtle) return null;
-  const word = content(root.querySelector("[data-forward] .gv-word-header"));
+  // The inert reverse fragment already contains the undecorated word from
+  // the existing field. Prefer it over the editable, rendered word header.
+  const source = root.querySelector("template[data-reverse]")?.content;
+  const word = content(source?.querySelector('#gv-data-cache [data-key="word"]') ??
+    root.querySelector("[data-forward] .gv-word-header"));
   if (!word) return null;
   const context = content(root.querySelector("[data-forward] #contextShuffled"));
-  const meaning = content(root.querySelector("template[data-reverse]")?.content.querySelector("#meaning"));
+  const meaning = content(source?.querySelector("#meaning"));
   const identity = JSON.stringify([
     word, context, meaning, Boolean(button.dataset.sentenceAudio), Boolean(button.dataset.wordAudio),
   ]);
@@ -80,13 +89,19 @@ async function fetchLocalAudioIndex() {
   }
 }
 
-function localAudioIndex() {
-  if (!indexPromise && performance.now() < retryIndexAt) return null;
-  indexPromise ??= fetchLocalAudioIndex().then(index => {
+function localAudioIndex(missingKey = false) {
+  const now = performance.now();
+  // Share an in-flight read. Refresh successful snapshots too: notes can be
+  // imported, edited, or synced without closing the reviewer.
+  if (indexPending || (indexPromise &&
+      now - indexReadAt < (missingKey ? INDEX_RETRY_MS : INDEX_TTL_MS))) return indexPromise;
+  if (now < retryIndexAt) return null;
+  indexPending = true;
+  indexPromise = fetchLocalAudioIndex().then(index => {
+    indexPending = false;
+    indexReadAt = performance.now();
     if (!index) {
-      // A synced asset can arrive after the reviewer opens. Cache successes,
-      // but avoid retrying a missing or invalid file on every subsequent card.
-      retryIndexAt = performance.now() + INDEX_RETRY_MS;
+      retryIndexAt = indexReadAt + INDEX_RETRY_MS;
       indexPromise = null;
     }
     return index;
@@ -94,7 +109,30 @@ function localAudioIndex() {
   return indexPromise;
 }
 
-export async function initAdaptiveWordAudio(root, { autoplay = true } = {}) {
+function recoverMissingAudio(root, isForward, attempt, callback) {
+  // A bounded active-question retry lets a newly synced asset populate the
+  // reserved audio row. Cancel immediately on navigation/direction changes.
+  if (attempt >= MAX_RECOVERY_ATTEMPTS || !isForward() ||
+      typeof MutationObserver !== "function" || recoveringRoots.has(root)) return;
+  let timer;
+  const observer = new MutationObserver(() => {
+    if (!isForward()) cleanup();
+  });
+  function cleanup() {
+    clearTimeout(timer);
+    observer.disconnect();
+    recoveringRoots.delete(root);
+  }
+  timer = setTimeout(() => {
+    cleanup();
+    if (isForward()) callback(attempt + 1);
+  }, INDEX_RETRY_MS);
+  recoveringRoots.set(root, cleanup);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  observer.observe(root, { attributes: true, attributeFilter: ["data-direction"] });
+}
+
+export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, recoveryAttempt = 0) {
   const button = root.querySelector("[data-gv-play-forward-audio]");
   const isForward = () => root.isConnected && root.dataset.direction === "forward";
   if (
@@ -105,10 +143,23 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}) {
   ) return;
   const key = await lookupKey(root, button);
   if (!key || !isForward()) return;
-  const groups = adaptiveAudioTracks(await localAudioIndex(), key);
+  let groups = adaptiveAudioTracks(await localAudioIndex(recoveryAttempt > 0), key);
+  // A cached successful index may simply predate this note. A miss can
+  // refresh sooner than the ordinary TTL (but never on every question).
+  if (!groups.length && isForward()) {
+    groups = adaptiveAudioTracks(await localAudioIndex(true), key);
+  }
   const tracks = groups.flat();
-  // A media file may arrive after the next question. Never play stale audio.
-  if (!isForward() || !tracks.length || button.dataset.audioReady) return;
+  if (!isForward() || button.dataset.audioReady) return;
+  if (!tracks.length) {
+    recoverMissingAudio(root, isForward, recoveryAttempt, next => {
+      // Do not start surprising late autoplay after an extended blank row.
+      // Newly recovered controls are immediately usable via click or key 9.
+      initAdaptiveWordAudio(root, { autoplay: false }, next).catch(() => {});
+    });
+    return;
+  }
+  recoveringRoots.get(root)?.();
   button.dataset.audioReady = "true";
   const controls = ["sentence", "word"].flatMap((name, index) => {
     const control = button.querySelector(`[data-gv-audio-group="${name}"]`);

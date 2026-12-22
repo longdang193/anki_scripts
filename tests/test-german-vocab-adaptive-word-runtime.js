@@ -314,6 +314,68 @@ try {
     }
   }
 
+  // A new/edited note absent from a successful index remains safely silent.
+  // A refreshed media file must populate the current forward question without
+  // a reviewer restart, including an editable header decoration not in the note.
+  const recoveryPage = await context.newPage();
+  const recoveryFields = { ...fields, word: "Bezeichnung",
+    de_1: "Ich habe die Bezeichnung des Films vergessen.", meaning: "designation" };
+  const recoveryKey = createHash("sha256").update(JSON.stringify([
+    recoveryFields.word, recoveryFields.de_1, recoveryFields.meaning, true, true,
+  ])).digest("hex");
+  let recoveryReads = 0;
+  let refreshed = false;
+  await recoveryPage.clock.install();
+  await recoveryPage.addInitScript(() => {
+    globalThis.anki = { mutateNextCardStates() {} };
+    globalThis.gvAdaptiveWordDesktop = { read: () => 59 };
+    globalThis.recoveryAudio = [];
+    globalThis.Audio = class {
+      play() { recoveryAudio.push(this.src); return Promise.resolve(); }
+      pause() {}
+      removeAttribute() {}
+      load() {}
+    };
+  });
+  const recoveryMarkup = render(recoveryFields).replace(
+    '<header class="gv-word-header linkRender" data-gv-pronunciation>',
+    '<header class="gv-word-header linkRender" data-gv-pronunciation><span>edit control</span>');
+  await recoveryPage.route(base + "/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/_gv_adaptive_word_audio.json") {
+      recoveryReads++;
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({
+        version: 1, entries: refreshed ? { [recoveryKey]: clipGroups } : {},
+      }) });
+    }
+    if (assets.has(path)) return serveAsset(route, path);
+    if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css",
+      body: path === "/_gv_card-base.css" ? baseCss : "" });
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<!doctype html>" + recoveryMarkup });
+  });
+  try {
+    const initialRead = recoveryPage.waitForResponse(r => r.url().endsWith("/_gv_adaptive_word_audio.json"));
+    await recoveryPage.goto(base);
+    await (await initialRead).finished();
+    const card = recoveryPage.locator('[data-gv-adaptive-word][data-direction="forward"]');
+    await card.waitFor();
+    await recoveryPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const slot = card.locator("[data-gv-play-forward-audio]");
+    assert.equal(await slot.getByRole("button").count(), 0);
+    assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), []);
+    refreshed = true;
+    await recoveryPage.clock.fastForward(11000);
+    await slot.getByRole("button", { name: "Play sentence" }).waitFor();
+    assert.equal(await slot.getByRole("button").count(), 2);
+    assert.equal(recoveryReads, 2, "one bounded reload after the missing entry");
+    assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), [], "no delayed autoplay");
+    await slot.getByRole("button", { name: "Play word" }).click();
+    assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), ["./word.ogg"]);
+    await card.evaluate(node => node.remove());
+    await recoveryPage.clock.fastForward(60000);
+    assert.equal(recoveryReads, 2, "detached question must not keep refreshing");
+  } finally { await recoveryPage.close(); }
+
   const guardedPage = await context.newPage();
   const componentCss = await read("../note_types/german_vocab/styles/card-components.css");
   await guardedPage.addInitScript(() => {
@@ -431,6 +493,9 @@ try {
   });
   await check("reverse");
   await page.keyboard.press("8");
+  // The key handler deliberately defers its reveal with setTimeout(0).
+  await page.waitForFunction(() => [...document.querySelectorAll("#contextShuffled .blurred-rest")]
+    .map(node => node.textContent).join("") === "ntgenstrahlen");
   assert.equal((await page.locator("#contextShuffled .blurred-rest").allTextContents()).join(""), "ntgenstrahlen");
 
   await page.goto(base);
