@@ -12,41 +12,41 @@
 
   {{#meaning}}
   <section class="gv-section gv-meaning">
-    <div class="gv-meaning-text" id="meaning">{{meaning}}</div>
+    <div class="gv-meaning-text" id="meaning" data-gv-pronunciation data-gv-pronunciation-conceal>{{meaning}}</div>
     <div class="gv-meaning-context">
-      <div id="contextShuffled" class="linkRender">{{de_1}}</div>
+      <div id="contextShuffled" class="linkRender" data-gv-pronunciation data-gv-pronunciation-conceal>{{de_1}}</div>
     </div>
-    <div class="gv-meaning-translation linkRender">{{en_1}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{en_1}}</div>
   </section>
   {{/meaning}}
 
   {{#meaning_2}}
   <section class="gv-section gv-meaning">
-    <div class="gv-meaning-text" id="meaning2">{{meaning_2}}</div>
+    <div class="gv-meaning-text" id="meaning2" data-gv-pronunciation data-gv-pronunciation-conceal>{{meaning_2}}</div>
     <div class="gv-meaning-context">
-      <div id="contextDe2" class="linkRender">{{de_2}}</div>
+      <div id="contextDe2" class="linkRender" data-gv-pronunciation data-gv-pronunciation-conceal>{{de_2}}</div>
     </div>
-    <div class="gv-meaning-translation linkRender">{{en_2}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{en_2}}</div>
   </section>
   {{/meaning_2}}
 
   {{#meaning_3}}
   <section class="gv-section gv-meaning">
-    <div class="gv-meaning-text" id="meaning3">{{meaning_3}}</div>
+    <div class="gv-meaning-text" id="meaning3" data-gv-pronunciation data-gv-pronunciation-conceal>{{meaning_3}}</div>
     <div class="gv-meaning-context">
-      <div id="contextDe3" class="linkRender">{{de_3}}</div>
+      <div id="contextDe3" class="linkRender" data-gv-pronunciation data-gv-pronunciation-conceal>{{de_3}}</div>
     </div>
-    <div class="gv-meaning-translation linkRender">{{en_3}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{en_3}}</div>
   </section>
   {{/meaning_3}}
 
   {{#meaning_4}}
   <section class="gv-section gv-meaning">
-    <div class="gv-meaning-text" id="meaning4">{{meaning_4}}</div>
+    <div class="gv-meaning-text" id="meaning4" data-gv-pronunciation data-gv-pronunciation-conceal>{{meaning_4}}</div>
     <div class="gv-meaning-context">
-      <div id="contextDe4" class="linkRender">{{de_4}}</div>
+      <div id="contextDe4" class="linkRender" data-gv-pronunciation data-gv-pronunciation-conceal>{{de_4}}</div>
     </div>
-    <div class="gv-meaning-translation linkRender">{{en_4}}</div>
+    <div class="gv-meaning-translation linkRender" data-gv-pronunciation>{{en_4}}</div>
   </section>
   {{/meaning_4}}
 
@@ -55,7 +55,7 @@
 
 <script type="module">
   import { initHintReveal } from "./_gv_hintReveal.js";
-  import { wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { stripPronunciationAnnotations, wrapPronunciations } from "./_pronunciationTooltips.js";
   import { renderNoteLinks } from "./_noteLinkRenderer.js";
 
   const reverseCard = typeof adaptiveReverseMount === "undefined"
@@ -64,7 +64,7 @@
   if (reverseCard?.isConnected) {
     const cache = reverseCard.querySelector("#gv-data-cache");
     const readValue = (key) =>
-      cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "";
+      stripPronunciationAnnotations(cache?.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "").trim();
 
     const hideTargetValues = ["word", "base", "variants"].map(readValue);
     renderNoteLinks(reverseCard, [
@@ -90,7 +90,7 @@
       "contextDe4"
     ];
 
-    wrapPronunciations("#contextShuffled, #contextDe2, #contextDe3, #contextDe4");
+    wrapPronunciations(reverseCard.querySelectorAll("[data-gv-pronunciation]"));
 
     // Letters shown per concealed word before the first hint. Use 0 for full concealment.
     const INITIAL_HINT_LETTERS = 1;

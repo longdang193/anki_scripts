@@ -298,7 +298,7 @@
 
     function makeChip(label, id) {
       var chipNode = el('div', { class: 'tf-chip', 'data-id': id, draggable: 'true' }, [
-        el('span', { text: label }),
+        el('span', { text: label, 'data-tf-pronunciation': '' }),
       ]);
 
       chipNode.addEventListener('click', function () {
@@ -366,6 +366,7 @@
     root.appendChild(actions);
 
     if (clozeEl.parentNode) clozeEl.parentNode.insertBefore(root, clozeEl.nextSibling);
+    if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('anki:tf-matching-updated'));
 
     // Re-apply saved placement
     for (var pid in placed) {

@@ -2,6 +2,7 @@
 
 /* Shared base tokens + responsive card defaults */
 @import url("_card-base-shared.css");
+@import url("_tooltip-shared.css");
 
 /* Shared TF matching UI styles */
 @import url("_matching-tf-shared.css");
@@ -205,3 +206,7 @@ body.night_mode :not(pre) > code {
   background-color: #2d2d2d;
   color: #d4d4d4;
 }
+
+/* Keep TF field boundaries without adding layout boxes. */
+section[data-tf-pronunciation],
+div[data-tf-pronunciation]:not(#boolContainer):not(.obsidian-link-field) { display: contents; }

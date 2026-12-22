@@ -62,11 +62,11 @@ assert.match(listeningBack, /initAudioReplay\(\{ selector: "\.gv-context-audio, 
   "VOCAB German backs must replay the first native audio block with key 9");
 
 assert.equal(
-  (reversedBack.match(/<div class="linkRender hide_context">\{\{edit:meaning(?:_\d)?\}\}<\/div>/g) || []).length,
+  (reversedBack.match(/<div class="linkRender hide_context"(?: data-gv-pronunciation)?>\{\{edit:meaning(?:_\d)?\}\}<\/div>/g) || []).length,
   4,
   "VOCAB German WORD_(REVERSE) back must keep rich meaning fields in block containers"
 );
-assert.doesNotMatch(reversedBack, /<span class="linkRender hide_context">\{\{edit:meaning/,
+assert.doesNotMatch(reversedBack, /<span class="linkRender hide_context"(?: data-gv-pronunciation)?>\{\{edit:meaning/,
   "VOCAB German WORD_(REVERSE) back must not wrap rich meaning HTML in span elements"
 );
 

@@ -352,7 +352,7 @@
     });
   }
 
-  function renderAnswer(source, currentClozeNum, values, visibleOccurrenceIndexes) {
+  function renderAnswer(source, currentClozeNum, values, visibleOccurrenceIndexes, stripPronunciation = false) {
     CLOZE_PATTERN.lastIndex = 0;
     let occurrenceIndex = 0;
     let currentOccurrenceOrdinal = 0;
@@ -371,7 +371,12 @@
         : '';
       const answerHTML = values && Number.isInteger(answerIndex) && answer
         ? (() => {
-            const expected = normalizeInputIdentity(stripKeepChars(text));
+            const expectedText = normalizeInputIdentity(stripKeepChars(text));
+            // TF annotations are display-only and not part of an expected typed answer.
+            const expected = stripPronunciation
+              ? expectedText.replace(/\[\(\s*([^\[\]\r\n]+?)\s*\)\]/g,
+                (marker, pronunciation) => pronunciation.trim() ? '' : marker).replace(/\s+/g, ' ').trim()
+              : expectedText;
             const status = answer
               ? answer === expected ? 'correct' : 'incorrect'
               : 'neutral';
@@ -575,7 +580,7 @@
       transitionRequested = true;
       if (requestHostAnswer()) return;
       if (inputMode) {
-        root.innerHTML = renderAnswer(source, currentClozeNum, inputValues, answerOccurrenceIndexes);
+        root.innerHTML = renderAnswer(source, currentClozeNum, inputValues, answerOccurrenceIndexes, profile.id === 'tf');
         root.dataset.clozePhase = 'answer';
         if (reviewTarget) reviewTarget.innerHTML = '';
         clearInputValues(storageKey);
@@ -670,7 +675,8 @@
         answerSource,
         currentClozeNum,
         reviewQuestionSource ? undefined : inputMode ? inputValues : undefined,
-        reviewQuestionSource ? null : answerOccurrenceIndexes
+        reviewQuestionSource ? null : answerOccurrenceIndexes,
+        profile.id === 'tf'
       );
       root.dataset.clozePhase = 'answer';
       if (inputMode) {
@@ -679,7 +685,8 @@
             answerExpectedSource,
             currentClozeNum,
             inputValues,
-            visibleInputOccurrenceIndexes
+            visibleInputOccurrenceIndexes,
+            profile.id === 'tf'
           );
         } else if (reviewTarget) {
           reviewTarget.innerHTML = '';
@@ -695,6 +702,7 @@
       root.innerHTML = renderQuestion(source, occurrences, currentClozeNum, profile, units, state, config);
     }
     updateControls();
+    if (profile.id === 'tf') refreshMermaid();
   }
 
   const api = {

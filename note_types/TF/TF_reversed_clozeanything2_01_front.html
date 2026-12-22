@@ -4,9 +4,9 @@
 <div id="tf-front">
   <div class="clozed-content">
     <div id="cloze" data-card="{{Card}}" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="{{nodeid}}">
-      {{edit:Q}}
+      <section data-tf-pronunciation>{{edit:Q}}</section>
       <hr>
-      {{edit:A}}
+      <section data-tf-pronunciation>{{edit:A}}</section>
     </div>
     {{#Q_AUDIO}}
     <span id="q-audio" class="tf-audio-container linkRender">{{Q_AUDIO}}</span>
@@ -79,3 +79,7 @@
 </script>
 
 <script defer src="_mermaidRenderer_v2.js"></script>
+<script type="module">
+  import { initTfPronunciationTooltips } from "./_tfPronunciationTooltips.js";
+  initTfPronunciationTooltips();
+</script>

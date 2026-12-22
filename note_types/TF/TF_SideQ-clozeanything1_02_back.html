@@ -16,19 +16,19 @@
 
   <hr>
 
-  <div id="boolContainer">{{edit:side_A}}</div>
+  <div id="boolContainer" data-tf-pronunciation>{{edit:side_A}}</div>
 </div>
 
 
 <script defer src="_tfAnswerColor.js"></script>
 
 {{#Obsidian_Link}}
-<div class="obsidian-link-field">{{Obsidian_Link}}</div>
+<div class="obsidian-link-field" data-tf-pronunciation>{{Obsidian_Link}}</div>
 {{/Obsidian_Link}}
 
 <hr>
 
-{{edit:E}}
+<div data-tf-pronunciation>{{edit:E}}</div>
 
 
 {{#wave}}
@@ -85,3 +85,7 @@
 {{/wave}}
 
 <script defer src="_mermaidRenderer_v2.js"></script>
+<script type="module">
+  import { initTfPronunciationTooltips } from "./_tfPronunciationTooltips.js";
+  initTfPronunciationTooltips();
+</script>

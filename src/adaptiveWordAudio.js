@@ -26,6 +26,10 @@ function content(node) {
   if (!node) return "";
   const copy = node.cloneNode(true);
   copy.querySelectorAll("script, style, template").forEach(element => element.remove());
+  // The offline index hashes raw note fields, not display-only decorations.
+  copy.querySelectorAll(".pronunciation-tooltip[data-pronunciation-source]").forEach(tooltip => {
+    tooltip.replaceWith(tooltip.dataset.pronunciationSource);
+  });
   return copy.textContent.normalize("NFC").replace(/[\s\u0085]+/g, " ").trim();
 }
 

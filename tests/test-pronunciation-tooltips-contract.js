@@ -7,9 +7,9 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const sourcePath = path.join(rootDir, "src", "pronunciationTooltips.js");
 const source = fs.readFileSync(sourcePath, "utf8");
 
-assert.match(source, /getTextNodes\(element\)/,
-  "tooltip conversion must inspect text nodes inside each root");
-assert.match(source, /document\.createRange\(\)/,
+assert.match(source, /textRuns\(root\)/,
+  "tooltip conversion must inspect text nodes inside bounded text runs of each root");
+assert.match(source, /doc\.createRange\(\)/,
   "tooltip conversion must support markers split across inline elements");
 assert.match(source, /range\.deleteContents\(\)/,
   "tooltip conversion must remove the complete marker range");

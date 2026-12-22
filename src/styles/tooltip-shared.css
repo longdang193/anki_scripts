@@ -63,9 +63,15 @@ lifecycle:
   border-color: var(--shared-color-tooltip-bg, #333) transparent transparent transparent;
 }
 
-.pronunciation-tooltip:hover .tooltiptext {
+.pronunciation-tooltip:hover .tooltiptext,
+.pronunciation-tooltip:focus .tooltiptext {
   visibility: visible;
   opacity: 1;
+}
+
+.pronunciation-tooltip:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
 }
 
 /*
