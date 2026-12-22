@@ -119,12 +119,6 @@
     color: white;
 }
 
-
-table th, table td {
-    border: 0.5px dashed; /* Border for table cells */
-		padding: 5px; /* Space inside cells */
-}
-
 /* Base styles for <pre> and <code> */
 pre, code {
     font-family: 'Consolas', monospace;
@@ -179,14 +173,6 @@ body.night_mode .card input.ftb {
   background-color: #2a2a2a;
   color: #e6e6e6;
   border-color: #555;
-}
-
-body.nightMode table th,
-body.nightMode table td,
-body.night_mode table th,
-body.night_mode table td {
-  border-color: #555;
-  color: #e6e6e6;
 }
 
 body.nightMode pre,

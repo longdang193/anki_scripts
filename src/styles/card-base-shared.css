@@ -35,6 +35,8 @@ lifecycle:
   --shared-color-bold: #0099ff;
   --shared-color-tooltip-bg: #333;
   --shared-color-tooltip-text: #fff;
+  --shared-table-border: #aeb4b9;
+  --shared-table-header: rgba(0, 0, 0, 0.05);
 
   /* Tint only the underline of non-current clozes on answer cards. */
   --cloze-other-underline-color: rgba(255, 204, 0, .4);
@@ -88,6 +90,8 @@ lifecycle:
 /* Base night mode styles */
 .nightMode,
 .night_mode {
+  --shared-table-border: #737373;
+  --shared-table-header: rgba(255, 255, 255, 0.08);
   background-color: var(--shared-night-bg);
   color: var(--shared-night-text);
 }
@@ -96,6 +100,27 @@ lifecycle:
 .night_mode .card {
   background-color: var(--shared-night-bg);
   color: var(--shared-night-text);
+}
+
+/* Tables embedded in note fields: a single quiet grid, shared by every model. */
+.card table {
+  border-collapse: collapse;
+  max-width: 100%;
+  margin: 0.5em auto;
+  text-align: left;
+}
+
+.card table th,
+.card table td {
+  border: 1px solid var(--shared-table-border);
+  padding: 4px 8px;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.card table th {
+  background-color: var(--shared-table-header);
 }
 
 /* Common utility classes */
