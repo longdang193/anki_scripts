@@ -240,6 +240,7 @@
 <script type="module">
   import { boldMatchingContext } from "./_contextHighlighter.js";
   import { stripPronunciationAnnotations, wrapPronunciations } from "./_pronunciationTooltips.js";
+  import { renderNoteLinks } from "./_noteLinkRenderer.js";
   import { initAudioReplay } from "./_audioReplay.js";
   import { applySeparators } from "./_separators.js";
 
@@ -255,6 +256,8 @@
     variants: readValue("variants")
   };
 
+  // Resolve link markers before other decorators split their text nodes.
+  renderNoteLinks(document, [".linkRender"]);
   boldMatchingContext(data);
   wrapPronunciations("[data-gv-pronunciation]");
   applySeparators({
@@ -325,10 +328,7 @@
   };
 
   decorateArticles();
-</script>
 
-<script type="module">
-  import { renderNoteLinks } from "./_noteLinkRenderer.js";
   document.querySelectorAll(".gv-gender-band").forEach((el) => {
     el.dataset.gender = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, "");
   });
@@ -337,7 +337,7 @@
     const cache = document.querySelector("#gv-data-cache");
     const wordRaw =
       cache?.querySelector('[data-key="word"]')?.textContent || "";
-    const word = stripPronunciationAnnotations(wordRaw.replace(/\s*\(.*?\)\s*/g, "").trim()).trim();
+    const word = stripPronunciationAnnotations(wordRaw).replace(/\s*\(.*?\)\s*/g, "").trim();
     const frame = document.getElementById("gv-dictionary-frame");
     const iframe = document.getElementById("gv-dictionary-iframe");
     if (!word || !frame || !iframe) return;
@@ -359,7 +359,6 @@
     });
   })();
 
-  renderNoteLinks(document, [".linkRender"]);
 </script>
 
 <hr>
