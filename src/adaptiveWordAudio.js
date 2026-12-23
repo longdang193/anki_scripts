@@ -179,38 +179,50 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
   });
   button.hidden = false;
 
-  let current = null;
+  // Keep one lazy player for this question. Release the media resource when
+  // a playlist ends, but retain the element for the next explicit replay.
+  let player = null;
+  let playing = false;
   let generation = 0;
   let lastReplay = -Infinity;
 
   function stop() {
     generation++;
-    if (current) {
-      current.onended = null;
-      current.onerror = null;
-      current.pause();
-      current.removeAttribute("src");
-      current.load();
-    }
-    current = null;
+    if (!player || !playing) return;
+    playing = false;
+    player.onended = null;
+    player.onerror = null;
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
   }
 
   function playTracks(clips) {
     if (!isForward()) return;
     stop();
     const token = generation;
-    const audio = new Audio();
-    current = audio;
+    const audio = player ??= new Audio();
+    playing = true;
     let index = 0;
+    const active = () => generation === token && isForward();
     const playCurrent = () => {
-      if (token !== generation || !isForward() || index >= clips.length) return;
+      if (!active()) return;
+      if (index >= clips.length) {
+        stop();
+        return;
+      }
       // Only local basenames are allowed, even if a note contains stale data.
       audio.src = "./" + encodeURIComponent(clips[index]);
-      audio.play()?.catch(() => {
-        // A gesture-required client can still use the button or shortcut.
+      const clipIndex = index;
+      audio.play()?.catch(error => {
+        // If a gesture is required, release the media; the button or shortcut
+        // can start a fresh playlist. Ignore a superseded play promise.
+        // Media failures still advance via onerror as before.
+        if (error?.name === "NotAllowedError" && active() && index === clipIndex) stop();
       });
     };
     const advance = () => {
+      if (!active()) return;
       index++;
       playCurrent();
     };
@@ -239,6 +251,7 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
     controls.forEach(([control, handler]) => control.removeEventListener("click", handler));
     document.removeEventListener("keydown", onKey);
     stop();
+    player = null;
   }
 
   document.addEventListener("keydown", onKey, { passive: false });

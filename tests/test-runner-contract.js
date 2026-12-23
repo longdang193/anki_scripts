@@ -107,26 +107,10 @@ const runnerSource = fs.readFileSync(path.join(rootDir, "tests", "run-all-tests.
 assert.match(runnerSource, /const rootDir = path\.resolve\(__dirname, ['"]\.\.['"]\);/);
 assert.match(runnerSource, /cwd: rootDir/);
 
-const previousCwd = process.cwd();
+// Exercise the real aggregate runner from an unrelated directory with small
+// sentinel suites. Recursing into the entire repository merely to check cwd
+// doubled the test workload and imposed a brittle two-minute ceiling.
 const unrelatedDir = fs.mkdtempSync(path.join(os.tmpdir(), "anki-runner-cwd-"));
-if (!process.env.ANKI_RUNNER_SKIP_CWD_CHECK) {
-  try {
-    process.chdir(unrelatedDir);
-    const aggregateResult = await runChildProcess({
-      command: process.execPath,
-      args: [path.join(rootDir, "tests", "run-all-tests.js")],
-      cwd: unrelatedDir,
-      env: { ...process.env, ANKI_RUNNER_SKIP_CWD_CHECK: "1" },
-      timeoutMs: 120000,
-      stdio: "ignore",
-    });
-    assert.equal(aggregateResult.ok, true);
-  } finally {
-    process.chdir(previousCwd);
-  }
-}
-fs.rmSync(unrelatedDir, { recursive: true, force: true });
-
 const skipFixture = fs.mkdtempSync(path.join(os.tmpdir(), "anki-runner-skip-"));
 try {
   const fixtures = path.join(skipFixture, "tests");
@@ -136,17 +120,29 @@ try {
     fs.copyFileSync(path.join(rootDir, "tests", file), path.join(fixtures, file));
   }
   fs.writeFileSync(path.join(fixtures, "test-optional.js"), "process.exit(" + SKIPPED_TEST_EXIT_CODE + ");");
-  fs.writeFileSync(path.join(fixtures, "test_smoke.py"), "import unittest\nclass Smoke(unittest.TestCase):\n    def test_runs(self): pass\n");
+  fs.writeFileSync(path.join(fixtures, "test-cwd.js"), [
+    'import assert from "node:assert/strict";',
+    'import path from "node:path";',
+    'import { fileURLToPath } from "node:url";',
+    'assert.equal(process.cwd(), path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));',
+  ].join("\n"));
+  fs.writeFileSync(path.join(fixtures, "test_smoke.py"), [
+    "import pathlib, unittest",
+    "class Smoke(unittest.TestCase):",
+    "    def test_runs(self): self.assertEqual(pathlib.Path.cwd(), pathlib.Path(__file__).resolve().parent.parent)",
+  ].join("\n"));
   const output = execFileSync(process.execPath, [path.join(fixtures, "run-all-tests.js")], {
+    cwd: unrelatedDir,
     encoding: "utf8",
     timeout: 10000,
   });
-  assert.match(output, /Passed: 1/); // Only Python discovery ran and passed.
+  assert.match(output, /Passed: 2/); // Both JS and Python cwd checks passed.
   assert.match(output, /Failed: 0/);
   assert.match(output, /Skipped: 1/);
-  assert.match(output, /Total:\s+2/);
+  assert.match(output, /Total:\s+3/);
 } finally {
   fs.rmSync(skipFixture, { recursive: true, force: true });
+  fs.rmSync(unrelatedDir, { recursive: true, force: true });
 }
 
 const spawnResult = await runChildProcess({

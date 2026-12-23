@@ -235,7 +235,7 @@ class AudioIndexWatcher:
                 recent = self.call("findNotes", query=f'note:"{MODEL}" edited:1')
                 if not isinstance(recent, list) or any(type(nid) is not int for nid in recent):
                     raise ValueError("Invalid recent-note search")
-                changed_candidates = sorted((ids & set(recent)) | (ids - set(self.rows)))
+                changed_candidates = sorted(ids.intersection(recent) | (ids - self.rows.keys()))
             except Exception:
                 changed_candidates = note_ids
             try:
@@ -249,14 +249,24 @@ class AudioIndexWatcher:
         audit = self.last_audit is None or now - self.last_audit >= audit_interval
         read_ids = [nid for nid in note_ids if audit or nid not in self.rows or
                     (nid in mods and self.mod_times.get(nid) != mods[nid])]
-        changed = audit or bool(read_ids) or ids != set(self.rows)
+        changed = audit or bool(read_ids) or ids != self.rows.keys()
         if not changed:
             return {"scanned": 0, "indexed": self.counts[0], "ambiguous": self.counts[1], "media_updated": 0}
 
         # Stage a fresh snapshot; partial/error responses never replace the last index.
-        rows = {nid: row for nid, row in self.rows.items() if nid in ids}
-        rows.update(read_note_rows(self.call, read_ids))
-        payload, indexed, ambiguous = encode_index(rows.values())
+        fresh_rows = read_note_rows(self.call, read_ids)
+        # Unrelated field/tag edits and unchanged audits do not change the
+        # indexed identity or clips. Keep the existing serialized snapshot;
+        # audits still verify the media file itself below.
+        if (self.payload is None or ids != self.rows.keys() or
+                any(row != self.rows[nid] for nid, row in fresh_rows.items())):
+            rows = {nid: row for nid, row in self.rows.items() if nid in ids}
+            rows.update(fresh_rows)
+            payload, indexed, ambiguous = encode_index(rows.values())
+        else:
+            rows = self.rows
+            payload = self.payload
+            indexed, ambiguous = self.counts
         # Check the on-disk index again on an audit even if our snapshot is unchanged.
         updated = (audit or payload != self.payload) and write_index(self.call, payload, profile=profile)
         if self.call("getActiveProfile") != profile:

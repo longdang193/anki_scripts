@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 import unittest
+from unittest.mock import patch
 
 from tools import sync_adaptive_word_audio as sync
 
@@ -285,3 +286,29 @@ class AudioIndexWatcherTests(unittest.TestCase):
         self.assertEqual(watcher.refresh(now=60)["scanned"], 1)
         self.assertEqual([p["notes"] for a, p in collection.calls if a == "notesModTime"], [[4]])
         self.assertEqual([p["notes"] for a, p in collection.calls if a == "notesInfo"], [[4]])
+
+    def test_unrelated_edit_and_unchanged_audit_reuse_serialized_index(self):
+        collection = FakeCollection([note(1), note(2)])
+        watcher = sync.AudioIndexWatcher(collection)
+        watcher.refresh(now=0)
+        original = collection.media[sync.INDEX_FILE]
+        # A note modification may be a change to an unrelated field or tag.
+        collection.notes[0]["fields"].update(note_fields(meaning_2="unrelated"))
+        collection.mods[1] = 2
+        with patch.object(sync, "encode_index", wraps=sync.encode_index) as encode:
+            counts = watcher.refresh(now=30)
+            self.assertEqual((counts["scanned"], counts["media_updated"]), (1, 0))
+            self.assertEqual(encode.call_count, 0)
+            self.assertEqual(watcher.refresh(now=60)["scanned"], 0)
+            # A full audit must still check and repair a damaged media file.
+            collection.media[sync.INDEX_FILE] = "damaged"
+            counts = watcher.refresh(now=sync.WATCH_AUDIT_SECONDS)
+            self.assertEqual((counts["scanned"], counts["media_updated"]), (2, 1))
+            self.assertEqual(encode.call_count, 0)
+        self.assertEqual(collection.media[sync.INDEX_FILE], original)
+        # A real audio change must still invalidate the serialized snapshot.
+        collection.notes[0]["fields"]["word_audio"]["value"] = "[sound:changed.mp3]"
+        collection.mods[1] = 3
+        with patch.object(sync, "encode_index", wraps=sync.encode_index) as encode:
+            self.assertEqual(watcher.refresh(now=sync.WATCH_AUDIT_SECONDS + 30)["ambiguous"], 1)
+            self.assertEqual(encode.call_count, 1)
