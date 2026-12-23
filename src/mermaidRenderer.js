@@ -753,7 +753,7 @@
 
   async function renderMermaidBlocks() {
     const codeBlocks = [...document.querySelectorAll(selector)].filter(code =>
-      !code.closest('[data-cloze-profile="langcloze"]:not([data-langcloze-ready])') &&
+      !code.closest('[data-cloze-profile="langcloze"]:not([data-langcloze-prepared]):not([data-langcloze-ready])') &&
       !code.hasAttribute('data-langcloze-diagram-failed'));
     if (!codeBlocks.length) return;
 

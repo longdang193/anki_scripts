@@ -339,6 +339,126 @@ try {
     await desk.locator("[data-langcloze-hint]").dispatchEvent("keydown",{key:"8",code:"Digit8"});
     await desk.waitForFunction(count=>document.querySelectorAll("#cloze .blurred-rest").length<count,before);
   }
+  // Native-like warm reviewer: the first missing-bridge lookup can time
+  // out, but subsequent cards must not pay that timeout again.
+  const startup=await desktop.newPage();
+  startup.on("pageerror",e=>errors.push(String(e)));
+  await startup.goto(base);
+  await startup.evaluate(()=>{
+    let timers=0;
+    const original=window.setTimeout.bind(window);
+    window.setTimeout=(callback,delay,...args)=>{
+      if(delay===850) timers++;
+      return original(callback,delay,...args);
+    };
+    window.lookupTimers=()=>timers;
+    window.mountMeasured=html=>{
+      const start=performance.now();window.measurement={};
+      _showQuestion(html);
+      const root=document.querySelector("[data-langcloze-front]");
+      const observe=()=>{
+        if(!root.isConnected) {observer.disconnect();return}
+        if(!root.hidden&&window.measurement.visible===undefined) window.measurement.visible=performance.now()-start;
+        if(root.dataset.langclozeReady&&window.measurement.ready===undefined){
+          window.measurement.ready=performance.now()-start;observer.disconnect();
+        }
+      };
+      const observer=new MutationObserver(observe);
+      observer.observe(root,{attributes:true});observe();
+    };
+  });
+  const startCard=(html)=>startup.evaluate(value=>mountMeasured(value),html);
+  const ready=()=>startup.locator("[data-langcloze-front][data-langcloze-ready]").waitFor({state:"visible"});
+  const hiddenLetters=()=>startup.locator("#cloze .blurred-rest").allTextContents().then(x=>x.join(""));
+  await startCard(card(1,"Ich lerne Deutsch"));
+  await ready();
+  assert.equal(await hiddenLetters(),"Deutsch");
+  assert.equal(await startup.evaluate(()=>lookupTimers()),1);
+  const firstTiming=await startup.evaluate(()=>measurement);
+  assert.ok(firstTiming.visible<=firstTiming.ready);
+  await startCard(card(1,"Ich lerne Deutsch"));
+  await ready();
+  assert.equal(await hiddenLetters(),"Deutsch");
+  assert.equal(await startup.evaluate(()=>lookupTimers()),1,"no second absent-bridge timeout");
+  const warmTiming=await startup.evaluate(()=>measurement);
+  console.log("Langcloze missing-hook timings (visible/settled ms)",firstTiming,warmTiming);
+
+  // A true late bridge invalidates the absent-bridge observation. Keep a
+  // fully concealed prompt visible while its actual interval remains pending.
+  await startup.evaluate(()=>{
+    window.gvAdaptiveWordDesktopPending={};
+    setTimeout(()=>{
+      window.gvAdaptiveWordDesktop={read:()=>new Promise(resolve=>{window.releaseInterval=resolve})};
+      delete window.gvAdaptiveWordDesktopPending;
+    },60);
+  });
+  await startCard(card(1,"Ich <b>lerne</b> <i>Deutsch</i>)) und ((c1::Wir lesen Bücher"));
+  await startup.locator("[data-langcloze-front][data-langcloze-visible]").waitFor({state:"visible"});
+  await startup.waitForFunction(()=>typeof window.releaseInterval==="function");
+  assert.equal(await startup.locator("[data-langcloze-front][data-langcloze-ready]").count(),0);
+  assert.equal(await hiddenLetters(),"lerneDeutschlesenBücher");
+  assert.ok(await startup.locator("[data-langcloze-hint]").isDisabled());
+  await startup.locator("#cloze b").evaluate(node=>window.retainedPendingBold=node);
+  await startup.evaluate(()=>releaseInterval(2));
+  await ready();
+  assert.equal(await hiddenLetters(),"DeutschBücher","settle one selected word per occurrence");
+  assert.ok(await startup.locator("#cloze b").evaluate(node=>node===window.retainedPendingBold));
+  assert.ok(await startup.locator("[data-langcloze-hint]").isEnabled());
+
+  // If the next keyboard owner is registered while the prior prompt is
+  // still mounted and preparing, the prior interval must not steal it back.
+  await startup.evaluate(()=>{
+    window.releaseInterval=null;
+    window.gvAdaptiveWordDesktop={read:()=>new Promise(resolve=>{window.releaseInterval=resolve})};
+  });
+  await startCard(card(1,"Ich lerne Deutsch"));
+  await startup.locator("[data-langcloze-front][data-langcloze-visible]").waitFor({state:"visible"});
+  await startup.evaluate(async()=>{
+    const {bindHintRevealShortcut}=await import("/_gv_hintReveal.js");
+    window.nextOwnerCalls=0;
+    window.disposeNextOwner=bindHintRevealShortcut(()=>window.nextOwnerCalls++,"8",()=>true);
+    releaseInterval(2);
+  });
+  await ready();
+  await startup.locator("[data-langcloze-hint]").dispatchEvent("keydown",{key:"8",code:"Digit8"});
+  await startup.waitForFunction(()=>window.nextOwnerCalls===1);
+  assert.equal(await hiddenLetters(),"Deutsch");
+  await startup.evaluate(()=>disposeNextOwner());
+
+  // A diagram may render while the interval is pending, but it must start
+  // fully concealed and settle without creating a new SVG or exposing text.
+  await startup.evaluate(()=>{
+    window.releaseInterval=null;
+    window.gvAdaptiveWordDesktop={read:()=>new Promise(resolve=>{window.releaseInterval=resolve})};
+    window.mermaid={initialize(){},async render(_id,source){
+      const marker=source.match(/\u2060[\u2061\u2062]+\u2060/)?.[0];
+      return {svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80"><foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml">'+marker+'Ich lerne Deutsch'+marker+'</div></foreignObject></svg>'}
+    }};
+  });
+  await startCard(card(1,"unused").replace("((c1::unused))",'<pre><code class="language-mermaid">flowchart TD\n A["((c1::Ich lerne Deutsch))"]</code></pre>'));
+  const earlySvg=startup.locator("#cloze .mermaid svg");
+  await earlySvg.waitFor({state:"visible"});
+  assert.equal(await startup.locator("[data-langcloze-front][data-langcloze-ready]").count(),0);
+  assert.equal(await hiddenLetters(),"lerneDeutsch");
+  await earlySvg.evaluate(node=>window.retainedPendingSvg=node);
+  await startup.evaluate(()=>releaseInterval(14));
+  await ready();
+  assert.equal(await hiddenLetters(),"erneeutsch");
+  assert.ok(await earlySvg.evaluate(node=>node===window.retainedPendingSvg));
+
+  // Custom thresholds change only the concealment, never the review interval.
+  const custom=card(1,"Ich lerne Deutsch").replace('data-langcloze-first-character-from-days="14"','data-langcloze-first-character-from-days="7"').replace('data-langcloze-full-from-days="32"','data-langcloze-full-from-days="21"');
+  for(const [d,stage,letters] of [[6,"limited","Deutsch"],[7,"initial","erneeutsch"],[20,"initial","erneeutsch"],[21,"full","lerneDeutsch"]]){
+    await startup.evaluate(value=>{window.gvAdaptiveWordDesktop={read:()=>Promise.resolve(value)}},d);
+    await startCard(custom);await ready();
+    assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),stage);
+    assert.equal(await hiddenLetters(),letters);
+  }
+  await startup.evaluate(()=>{window.gvAdaptiveWordDesktop={read:()=>Promise.resolve(14)}});
+  await startCard(custom.replace('data-langcloze-first-character-from-days="7"','data-langcloze-first-character-from-days="25"'));
+  await ready();
+  assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),"initial","invalid thresholds use the original defaults");
+  await startup.close();
   assert.deepEqual(errors,[]);
   await desktop.close();
   await context.close();

@@ -27,6 +27,40 @@ New cards, learning/relearning, missing or incompatible reviewer interval
 data fall back to the earliest stage. The first-character stage starts on
 day 14. Separate occurrences of the same cloze number count independently.
 
+### Change the stage cutoffs
+
+Edit the two attributes at the top of a Langcloze reversed Front Template:
+
+    data-langcloze-first-character-from-days="14"
+    data-langcloze-full-from-days="32"
+
+For example, 7 and 21 give the limited stage through day 6, first-character
+from 7 through 20, and full concealment from day 21. Use quoted integers
+where 0 <= first-character < full. Invalid runtime settings use the original
+defaults and log a warning. These control the layout only; they never change
+Anki's actual schedule or FSRS. The shared Git front fragment sets the defaults
+for all five cards on creation; edit a live front to customize that card.
+The setup dry-run and update preserve valid installed cutoffs, and stop
+before writing if an installed cutoff is malformed. Older templates without
+cutoffs receive the defaults.
+
+### Preparation and fallback latency
+
+The prompt is prepared independently of the interval lookup. When a lookup
+is genuinely pending, the visible prompt initially conceals every eligible
+word, without exposing extra clues for a mature card. The hint button stays
+disabled until the actual interval is known. The selected stage is then
+applied to the existing letter nodes; the field, waveform and diagram are
+not recreated. If Desktop has no scheduling hook after the first bounded
+lookup, subsequent cards use the earliest stage immediately rather than
+repeating the 850 ms timeout. A late/pending hook is checked on every
+question; it can recover within the same reviewer. If an interval is
+unavailable, the hint button's tooltip and reviewer console explain the
+fallback. Reopen the reviewer after installing/changing the scheduling hook.
+
+For correct adaptive stages on Desktop you still need the existing WORD
+Custom Scheduling hook. Fast fallback cannot infer a missing interval.
+
 The existing WORD blur renderer, exclusion-list loader and 8px blur styling
 are reused. Tap one blurred letter or use **Show Hint (8)** to reveal the next
 letter in each still-hidden word. Hint steps preserve manual reveals and
@@ -77,7 +111,8 @@ If already installed, no additional script is necessary. It reads current
 review state, matches the question ticket, and does not change scheduling.
 AnkiDroid uses its built-in JavaScript API and needs no Desktop hook. Sync
 media and note types to mobile after installation. Native AnkiDroid still
-needs device verification; unsupported clients use the easiest stage.
+needs device verification; unsupported clients use the easiest stage. If
+Desktop always stays in the limited stage, check that the hook is installed.
 
 Print an exact front template offline if needed:
 

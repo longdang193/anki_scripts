@@ -119,6 +119,61 @@ class SetupNoteTypesTests(unittest.TestCase):
         self.assertEqual(fake.templates["WORD"]["Front"], local)
         self.assertEqual(fake.templates["WORD_(REVERSE)"], canonical["WORD_(REVERSE)"])
 
+    def langcloze_fixture(self):
+        config = setup_note_types.load_note_type_config()["langcloze"]
+        _, canonical = setup_note_types.prepare_templates(config)
+        fake = FakeAnki()
+        fake.fields = [field["name"] for field in config["fields"]]
+        fake.templates = copy.deepcopy(canonical)
+        fake.styling = setup_note_types.prepare_styling(config)
+        return config, canonical, fake
+
+    def test_existing_langcloze_settings_survive_setup_and_noop(self):
+        config, canonical, fake = self.langcloze_fixture()
+        name = "langcloze_reversed_clozeanything1"
+        local = canonical[name]["Front"].replace(
+            'data-langcloze-first-character-from-days="14"', 'data-langcloze-first-character-from-days="7"'
+        ).replace('data-langcloze-full-from-days="32"', 'data-langcloze-full-from-days="21"')
+        fake.templates[name]["Front"] = local + "\n<!-- outdated -->"
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+            setup_note_types.update_note_type(config)
+        self.assertEqual(fake.update_attempts, 1)
+        self.assertEqual(fake.templates[name]["Front"], local)
+        self.assertEqual(fake.templates["langcloze_reversed_clozeanything2"], canonical["langcloze_reversed_clozeanything2"])
+
+    def test_legacy_langcloze_front_uses_defaults_when_thresholds_absent(self):
+        config, canonical, fake = self.langcloze_fixture()
+        name = "langcloze_reversed_clozeanything1"
+        fake.templates[name]["Front"] = canonical[name]["Front"].replace(
+            'data-langcloze-first-character-from-days="14" data-langcloze-full-from-days="32"', ""
+        )
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+        self.assertEqual(fake.templates[name], canonical[name])
+
+    def test_bad_langcloze_settings_abort_before_any_mutation(self):
+        for replacement in [
+            'data-langcloze-first-character-from-days="32"',
+            'data-langcloze-first-character-from-days="-1"',
+            'data-langcloze-first-character-from-days="1.5"',
+            'data-langcloze-first-character-from-days="abc"',
+            'data-langcloze-first-character-from-days="14" data-langcloze-first-character-from-days="21"',
+            "",
+        ]:
+            with self.subTest(replacement=replacement):
+                config, canonical, fake = self.langcloze_fixture()
+                name = "langcloze_reversed_clozeanything1"
+                fake.templates[name]["Front"] = canonical[name]["Front"].replace(
+                    'data-langcloze-first-character-from-days="14"', replacement
+                )
+                fake.fields.pop()
+                with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+                    with self.assertRaisesRegex(ValueError, "Langcloze interval thresholds"):
+                        setup_note_types.update_note_type(config)
+                self.assertEqual([call.args[0] for call in api.call_args_list],
+                                 ["modelFieldNames", "modelTemplates", "modelStyling"])
+
     def test_bad_word_settings_abort_before_any_mutation(self):
         for replacement in [
             "const REVERSE_AFTER_DAYS = getPreference();",
