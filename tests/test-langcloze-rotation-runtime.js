@@ -56,18 +56,22 @@ try {
     window.storageReads=0;
     Object.defineProperty(window,"localStorage",{get(){window.storageReads++;throw new Error("disabled in AnkiDroid");}});
   });
-  let html="", omitRanks=false;
+  let html="", omitRanks=false, rankRequests=0, slowRanks=false;
   async function routePage(route){
     const pathname=new URL(route.request().url()).pathname;
     if(pathname==="/")return route.fulfill({contentType:"text/html; charset=utf-8",body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><main id="host">${html}</main>`});
-    if(omitRanks&&pathname==="/_langclozeFrequencyDe.js")return route.fulfill({status:404});
+    if(pathname==="/_langclozeFrequencyDe.js") {
+      rankRequests++;
+      if (omitRanks) return route.fulfill({status:404});
+      if (slowRanks) await new Promise(resolve=>setTimeout(resolve,350));
+    }
     if(!assets.has(pathname))return route.fulfill({status:404});
     return route.fulfill({contentType:pathname.endsWith(".js")?"text/javascript":pathname.endsWith(".css")?"text/css":"text/plain",body:await read(assets.get(pathname))});
   }
   await mobile.route(base+"/**",routePage);
   const page=await mobile.newPage();
-  async function show(reps,days=2,question=prompt(text)){
-    html=`<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:"123"}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:${days}}} async ankiGetCardReps(){return {success:true,value:${reps}}}};</script>`+question;
+  async function show(reps,days=2,question=prompt(text),slowReps=false){
+    html=`<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:"123"}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:${days}}} async ankiGetCardReps(){window.repsRequests=(window.repsRequests||0)+1;${slowReps?"await new Promise(r=>setTimeout(r,2000));":""}return {success:true,value:${reps}}}};</script>`+question;
     await page.goto(base);
     await page.locator(root+"[data-langcloze-ready]").waitFor({state:"visible"});
   }
@@ -82,12 +86,27 @@ try {
     assert.equal(await page.locator("#cloze i").count(),1);
     assert.equal(await page.locator("#cloze .cloze-anything-other .blurred-rest").count(),0);
   }
+  const advanced = [];
   for(const days of [14,32]){
-    await show(3,days);
+    rankRequests=0;
+    const start=performance.now();
+    await show(3,days,prompt(text),true);
+    const elapsedMs=Math.round(performance.now()-start);
+    const measurement = await page.evaluate(() => ({ reps:window.repsRequests||0 }));
+    advanced.push({ days, ...measurement, rankRequests, elapsedMs });
     assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),days===14?"initial":"full");
     assert.equal((await selected(page)).length,5);
     assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),null);
   }
+  console.log("Advanced-stage unnecessary requests:", JSON.stringify(advanced));
+  // Stage gating respects the card's configurable cutoff, not a hardcoded day.
+  rankRequests=0;
+  await show(2,14,prompt(text).replace('data-langcloze-first-character-from-days="14"','data-langcloze-first-character-from-days="20"'));
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"limited");
+  assert.deepEqual((await selected(page)).sort(),expected(2).sort());
+  assert.equal(await page.evaluate(()=>window.repsRequests),1);
+  assert.equal(rankRequests,1);
+
   // A native first-question API can appear after the prompt is mounted. No
   // storage or wrong-stage choice should be made before the bounded retry.
   html='<script>globalThis.installLateApi=()=>{let calls=0;globalThis.AnkiDroidJS=class{async ankiGetCardId(){return ++calls===1?{success:false}:{success:true,value:"123"}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:2}} async ankiGetCardReps(){return {success:true,value:3}}}};</script>'+prompt(text);
@@ -116,6 +135,33 @@ try {
   await show(1);
   assert.deepEqual((await selected(page)).sort(),[...limitedWords(words,1)].map(w=>w.text).sort());
   omitRanks=false;
+  // A slow but valid corpus must not block the first prompt or poison the
+  // reviewer cache for every later card in the same JavaScript realm.
+  slowRanks=true;
+  await show(1);
+  assert.deepEqual((await selected(page)).sort(),[...limitedWords(words,1)].map(w=>w.text).sort());
+  await page.waitForTimeout(500);
+  const lateRanks=await page.evaluate(async()=>{
+    const {loadFrequencyRanks}=await import("/_langclozeRotation.js");
+    return (await loadFrequencyRanks()).size;
+  });
+  console.log("Late corpus size:",lateRanks);
+  assert.equal(lateRanks,20000,"successful late load should serve future questions");
+  // Keep the same WebView realm; manually mount the next real template as
+  // the reviewer does. The original prompt must keep its frozen selection.
+  assert.deepEqual((await selected(page)).sort(),[...limitedWords(words,1)].map(w=>w.text).sort());
+  const requestsBefore=rankRequests;
+  await page.evaluate(async question=>{
+    document.getElementById("host").innerHTML=question;
+    AnkiDroidJS.prototype.ankiGetCardReps=async()=>({success:true,value:2});
+    const {initLangcloze}=await import("/_langcloze.js");
+    await initLangcloze(document.querySelector("[data-langcloze-front]"));
+  },prompt(text));
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),"2");
+  assert.deepEqual((await selected(page)).sort(),expected(2).sort());
+  assert.equal(rankRequests,requestsBefore,"late successful import should be reused without request");
+  for(const result of advanced){ assert.equal(result.reps,0); assert.equal(result.rankRequests,0); }
+  slowRanks=false;
   // If even the repetition API is unavailable, the in-session fallback is
   // safe when localStorage throws, and committing twice does not skip a round.
   const fallback=await page.evaluate(async()=>{
@@ -140,8 +186,9 @@ try {
     assert.deepEqual((await selected(desk)).sort(),expected(round).sort());
   }
   // A settled initial/full prompt never advances the limited-stage counter.
-  html=html.replace("read:()=>2","read:()=>32");await desk.goto(base);
+  html=html.replace("read:()=>2","read:()=>32");rankRequests=0;await desk.goto(base);
   await desk.locator(root+"[data-langcloze-ready]").waitFor();
+  assert.equal(rankRequests,0,"desktop advanced questions also skip the corpus");
   html=html.replace("read:()=>32","read:()=>2");await desk.goto(base);
   await desk.locator(root+"[data-langcloze-ready]").waitFor();
   assert.equal(await desk.locator(root).getAttribute("data-langcloze-round"),"3");
