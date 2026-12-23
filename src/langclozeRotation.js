@@ -1,0 +1,95 @@
+// Balanced rotation for the limited stage. No scheduling mutation or per-word
+// grading; the cyclic order gives each occurrence equal coverage over time.
+const EMPTY_RANKS = new Map();
+const STORAGE_PREFIX = "langcloze-rotation-v1:";
+const BUCKET_SIZE = 64;
+const memoryBuckets = new Map();
+let ranksPromise;
+
+export function loadFrequencyRanks() {
+  if (!ranksPromise) {
+    // Optional media: a missing/slow frequency asset must not block a card.
+    let timer;
+    ranksPromise = Promise.race([
+      import("./_langclozeFrequencyDe.js").then(({ rankedWords }) =>
+        new Map(rankedWords.map((word, index) => [word, index + 1]))).catch(() => EMPTY_RANKS),
+      new Promise(resolve => { timer = setTimeout(() => resolve(EMPTY_RANKS), 150); }),
+    ]).finally(() => clearTimeout(timer));
+  }
+  return ranksPromise;
+}
+
+// Keep only a compact content hash rather than card text in the WebView store.
+// Two independent 32-bit accumulators reduce accidental collision risk.
+export function rotationKey(card, fields) {
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  for (const value of [card, ...fields]) {
+    const text = `${value.length}:${value}`;
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 0x01000193);
+      b = Math.imul(b ^ code, 0x85ebca6b);
+    }
+  }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}
+
+const validRound = value => Number.isSafeInteger(value) && value >= 0;
+function readBucket(raw) {
+  try {
+    const items = JSON.parse(raw || "[]");
+    if (!Array.isArray(items)) return new Map();
+    return new Map(items.slice(-BUCKET_SIZE).filter(pair => Array.isArray(pair) &&
+      /^[0-9a-f]{16}$/.test(pair[0]) && validRound(pair[1])));
+  } catch { return new Map(); }
+}
+
+export function createRotation(key, reps) {
+  // AnkiDroid's actual review count is sufficient for a deterministic cycle;
+  // this branch needs no localStorage permission or additional native calls.
+  if (validRound(reps)) return { round: reps, source: "reviews", commit() {} };
+
+  const bucketName = STORAGE_PREFIX + key.slice(0, 2);
+  let store, bucket;
+  try {
+    store = globalThis.localStorage;
+    // Access itself can throw when Android's DOM storage is disabled.
+    bucket = readBucket(store.getItem(bucketName));
+  } catch { store = null; bucket = new Map(); }
+  const memory = memoryBuckets.get(bucketName) || new Map();
+  for (const [id, round] of memory) {
+    if (!bucket.has(id) || bucket.get(id) < round) bucket.set(id, round);
+  }
+  // In an ephemeral, storage-disabled host the day seed still varies after
+  // restarting the reviewer. In-session visits advance using bounded memory.
+  // Anki Desktop serves media from a loopback port that can change after
+  // restart. Seed an unseen key there by day, even when storage is permitted,
+  // so an origin reset does not always return to the same fixed first gaps.
+  const transientOrigin = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(globalThis.location?.hostname || "");
+  const round = bucket.get(key) ?? (store && !transientOrigin ? 0 : Math.floor(Date.now() / 86400000));
+  let committed = false;
+  return {
+    round, source: store ? "device-storage" : "session",
+    commit() {
+      if (committed) return;
+      committed = true;
+      bucket.delete(key);
+      bucket.set(key, round >= Number.MAX_SAFE_INTEGER ? 0 : round + 1);
+      while (bucket.size > BUCKET_SIZE) bucket.delete(bucket.keys().next().value);
+      memoryBuckets.set(bucketName, bucket);
+      try { store?.setItem(bucketName, JSON.stringify([...bucket])); } catch {}
+    },
+  };
+}
+
+export function limitedWords(words, round, ranks = EMPTY_RANKS) {
+  if (!words.length) return new Set();
+  const count = words.length > 3 ? 2 : 1;
+  // Larger subtitle rank = less common. Unlisted words are not frequency
+  // estimates; group them together and use the prior length heuristic.
+  const rank = word => ranks.size ? (ranks.get(word.text.normalize("NFC").toLowerCase()) ?? ranks.size + 1) : 0;
+  const order = words.map((word, index) => ({ word, index, rank: rank(word) }))
+    .sort((a, b) => b.rank - a.rank || b.word.total - a.word.total || a.index - b.index);
+  const start = ((round % order.length) * count) % order.length;
+  return new Set(Array.from({ length: count }, (_, i) => order[(start + i) % order.length].word));
+}

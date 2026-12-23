@@ -31,11 +31,46 @@ numbers and surrounding text remain visible.
 | 32+ days | Blur every eligible word |
 
 Eligible words are Unicode letter words not in "_blur-exclude-words.txt"
-(case-insensitive). The early stage selects the longest eligible word
-occurrences first, left to right for equal lengths, even if a word repeats.
-New cards, learning/relearning, missing or incompatible reviewer interval
+(case-insensitive). The early stage uses **difficulty-ranked rotation**:
+order eligible occurrences by German subtitle frequency (rarer first), with
+unlisted words grouped together and length/position as a fallback. Advance
+through that fixed order by one or two positions per review. Each occurrence
+receives equal coverage through a complete cycle; consecutive selections do
+not repeat when enough alternatives exist. The choice remains fixed during a
+question, including late-rendered diagrams and hint reveal.
+
+New cards, learning/relearning, and missing or incompatible reviewer interval
 data fall back to the earliest stage. The first-character stage starts on
 day 14. Separate occurrences of the same cloze number count independently.
+
+### Mobile and review history
+
+AnkiDroid's asynchronous `ankiGetCardReps()` supplies the rotation round using
+the actual review count (verified against the same card ID as its interval).
+No localStorage permission or additional note field is needed in this path.
+On a cold Android reviewer, the API may initialize after the first question
+is mounted. The template waits within a bounded three-second mobile budget
+while showing the safely masked prompt; normally the API responds immediately.
+Desktop retains its original 850 ms lookup budget.
+If the API or count is unavailable, the Desktop-style fallback is a bounded
+local WebView counter keyed by a hash of the card template and question/answer
+content. Only a limited-stage presentation advances that counter; no card
+schedule, custom data, or review records are changed. This counter is local to
+the device (not synced). If storage is unavailable or full, bounded session
+memory still rotates. Anki Desktop can change its media-server origin when
+restarted; an unseen key on that origin uses a calendar-day seed rather
+than always restarting from the first words. Exact coverage across a reset
+or across devices is not guaranteed by the fallback.
+Identical content shares the fallback key; editing content starts a new cycle.
+
+Frequency media is optional and cached per reviewer. If absent or too slow,
+rotation continues using length and position, not a blocking dependency.
+The included 20,000-word German list is derived from
+[FrequencyWords/OpenSubtitles 2018](https://github.com/hermitdave/FrequencyWords/blob/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/de/de_50k.txt)
+by Hermit Dave (data licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/));
+source attribution, hash and deterministic transformation are embedded in the
+asset. It is an approximate frequency heuristic, not a personalized vocabulary
+mastery model.
 
 ### Change the stage cutoffs
 
@@ -56,7 +91,7 @@ cutoffs receive the defaults.
 
 ### Preparation and fallback latency
 
-The prompt is prepared independently of the interval lookup. When a lookup
+The prompt is prepared independently of the interval lookup. When a lookup or optional early-stage ranking
 is genuinely pending, the visible prompt initially conceals every eligible
 word, without exposing extra clues for a mature card. The hint button stays
 disabled until the actual interval is known. The selected stage is then
