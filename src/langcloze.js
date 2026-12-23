@@ -51,34 +51,41 @@ function normalizeExclusions(raw) {
   return normalizedSet;
 }
 
-async function readAndroidReviewInfo(deadline) {
+async function readAndroidReviewInfo(deadline, thresholds, startRanking) {
   const api = new AnkiDroidJS({
     version: "0.0.3", developer: "https://github.com/longdang193/anki_scripts"
   });
   const first = await api.ankiGetCardId();
   if (!first.success) return { retry: true };
-  // Repetition count is optional on older mobile hosts. Do not lose a valid
-  // interval or block the card if that additional method is unsupported/slow.
-  let repsTimer;
-  const repsRequest = typeof api.ankiGetCardReps === "function" ? Promise.race([
-    Promise.resolve().then(() => api.ankiGetCardReps()).catch(() => null),
-    new Promise(resolve => { repsTimer = setTimeout(() => resolve(null), Math.min(650, Math.max(0, deadline - performance.now()))); }),
-  ]).finally(() => clearTimeout(repsTimer)) : Promise.resolve(null);
-  const [type, interval, reps] = await Promise.all([
-    api.ankiGetCardType(), api.ankiGetCardInterval(), repsRequest
-  ]);
+  const [type, interval] = await Promise.all([api.ankiGetCardType(), api.ankiGetCardInterval()]);
+  const introductory = type.success && [0, 1, 3].includes(type.value);
+  const days = introductory ? 0 : type.success && type.value === 2 && interval.success && validDays(interval.value) ? interval.value : null;
+  let reps = null;
+  if (langclozeStage(days, thresholds) === "limited") {
+    // Only limited prompts need repetitions or frequency ranking. Overlap the
+    // optional corpus load with the native repetition request.
+    startRanking();
+    if (typeof api.ankiGetCardReps === "function") {
+      let repsTimer;
+      try {
+        reps = await Promise.race([
+          Promise.resolve().then(() => api.ankiGetCardReps()).catch(() => null),
+          new Promise(resolve => { repsTimer = setTimeout(() => resolve(null), Math.min(650, Math.max(0, deadline - performance.now()))); }),
+        ]);
+      } finally { clearTimeout(repsTimer); }
+    }
+  }
   const last = await api.ankiGetCardId();
   if (!last.success) return { retry: true };
   if (first.value !== last.value) return null; // Never retry across card identities.
   if (!type.success && !interval.success && !reps?.success) return { retry: true };
-  const introductory = type.success && [0, 1, 3].includes(type.value);
   return {
-    days: introductory ? 0 : type.success && type.value === 2 && interval.success && validDays(interval.value) ? interval.value : null,
+    days,
     reps: reps?.success && validDays(reps.value) && Number.isSafeInteger(reps.value) ? reps.value : null,
   };
 }
 
-async function androidReviewInfo(root, deadline) {
+async function androidReviewInfo(root, deadline, thresholds, startRanking) {
   // The real Android reviewer can mount its first question before injecting
   // the JS API, especially after an app restart. Wait only within the existing
   // interval budget, leaving the prepared prompt safely masked meanwhile.
@@ -86,7 +93,7 @@ async function androidReviewInfo(root, deadline) {
   while (root.isConnected && performance.now() < deadline) {
     if (typeof AnkiDroidJS === "function") {
       try {
-        const info = await readAndroidReviewInfo(deadline);
+        const info = await readAndroidReviewInfo(deadline, thresholds, startRanking);
         if (!info?.retry) return info;
       } catch { /* transient API startup failure; retry within budget */ }
     }
@@ -115,7 +122,7 @@ async function desktopDays(root, deadline) {
   return null;
 }
 
-async function reviewInfo(root) {
+async function reviewInfo(root, thresholds, startRanking) {
   const android = typeof AnkiDroidJS === "function" || /Android/i.test(navigator.userAgent);
   // A full unsuccessful bootstrap on the same reviewer is enough evidence
   // to stop repeating the timeout. Recheck both globals on every question.
@@ -126,7 +133,7 @@ async function reviewInfo(root) {
   const deadline = performance.now() + wait;
   try {
     const info = await Promise.race([
-      android ? androidReviewInfo(root, deadline) : desktopDays(root, deadline).then(days => ({ days, reps: null })),
+      android ? androidReviewInfo(root, deadline, thresholds, startRanking) : desktopDays(root, deadline).then(days => ({ days, reps: null })),
       new Promise(resolve => { timer = setTimeout(() => resolve(null), wait); })
     ]);
     if (!android && root.isConnected) desktopBridgeAbsent = info?.days == null && !bridgeMayArrive();
@@ -454,14 +461,21 @@ export async function initLangcloze(root) {
     const thresholds = back ? DEFAULT_THRESHOLDS : readThresholds(root);
     let days = null, reps = null, intervalSettled = back, ranksSettled = back;
     const selection = { round: 0, ranks: new Map(), batches: [] };
-    const interval = back ? Promise.resolve(null) : reviewInfo(root).then(info => {
+    let ranking;
+    const startRanking = () => {
+      if (!ranking && isCurrent()) {
+        ranking = loadFrequencyRanks().then(ranks => {
+          selection.ranks = ranks;
+          ranksSettled = true;
+        });
+      }
+      return ranking;
+    };
+    const interval = back ? Promise.resolve(null) : reviewInfo(root, thresholds, startRanking).then(info => {
       days = info?.days ?? null;
       reps = info?.reps ?? null;
       intervalSettled = true;
-    });
-    const ranking = back ? Promise.resolve() : loadFrequencyRanks().then(ranks => {
-      selection.ranks = ranks;
-      ranksSettled = true;
+      if (langclozeStage(days, thresholds) === "limited") startRanking();
     });
     const stageReady = () => intervalSettled && (langclozeStage(days, thresholds) !== "limited" || ranksSettled);
     const [parser, rawExcludes] = await Promise.all([
@@ -473,12 +487,17 @@ export async function initLangcloze(root) {
     const excludes = normalizeExclusions(rawExcludes);
     const current = parser.parseCardNumber(cloze.dataset.card);
     const fields = [...cloze.querySelectorAll("[data-langcloze-field]")];
-    // Capture a stable identity before rendering mutates markers or Mermaid source.
-    const key = back ? null : rotationKey(cloze.dataset.card || "", fields.map(field => field.textContent));
+    // Capture raw fields only when a local fallback might be needed. Hash
+    // them lazily: native AnkiDroid counts and advanced stages need no key.
+    const cardName = cloze.dataset.card || "";
+    let rotationFields = !back && reps === null && (stage === "limited" || stage === "pending")
+      ? fields.map(field => field.textContent) : null;
     let rotation;
     const prepareRotation = () => {
       if (!rotation) {
+        const key = reps === null ? rotationKey(cardName, rotationFields) : null;
         rotation = createRotation(key, reps);
+        rotationFields = null;
         selection.round = rotation.round;
       }
     };
@@ -509,6 +528,7 @@ export async function initLangcloze(root) {
         root.dataset.langclozeRound = String(rotation.round);
         rotation.commit();
       }
+      rotationFields = null;
       if (preparedPending) settlePreparedGroups(groups, stage, selection);
       root.dataset.langclozeStage = stage;
       root.dataset.langclozeInterval = validDays(days) ? String(days) : "unavailable";

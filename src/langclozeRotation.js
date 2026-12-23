@@ -4,15 +4,21 @@ const EMPTY_RANKS = new Map();
 const STORAGE_PREFIX = "langcloze-rotation-v1:";
 const BUCKET_SIZE = 64;
 const memoryBuckets = new Map();
-let ranksPromise;
+let ranksPromise, loadedRanks;
 
 export function loadFrequencyRanks() {
+  if (loadedRanks) return Promise.resolve(loadedRanks);
   if (!ranksPromise) {
-    // Optional media: a missing/slow frequency asset must not block a card.
+    // Bound the first question's wait, but let a successful late import serve
+    // later questions. A missing asset still falls back without repeated IO.
     let timer;
+    const loading = import("./_langclozeFrequencyDe.js").then(({ rankedWords }) => {
+      const ranks = new Map();
+      rankedWords.forEach((word, index) => ranks.set(word, index + 1));
+      return ranks;
+    }).catch(() => EMPTY_RANKS).then(ranks => (loadedRanks = ranks));
     ranksPromise = Promise.race([
-      import("./_langclozeFrequencyDe.js").then(({ rankedWords }) =>
-        new Map(rankedWords.map((word, index) => [word, index + 1]))).catch(() => EMPTY_RANKS),
+      loading,
       new Promise(resolve => { timer = setTimeout(() => resolve(EMPTY_RANKS), 150); }),
     ]).finally(() => clearTimeout(timer));
   }
@@ -83,7 +89,7 @@ export function createRotation(key, reps) {
 }
 
 export function limitedWords(words, round, ranks = EMPTY_RANKS) {
-  if (!words.length) return new Set();
+  if (words.length <= 1) return new Set(words);
   const count = words.length > 3 ? 2 : 1;
   // Larger subtitle rank = less common. Unlisted words are not frequency
   // estimates; group them together and use the prior length heuristic.
