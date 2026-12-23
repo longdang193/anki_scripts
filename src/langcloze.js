@@ -212,7 +212,6 @@ function renderPlans(text, segments, plans, back) {
     if (cursor < end) fragment.append(text.slice(cursor, end));
     node.replaceWith(fragment);
   }
-  return plans.flatMap(plan => plan.groups);
 }
 
 function chooseLimited(words,selection) {
@@ -222,12 +221,13 @@ function chooseLimited(words,selection) {
 function renderField(field, parser, current, stage, excludes, back, selection, fieldIndex) {
   const { text, segments } = collectField(field);
   const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back, selection, 0, `t${fieldIndex}:${range.start}`));
-  return renderPlans(text, segments, plans, back);
+  renderPlans(text, segments, plans, back);
+  return plans.flatMap(plan => plan.groups);
 }
 
 // Mermaid owns its syntax and layout. Never count diagram commands/HTML tags as
 // words; apply the same masking plan to the actual rendered label text.
-function renderDiagramOccurrence(container, replacement, stage, excludes, selection, steps, occurrence) {
+function renderDiagramOccurrences(container, replacements, stage, excludes, selection, steps, diagramIndex, firstIndex = 0) {
   let text = "";
   const segments = [];
   for (const label of container.querySelectorAll("foreignObject, svg text")) {
@@ -240,18 +240,29 @@ function renderDiagramOccurrence(container, replacement, stage, excludes, select
     });
     text += run.text + "\n";
   }
-  const marker = replacement.marker;
-  const start = text.indexOf(marker);
-  const contentStart = start + marker.length;
-  const contentEnd = text.indexOf(marker, contentStart);
-  if (start < 0 || contentEnd < 0 || text.indexOf(marker, contentEnd + marker.length) >= 0) {
-    throw new Error("Mermaid did not preserve the cloze occurrence markers");
+  // Prepare every occurrence against the same immutable label snapshot. A
+  // diagram can contain multiple clozes in one text node or render labels in a
+  // different order from the source. Keep selection/hint order in source order,
+  // but apply all edits in DOM order in one pass.
+  const plans = replacements.map((replacement, index) => {
+    const marker = replacement.marker;
+    const start = text.indexOf(marker);
+    const contentStart = start + marker.length;
+    const contentEnd = text.indexOf(marker, contentStart);
+    if (start < 0 || contentEnd < 0 || text.indexOf(marker, contentEnd + marker.length) >= 0) {
+      throw new Error("Mermaid did not preserve the cloze occurrence markers");
+    }
+    return planOccurrence({
+      number: replacement.current ? 1 : 2, start, end: contentEnd + marker.length,
+      contentStart, contentEnd, text: text.slice(contentStart, contentEnd), hint: ""
+    }, 1, stage, excludes, replacement.back, selection, steps, `m${diagramIndex}:${firstIndex + index}`);
+  });
+  const ordered = [...plans].sort((a, b) => a.start - b.start);
+  if (ordered.some((plan, index) => index > 0 && ordered[index - 1].end > plan.start)) {
+    throw new Error("Mermaid returned overlapping cloze occurrence markers");
   }
-  const plan = planOccurrence({
-    number: replacement.current ? 1 : 2, start, end: contentEnd + marker.length,
-    contentStart, contentEnd, text: text.slice(contentStart, contentEnd), hint: ""
-  }, 1, stage, excludes, replacement.back, selection, steps, occurrence);
-  return renderPlans(text, segments, [plan], replacement.back);
+  renderPlans(text, segments, ordered, replacements[0]?.back);
+  return plans.flatMap(plan => plan.groups);
 }
 
 function prepareDiagrams(cloze, parser) {
@@ -505,8 +516,13 @@ export async function initLangcloze(root) {
       if (!pending.size) clearTimeout(diagramTimeout);
     };
     cloze.__langclozeDiagram = {
+      // Retain the single-replacement entry point for older synchronized
+      // Mermaid media; updated media submits the whole diagram at once.
       apply(container, replacement, code, index) {
-        return renderDiagramOccurrence(container, replacement, stage, excludes, selection, hints?.steps() ?? 0, `m${code?.dataset.langclozeDiagramIndex}:${index}`);
+        return renderDiagramOccurrences(container, [replacement], stage, excludes, selection, hints?.steps() ?? 0, code?.dataset.langclozeDiagramIndex, index);
+      },
+      applyAll(container, replacements, code) {
+        return renderDiagramOccurrences(container, replacements, stage, excludes, selection, hints?.steps() ?? 0, code?.dataset.langclozeDiagramIndex);
       },
       finish(code, diagramGroups) {
         if (!isCurrent()) return;

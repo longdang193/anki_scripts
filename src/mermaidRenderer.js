@@ -823,8 +823,14 @@
         const diagramGroups = [];
         if (adaptive) {
           if (!langReplacements.length) throw new Error("No valid Langcloze diagram markers");
-          for (const [index,replacement] of langReplacements.entries()) {
-            diagramGroups.push(...adaptive.apply(container, replacement, codeBlock, index));
+          if (typeof adaptive.applyAll === "function") {
+            diagramGroups.push(...adaptive.applyAll(container, langReplacements, codeBlock));
+          } else {
+            // Partial media sync: an older Langcloze runtime can still mask
+            // individual occurrences safely.
+            for (const [index, replacement] of langReplacements.entries()) {
+              diagramGroups.push(...adaptive.apply(container, replacement, codeBlock, index));
+            }
           }
           // Do not publish a label with lost/duplicate markers, or a marker
           // that survived as a tooltip or attribute outside the labels.

@@ -67,6 +67,32 @@ try {
       else await dots.first().click();
       assert.equal(await dots.first().locator(".tooltiptext").evaluate(n => getComputedStyle(n).visibility), "visible");
       assert.equal(await page.evaluate(() => parentClicks), 0);
+      // Large fields with no annotation syntax should avoid a JS walk over
+      // every element (e.g. a fully masked Langcloze or a long reading field).
+      const perf = await page.evaluate(() => {
+        const root = document.createElement("div");
+        root.innerHTML = "<span><b>ordinary</b> <i>text</i></span>".repeat(500);
+        document.body.append(root);
+        const before=root.innerHTML;
+        let visited=0;
+        const matches=Element.prototype.matches;
+        Element.prototype.matches=function(...args) {visited++;return matches.apply(this,args);};
+        const start=performance.now();
+        try { for(let i=0;i<10;i++) p.wrapPronunciations(root); }
+        finally { Element.prototype.matches=matches; }
+        const ms=performance.now()-start;
+        const unchanged=root.innerHTML===before;
+        // A later edit can introduce a marker, split across inline elements.
+        root.insertAdjacentHTML("beforeend"," [<b>(later</b><i> annotation)]</i>");
+        p.wrapPronunciations(root);
+        const tooltip=root.querySelector(".tooltiptext")?.textContent;
+        root.remove();
+        return {visited,ms,unchanged,tooltip};
+      });
+      console.log("Marker-free pronunciation scan:",JSON.stringify(perf));
+      assert.equal(perf.unchanged,true);
+      assert.equal(perf.tooltip,"later annotation");
+      assert.ok(perf.visited<20);
       // A hidden cloze can render its pronunciation after reveal, without a stale processed flag.
       await page.evaluate(() => {
         document.querySelector(".cloze-anything-unit--hidden").className = "cloze-anything-unit--revealed";
