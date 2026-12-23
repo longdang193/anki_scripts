@@ -136,9 +136,10 @@ function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } =
     return ws.load(url);
   }
 
+  let unregisterCancel;
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    registerCancel?.(() => {
+    unregisterCancel = registerCancel?.(() => {
       if (xhr.readyState !== XMLHttpRequest.DONE) xhr.abort();
     });
     xhr.open("GET", resolvedUrl, true);
@@ -156,6 +157,9 @@ function loadWaveformSource(ws, url, { isActive = () => true, registerCancel } =
     xhr.onabort = () => reject(Object.assign(new Error(`Aborted waveform audio load: ${resolvedUrl}`), { name: "AbortError" }));
     xhr.send();
   })
+    // Once the request has settled, the cancellation closure must no longer
+    // retain the XHR (and its potentially large response Blob) for this card.
+    .finally(() => unregisterCancel?.())
     .then((blob) => {
       if (!isActive()) return;
       return ws.loadBlob(blob);
@@ -218,6 +222,19 @@ export default function initPlayer(userCfg = {}) {
   window.__ankiWavePendingReadiness?.();
   killAllOtherPlayers(token);
 
+  // Anki can invoke the new card script while the previous card's DOM is still
+  // present. Let the replacement settle before binding WaveSurfer to elements.
+  if (!userCfg.__ankiWaveDomReady) {
+    requestAnimationFrame(() => {
+      if (!isActive()) return;
+      requestAnimationFrame(() => {
+        if (!isActive()) return;
+        initPlayer({ ...userCfg, __ankiWaveDomReady: true });
+      });
+    });
+    return;
+  }
+
   /* ---------- Inputs ---------- */
   const audioUrlRaw = norm(userCfg.wave);
   if (!audioUrlRaw) { console.warn("[player] Missing {{wave}} value"); return; }
@@ -265,19 +282,6 @@ export default function initPlayer(userCfg = {}) {
   const stopBtn         = queryPlayerEl("stopButton");
   const skipBackwardBtn = queryPlayerEl("skipBackwardButton");
   const resetRegionBtn  = queryPlayerEl("resetRegionButton");
-
-  // Anki can invoke the new card script while the previous card's DOM is still
-  // present. Let the replacement settle before binding WaveSurfer to elements.
-  if (!userCfg.__ankiWaveDomReady) {
-    requestAnimationFrame(() => {
-      if (!isActive()) return;
-      requestAnimationFrame(() => {
-        if (!isActive()) return;
-        initPlayer({ ...userCfg, __ankiWaveDomReady: true });
-      });
-    });
-    return;
-  }
 
   if (!wfContainer) {
     watchWaveReadiness((expired, stop) => {
@@ -345,7 +349,10 @@ export default function initPlayer(userCfg = {}) {
 
   function addWaveCleanup(fn) {
     S.waveCleanups.push(fn);
-    return fn;
+    return () => {
+      const index = S.waveCleanups.indexOf(fn);
+      if (index >= 0) S.waveCleanups.splice(index, 1);
+    };
   }
 
   function drainCleanups(cleanups) {
@@ -355,7 +362,11 @@ export default function initPlayer(userCfg = {}) {
     }
   }
 
+  const isCurrentCard = () => isActive() && wfContainer.isConnected;
+  const isCurrentWave = (ws) => isCurrentCard() && S.ws === ws;
+
   function playSafe(ws) {
+    if (!ws || !isCurrentWave(ws)) return;
     const p = ws.play?.();
     if (p && p.catch) p.catch(() => {});
   }
@@ -378,7 +389,7 @@ export default function initPlayer(userCfg = {}) {
     clearTimer();
     if (ws.isPlaying()) {
       ws.pause();
-      requestAnimationFrame(() => setPlayhead(t));
+      requestAnimationFrame(() => { if (isCurrentWave(ws)) setPlayhead(t); });
     } else {
       setPlayhead(t);
     }
@@ -415,7 +426,8 @@ export default function initPlayer(userCfg = {}) {
     resetMarkFlags();
     S.suppressPausesUntil = nowMs() + suppressPauseDurationMs();
     setNextPauseIdxFrom(after, false, CLICK_GRACE_SEC);
-    requestAnimationFrame(() => playSafe(S.ws));
+    const ws = S.ws;
+    requestAnimationFrame(() => playSafe(ws));
     scheduleNextPause();
     return true;
   }
@@ -470,7 +482,10 @@ export default function initPlayer(userCfg = {}) {
     if (!S.pauseMarks.length || S.nextPauseIdx >= S.pauseMarks.length) return;
 
     const msLeft = S.suppressPausesUntil - nowMs();
-    if (msLeft > 0) { S.timer = setTimeout(scheduleNextPause, msLeft + 10); return; }
+    if (msLeft > 0) {
+      S.timer = setTimeout(() => { if (isCurrentWave(ws)) scheduleNextPause(); }, msLeft + 10);
+      return;
+    }
 
     const now = ws.getCurrentTime();
     const end = regionEnd();
@@ -485,7 +500,7 @@ export default function initPlayer(userCfg = {}) {
 
     const delayMs = Math.max(((target - now) / (Math.abs(S.rate) || 1)) * 1000, 20);
     S.timer = setTimeout(() => {
-      if (!isActive()) return;
+      if (!isCurrentWave(ws)) return;
       if (nowMs() < S.suppressPausesUntil || !ws.isPlaying()) { scheduleNextPause(); return; }
       const nudge = isMobile ? NUDGE_BEFORE : 0;
       S.pausedAtMark = true;
@@ -502,7 +517,10 @@ export default function initPlayer(userCfg = {}) {
     S.parkedAtEnd = false;
     resetMarkFlags();
     setNextPauseIdxFrom(st, true);
-    if (shouldPlayAfter) requestAnimationFrame(() => playSafe(S.ws));
+    if (shouldPlayAfter) {
+      const ws = S.ws;
+      requestAnimationFrame(() => playSafe(ws));
+    }
   }
 
   function navigationMarks() {
@@ -596,7 +614,9 @@ export default function initPlayer(userCfg = {}) {
   /* ---------- Create WaveSurfer (media-first + exact seek) ---------- */
 
   function createWaveSurfer(url) {
-    if (!wfContainer) return;
+    if (!isCurrentCard()) return;
+    let destroyed = false;
+    const isWaveActive = () => !destroyed && isCurrentCard();
 
     // Create owned <audio> element
     const audio = document.createElement("audio");
@@ -607,14 +627,19 @@ export default function initPlayer(userCfg = {}) {
     audio.setAttribute("webkit-playsinline", "webkit-playsinline");
     audio.autoplay = false;
     const updatePlayControl = () => {
-      if (!isActive() || !playPauseBtn || S.audio !== audio) return;
+      if (!isWaveActive() || !playPauseBtn || S.audio !== audio) return;
       const playing = String(!audio.paused && !audio.ended && !audio.error);
       playPauseBtn.dataset.playing = playing;
       playPauseBtn.setAttribute("aria-pressed", playing);
     };
-    for (const event of ["play", "pause", "ended", "error"]) audio.addEventListener(event, updatePlayControl);
+    for (const event of ["play", "pause", "ended", "error"]) {
+      audio.addEventListener(event, updatePlayControl);
+      addWaveCleanup(() => audio.removeEventListener(event, updatePlayControl));
+    }
     // Safety: if a stale async tries to play this audio after we’re inactive, stop it instantly.
-    audio.addEventListener("play", () => { if (!isActive()) { try { audio.pause(); } catch {} } });
+    const guardPlay = () => { if (!isWaveActive()) { try { audio.pause(); } catch {} } };
+    audio.addEventListener("play", guardPlay);
+    addWaveCleanup(() => audio.removeEventListener("play", guardPlay));
 
     S.audio = audio;
     updatePlayControl();
@@ -639,7 +664,7 @@ export default function initPlayer(userCfg = {}) {
       autoCenter: false,
     });
 
-    ws.on("error", (e) => { if (isActive()) console.error("[player] WaveSurfer error:", e); });
+    ws.on("error", (e) => { if (isWaveActive()) console.error("[player] WaveSurfer error:", e); });
 
     // Register this instance in the global registry (so the next side can kill us)
     const registryEntry = { token, ws, audio, container: wfContainer, cleanup: null };
@@ -648,12 +673,12 @@ export default function initPlayer(userCfg = {}) {
 
     let waveformLoadPromise = null;
     const ensureWaveformLoaded = () => {
-      if (!isActive()) return Promise.resolve();
+      if (!isWaveActive()) return Promise.resolve();
       if (S.waveformReady) return Promise.resolve();
       if (waveformLoadPromise) return waveformLoadPromise;
 
       waveformLoadPromise = loadWaveformSource(ws, url, {
-        isActive,
+        isActive: isWaveActive,
         registerCancel: (cancel) => addWaveCleanup(cancel),
       }).finally(() => {
         if (!S.waveformReady) waveformLoadPromise = null;
@@ -668,27 +693,34 @@ export default function initPlayer(userCfg = {}) {
 
     const media = S.audio || ws.getMediaElement?.();
     if (media) {
-      media.addEventListener?.("error", () => {
+      const onMediaError = () => {
         const err = media.error;
-        if (isActive()) console.error("[player] MediaElement error", err?.code, err);
-      });
-      // precise initial seek
-      media.addEventListener("loadedmetadata", () => {
-        if (!isActive()) return;
+        if (isWaveActive()) console.error("[player] MediaElement error", err?.code, err);
+      };
+      const onMetadata = () => {
+        if (!isWaveActive()) return;
         try { media.currentTime = Math.max(0, timeStart); } catch {}
-      }, { once: true });
+      };
+      media.addEventListener("error", onMediaError);
+      media.addEventListener("loadedmetadata", onMetadata, { once: true });
+      addWaveCleanup(() => media.removeEventListener("error", onMediaError));
+      addWaveCleanup(() => media.removeEventListener("loadedmetadata", onMetadata));
     }
 
+    // The pinned WaveSurfer emits decode before its first canvas render. Set
+    // final density here, rather than recreating every canvas in the ready handler.
+    ws.on("decode", (duration) => {
+      if (!isWaveActive()) return;
+      const pxPerSec = Math.max(6, Math.min(24, 2500 / Math.max(1, duration)));
+      try { ws.setOptions?.({ minPxPerSec: pxPerSec }); } catch {}
+    });
+
     ws.once("ready", () => {
-      if (!isActive()) return;
+      if (!isWaveActive()) return;
 
       S.waveformReady = true;
       S.duration = ws.getDuration(); S.rate = initialRate;
       ws.setPlaybackRate(initialRate, true);
-
-      const targetWidth = 2500;
-      const pxPerSec = Math.max(6, Math.min(24, targetWidth / Math.max(1, S.duration)));
-      try { ws.setOptions?.({ minPxPerSec: pxPerSec }); } catch {}
 
       const m = S.audio || ws.getMediaElement?.();
       preservePitch(m);
@@ -710,7 +742,7 @@ export default function initPlayer(userCfg = {}) {
     });
 
     regions.on("region-updated", () => {
-      if (!isActive()) return;
+      if (!isWaveActive()) return;
       S.parkedAtEnd = false;
       resetMarkFlags();
       filterPauseMarksToRegion();
@@ -720,13 +752,13 @@ export default function initPlayer(userCfg = {}) {
 
     // === Timestamp: 1 digit after dot, no trailing "s" ===
     const updateTimestamp = rafThrottle((t) => {
-      if (!timestampEl || !isActive()) return;
+      if (!timestampEl || !isWaveActive()) return;
       const oneDec = (Math.round(t * 10) / 10).toFixed(1);
       timestampEl.textContent = oneDec;
     });
 
     ws.on("timeupdate", (t) => {
-      if (!isActive()) return;
+      if (!isWaveActive()) return;
       updateTimestamp(t);
       if (!S.region) return;
       const en = regionEnd();
@@ -755,7 +787,7 @@ export default function initPlayer(userCfg = {}) {
         const safe = Math.max((S.region?.start ?? 0), en - EPS_END);
         ws.pause();
         requestAnimationFrame(() => {
-          if (!isActive()) return;
+          if (!isWaveActive()) return;
           pauseThenSnap(safe);
           S.parkedAtEnd = true;
           resetMarkFlags();
@@ -766,7 +798,7 @@ export default function initPlayer(userCfg = {}) {
     });
 
     ws.on("interaction", () => {
-      if (!isActive() || !S.region) return;
+      if (!isWaveActive() || !S.region) return;
       S.userSeeking = true;
       S.wantAutoPlayOnClick = true;
       S.parkedAtEnd = false;
@@ -777,7 +809,7 @@ export default function initPlayer(userCfg = {}) {
     });
 
     ws.on("seek", (p) => {
-      if (!isActive()) return;
+      if (!isWaveActive()) return;
       const clickedTime = p * S.duration;
       const st = S.region?.start ?? 0;
       const en = regionEnd();
@@ -810,7 +842,7 @@ export default function initPlayer(userCfg = {}) {
     });
 
     ws.on("play", () => {
-      if (!isActive()) { try { ws.pause(); } catch {} return; }
+      if (!isWaveActive()) { try { ws.pause(); } catch {} return; }
       if (S.isResetting) { ws.pause(); return; }
 
       const unstuck = S.pausedAtMark && S.lastPausedMark != null;
@@ -831,14 +863,14 @@ export default function initPlayer(userCfg = {}) {
       }
     });
 
-    ws.on("pause", clearTimer);
+    ws.on("pause", () => { if (isWaveActive()) clearTimer(); });
 
     // Instance-local killer for safety (used on pagehide)
-    let destroyed = false;
     function destroyWave() {
       if (destroyed) return;
       const mediaSrc = audio.currentSrc || audio.src || "";
       destroyed = true;
+      clearTimer();
       drainCleanups(S.waveCleanups);
       try { ws.unAll(); ws.destroy(); } catch {}
       try { audio.pause(); audio.removeAttribute("src"); } catch {}
@@ -850,7 +882,8 @@ export default function initPlayer(userCfg = {}) {
         window.__ankiWaveRegistryObserver.disconnect();
         window.__ankiWaveRegistryObserver = null;
       }
-      if (S.ws === ws) S.ws = null;
+      if (window.currentWaveSurfer === ws) window.currentWaveSurfer = null;
+      if (S.ws === ws) { S.ws = null; S.region = null; }
       if (S.regions === regions) S.regions = null;
       if (S.audio === audio) S.audio = null;
       if (S._reloadWave === destroyWave) S._reloadWave = null;
@@ -862,6 +895,7 @@ export default function initPlayer(userCfg = {}) {
     function killSelf() {
       if (killed) return;
       killed = true;
+      if (isActive()) window.__ankiWaveGen++;
       destroyWave();
       drainCleanups(S.cleanups);
       S.waveCleanups.length = 0;
@@ -881,10 +915,7 @@ export default function initPlayer(userCfg = {}) {
     addWaveCleanup(() => document.removeEventListener("visibilitychange", handleVisibilityChange));
 
     const handlePageHide = () => {
-      // Invalidate gen so any late async is ignored
-      window.__ankiWaveGen = (window.__ankiWaveGen || 0) + 1;
       killSelf();
-      clearTimer();
     };
     addEventListener("pagehide", handlePageHide, { once: true });
     addWaveCleanup(() => removeEventListener("pagehide", handlePageHide));
@@ -893,7 +924,7 @@ export default function initPlayer(userCfg = {}) {
     S._kill = killSelf;
 
     ensureWaveformLoaded().catch((error) => {
-      if (isActive() && error?.name !== "AbortError") {
+      if (isWaveActive() && error?.name !== "AbortError") {
         console.error("[player] Initial waveform load failed:", error);
       }
     });
@@ -902,7 +933,7 @@ export default function initPlayer(userCfg = {}) {
   /* ---------- Controls (public API) ---------- */
 
   function playPauseReady(ws) {
-    if (!isActive() || S.ws !== ws) return;
+    if (!isCurrentWave(ws)) return;
     if (ws.isPlaying()) { ws.pause(); return; }
 
     const r = S.region;
@@ -929,13 +960,14 @@ export default function initPlayer(userCfg = {}) {
   }
 
   function playPause() {
+    if (!isCurrentCard()) return;
     const ws = S.ws; if (!ws) return;
     if (ws.isPlaying()) { ws.pause(); return; }
     if (!S.waveformReady) {
       S._ensureWaveformLoaded?.()
         .then(() => playPauseReady(ws))
         .catch((error) => {
-          if (isActive()) console.error("[player] Waveform load failed:", error);
+          if (isCurrentWave(ws)) console.error("[player] Waveform load failed:", error);
         });
       return;
     }
@@ -943,7 +975,7 @@ export default function initPlayer(userCfg = {}) {
   }
 
   function stopPlayback() {
-    if (!S.ws) return;
+    if (!isCurrentCard() || !S.ws) return;
     S.ws.stop();
     S.parkedAtEnd = false;
     resetMarkFlags();
@@ -952,7 +984,7 @@ export default function initPlayer(userCfg = {}) {
   }
 
   function resetRegion() {
-    if (!S.ws || !S.regions) return;
+    if (!isCurrentCard() || !S.ws || !S.regions) return;
     S.isResetting = true;
     if (S.ws.isPlaying()) S.ws.pause();
     clearTimer();
@@ -968,10 +1000,12 @@ export default function initPlayer(userCfg = {}) {
     filterPauseMarksToRegion();
     filterTimeMarksToRegion();
     goToStart(false);
-    setTimeout(() => { S.isResetting = false; }, 0);
+    const ws = S.ws;
+    setTimeout(() => { if (isCurrentWave(ws)) S.isResetting = false; }, 0);
   }
 
   function setSpeed(s) {
+    if (!isCurrentCard()) return;
     const ws = S.ws; if (!ws) return;
     S.rate = s;
     ws.setPlaybackRate(s, true);
@@ -981,6 +1015,7 @@ export default function initPlayer(userCfg = {}) {
   }
 
   function loadNewAudio(newUrl) {
+    if (!isCurrentCard()) return;
     const cleaned = cleanAudioUrl(newUrl);
     if (!cleaned) { console.error("[player] loadNewAudio got empty URL from:", newUrl); return; }
     activeGen = (window.__ankiWaveGen || 0) + 1;
@@ -991,22 +1026,28 @@ export default function initPlayer(userCfg = {}) {
     S.region = null;
     S.audio = null;
     S.duration = 0;
+    S.isResetting = false;
+    S.userSeeking = false;
+    S.wantAutoPlayOnClick = false;
+    S.suppressPausesUntil = 0;
     clearTimer();
     createWaveSurfer(cleaned);
   }
 
   // Expose for buttons (unchanged API)
-  window.playPause = playPause;
-  window.stopPlayback = stopPlayback;
-  window.resetRegion = resetRegion;
-  window.setSpeed = setSpeed;
-  window.loadNewAudio = loadNewAudio;
+  const controls = { playPause, stopPlayback, resetRegion, setSpeed, loadNewAudio };
+  Object.assign(window, controls);
+  addCleanup(() => {
+    for (const [name, control] of Object.entries(controls)) {
+      if (window[name] === control) delete window[name];
+    }
+  });
 
   /* ---------- Sticky sizing ---------- */
 
   const sizeStickyPlayer = rafThrottle(() => {
     const el = playerContainer;
-    if (!el) return;
+    if (!el || !isCurrentCard()) return;
     document.documentElement.style.setProperty("--player-height", (el.offsetHeight || 0) + "px");
   });
   addEventListener("resize", sizeStickyPlayer, { passive: true });
@@ -1052,7 +1093,7 @@ export default function initPlayer(userCfg = {}) {
   function keyHandler(e) {
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-    const ws = S.ws; if (!ws) return;
+    const ws = S.ws; if (!ws || !isCurrentCard()) return;
     const key = (e.key || "").toLowerCase();
     const code = e.code || "";
     const isNumericPlayPause = key === "7" || playPauseKeyCodes.has(code) ||
@@ -1078,11 +1119,15 @@ export default function initPlayer(userCfg = {}) {
 
   window.addEventListener("keydown", keyHandler, { passive: false, capture: true });
   window.addEventListener("keyup", keyHandler, { passive: false, capture: true });
-  window._waveDetachKeys = () => {
+  const detachKeys = () => {
     window.removeEventListener("keydown", keyHandler, { passive: false, capture: true });
     window.removeEventListener("keyup", keyHandler, { passive: false, capture: true });
   };
-  addCleanup(window._waveDetachKeys);
+  window._waveDetachKeys = detachKeys;
+  addCleanup(() => {
+    detachKeys();
+    if (window._waveDetachKeys === detachKeys) window._waveDetachKeys = null;
+  });
 
   /* ---------- Buttons ---------- */
 
