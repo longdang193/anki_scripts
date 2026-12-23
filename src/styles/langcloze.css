@@ -8,6 +8,21 @@
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
 }
+/* Text decorations do not cross atomic inline boxes (the preserved word
+ * and blurred-letter spans). Paint the underline on the HTML cloze fragment
+ * itself, so every word and space stays marked without altering wrapping or
+ * filtering the underline. Cloning the paint box keeps wrapped lines separate.
+ * SVG tspans retain their native text-decoration styling above. */
+[data-langcloze-front] span.current-cloze {
+  text-decoration: none;
+  padding-bottom: 3px;
+  background-image: linear-gradient(rgba(255, 204, 0, .8), rgba(255, 204, 0, .8));
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 [data-cloze-profile="langcloze"] .cloze-anything-other {
   text-decoration: underline solid var(--cloze-other-underline-color, rgba(255, 204, 0, .4));
   text-decoration-thickness: 2px;
