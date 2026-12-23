@@ -30,8 +30,17 @@ for (const t of lang.templates) {
   assert.doesNotMatch(html, /data-cloze-input|{{type:/);
   assert.match(html, /data-gv-adaptive-word data-langcloze-front hidden/);
   const refs = source => [...new Set([...source.matchAll(/{{(?:[#^/]|edit:|text:|type:)?(\w+)}}/g)].map(m => m[1]))].sort();
-  // nodeid was only needed for typed-answer identity. Every other source field is still referenced.
-  assert.deepEqual(refs(html), refs(legacyHTML).filter(name => name !== "nodeid"));
+  // nodeid was only needed for typed-answer identity. Preserve every other
+  // source reference, and give cards 4/5 the same existing audio fields as 1–3.
+  const expectedRefs = new Set(refs(legacyHTML).filter(name => name !== "nodeid"));
+  if (Number(match[1]) >= 4) for (const field of ["AUDIO","Q_AUDIO"]) expectedRefs.add(field);
+  assert.deepEqual(refs(html), [...expectedRefs].sort());
+  for(const [id,field] of [["q-audio","Q_AUDIO"],["audiomoney","AUDIO"]]) {
+    assert.ok(html.includes(`{{#${field}}}`));
+    assert.equal(html.split(`id="${id}"`).length,2,"one native audio container");
+    assert.ok(html.includes(`>{{${field}}}</span>`));
+  }
+  assert.match(html,/initAudioReplay\(\{ selector: "#audiomoney", key: "9" \}\)/);
 }
 assert.deepEqual(reverse.map(t => t.template_name.slice(-1)).sort(), ["1","2","3","4","5"]);
 const back = await read("note_types/langcloze/" + reverse[0].back_template);
@@ -60,10 +69,10 @@ function substitute(source, fields) {
   }
   return source.replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g, (_, field) => fields[field] ?? "");
 }
-function card(n=1, active="Ich muss mich <b>gründlich</b> auf die <i>wichtige Prüfung</i> vor<b>bereiten</b>", side="front") {
+function card(n=1, active="Ich muss mich <b>gründlich</b> auf die <i>wichtige Prüfung</i> vor<b>bereiten</b>", side="front", extraFields={}) {
   const fields = { Card: name(n), Q: "Translate this sentence.", A: "((c" + n + "::" + active + "))! ((c" + (n===5?1:n+1) + "::Other cloze remains visible))", E: "Extra explanation", Obsidian_Link: "https://example.invalid",
     reversed: n===1?"1":"", reversed_2:n===2?"1":"", reversed_3:n===3?"1":"", reversed_4:n===4?"1":"", reversed_5:n===5?"1":"" };
-  return substitute(side==="back"?back:fronts.get(name(n)), fields);
+  return substitute(side==="back"?back:fronts.get(name(n)), {...fields,...extraFields});
 }
 
 const base = "https://langcloze.test";
@@ -132,6 +141,26 @@ try {
   }
   await mobile(1,2,"Teilzeitarbeit auch für <i>Männer</i> sinnvoll ist");
   assert.equal(await actual(),"Teilzeitarbeitsinnvoll");
+  // Anki inserts native replay anchors for populated sound fields. All five
+  // fronts must keep them visible outside the rewritten cloze, including 4/5.
+  const questionAudio=`<a class="replaybutton" onclick="window.audioClicks.push('question')">Q audio</a>`;
+  const answerAudio=`<a class="soundLink" onclick="window.audioClicks.push('answer')">A audio</a>`;
+  for(let n=1;n<=5;n++) {
+    const init='<script>window.audioClicks=[];globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:2}} async ankiGetCardReps(){return {success:true,value:0}}};</script>';
+    html=init+card(n,"Ich lerne Deutsch","front",{Q_AUDIO:questionAudio,AUDIO:answerAudio});
+    await page.goto(base);
+    await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor({state:"visible"});
+    assert.equal(await page.locator("#cloze .replaybutton,#cloze .soundLink").count(),0);
+    await page.locator("#q-audio .replaybutton").click();
+    await page.locator("#audiomoney .soundLink").click();
+    await page.keyboard.press("9");
+    await page.waitForFunction(()=>audioClicks.length===3);
+    assert.deepEqual(await page.evaluate(()=>audioClicks),["question","answer","answer"]);
+    html=init+card(n,"Ich lerne Deutsch");
+    await page.goto(base);
+    await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor({state:"visible"});
+    assert.equal(await page.locator("#q-audio,#audiomoney").count(),0,"empty audio fields must add no controls");
+  }
   // Same-number clozes are counted independently (not one combined word pool).
   await mobile(1,8,"Ich lerne Deutsch)) und ((c1::Wir lesen Bücher");
   assert.equal(await actual(),"DeutschBücher");
