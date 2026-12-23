@@ -10,6 +10,10 @@ use the new layout, with the original reversed-field gates, Q/A, media,
 explanation and Obsidian link. The existing T-F note type and its type-in
 feature are not modified; the five Langcloze cards have no type-in slot. The five front files use a single shared Langcloze front fragment; setup expands the includes into ordinary Anki HTML.
 
+All five reversed fronts render the existing `Q_AUDIO` and `AUDIO` fields
+as native replay buttons when populated, independently of the waveform.
+Key `9` replays `AUDIO`. Empty fields do not create a button.
+
 ## Existing installations
 
 Run setup normally (or preview with `--dry-run`) to rename the ten inherited
