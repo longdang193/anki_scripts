@@ -171,6 +171,47 @@ try {
     return {source:second.source,delta:second.round-first.round};
   });
   assert.deepEqual(fallback,{source:"session",delta:1});
+  // Execute the actual Android Custom Scheduling snippet against the real
+  // assembled template. It must leave interval states and unrelated data alone.
+  const scheduler = await read("packages/adaptive_review/langcloze-rating-scheduling.js");
+  function weightedQuestion(days, prior=null, other=9, question=prompt(text)) {
+    const state=JSON.stringify({current:{normal:{review:{scheduledDays:days}}}});
+    const data=JSON.stringify(Object.fromEntries(["again","hard","good","easy"].map(r=>[r,{other,...(prior==null?{}:{lcw:prior})}])));
+    return question+`<script>window.ratingStates=${state};window.ratingData=${data};window.ratingJob=(async(states,customData,ctx)=>{${scheduler}})(ratingStates,ratingData,{});</script>`;
+  }
+  await show(0,2,weightedQuestion(2));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
+  const firstRated=await page.evaluate(()=>ratingData);
+  assert.ok(firstRated.hard.lcw && firstRated.again.lcw && firstRated.hard.lcw!==firstRated.again.lcw);
+  assert.equal(firstRated.good.other,9);
+  assert.deepEqual(await page.evaluate(()=>ratingStates),{current:{normal:{review:{scheduledDays:2}}}});
+  await show(1,2,weightedQuestion(2,firstRated.hard.lcw));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),"1");
+  assert.ok((await selected(page)).some(word=>expected(0).includes(word)),"hard-rated gaps should receive priority");
+  await show(2,14,weightedQuestion(14,firstRated.hard.lcw));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"initial");
+  assert.equal(await page.evaluate(()=>ratingData.hard.lcw),firstRated.hard.lcw);
+  // One unavoidable gap must not consume feedback storage or block weighting
+  // another multi-word occurrence on the same card.
+  await show(2,2,weightedQuestion(2,null,9,prompt("Deutsch")));
+  await page.evaluate(()=>ratingJob);
+  assert.ok(!(await page.evaluate(()=>Object.hasOwn(ratingData.hard,"lcw"))));
+  await show(2,2,weightedQuestion(2,null,9,prompt(text).replace("((c2::nicht verdecken))","((c1::Deutsch))")));
+  await page.evaluate(()=>ratingJob);
+  assert.equal((await selected(page)).length,3);
+  assert.equal((await page.evaluate(()=>ratingData.hard.lcw)).split(".").at(-1).split(",").length,2);
+  await show(2,2,weightedQuestion(2,null,"x".repeat(80)));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"reviews");
+  assert.equal(await page.evaluate(()=>Object.hasOwn(ratingData.hard,"lcw")),false);
+  await show(2,2,weightedQuestion(2,null,9,prompt(text).replace('data-langcloze-rating-weighted="true"','data-langcloze-rating-weighted="false"')));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"reviews");
+  assert.equal(await page.evaluate(()=>Object.hasOwn(ratingData.hard,"lcw")),false);
   await mobile.close();
 
   // Desktop lacks a native repetition count: use the bounded per-device counter.
@@ -194,6 +235,24 @@ try {
   assert.equal(await desk.locator(root).getAttribute("data-langcloze-round"),"3");
   assert.equal(await desk.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith("langcloze-rotation-v1:")).length),1);
   assert.ok(await desk.evaluate(()=>!Object.values(localStorage).join(" ").includes("Unterrichtsmaterialien")));
+  // Desktop add-on injects a question-scoped token and captured candidates.
+  const token="0123456789abcdef";
+  html='<script>globalThis.anki={mutateNextCardStates(){}};globalThis.gvAdaptiveWordDesktop={read:()=>2};globalThis.captured=[];globalThis.pycmd=msg=>captured.push(msg);</script>'+prompt(text).replace('data-langcloze-rating-weighted="true"',`data-langcloze-rating-weighted="true" data-langcloze-rating-token="${token}" data-langcloze-rating-prior="null" data-langcloze-rating-budget="80"`);
+  await desk.goto(base);await desk.locator(root+"[data-langcloze-ready]").waitFor();
+  assert.equal(await desk.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
+  const sent=await desk.evaluate(()=>captured);
+  assert.equal(sent.length,1);
+  const capture=JSON.parse(sent[0].slice("langcloze-rating:".length));
+  assert.equal(capture.token,token);
+  assert.notEqual(capture.candidates.hard,capture.candidates.good);
+  // The actual Mermaid renderer owns label identity. A weighted diagram must
+  // not publish a partial snapshot before its concealed labels are visible.
+  html='<script>globalThis.anki={mutateNextCardStates(){}};globalThis.gvAdaptiveWordDesktop={read:()=>2};globalThis.captured=[];globalThis.pycmd=msg=>captured.push(msg);</script>'+diagram.replace('data-langcloze-rating-weighted="true"',`data-langcloze-rating-weighted="true" data-langcloze-rating-token="${token}" data-langcloze-rating-prior="null" data-langcloze-rating-budget="80"`);
+  await desk.goto(base);await desk.locator("#cloze .mermaid svg").waitFor();
+  await desk.waitForFunction(()=>captured.length===1);
+  assert.equal((await selected(desk)).length,2);
+  assert.equal(await desk.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
+  assert.equal(await desk.evaluate(()=>captured.length),1);
   await desktop.close();
 } finally { await browser.close(); }
 console.log("Balanced Langcloze rotation: frequency priority, coverage, mobile native review count without storage, desktop persistence, stages and Mermaid passed.");

@@ -104,7 +104,8 @@
       "scripts": {
         "src/langcloze.js": "_langcloze.js",
         "src/langclozeRotation.js": "_langclozeRotation.js",
-        "src/langclozeFrequencyDe.js": "_langclozeFrequencyDe.js"
+        "src/langclozeFrequencyDe.js": "_langclozeFrequencyDe.js",
+        "src/langclozeWeightedRotation.js": "_langclozeWeightedRotation.js"
       },
       "styles": {
         "src/styles/langcloze.css": "_langcloze.css"

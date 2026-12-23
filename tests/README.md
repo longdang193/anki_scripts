@@ -49,6 +49,8 @@ These tests protect the reviewed lifecycle and DOM behavior without adding a bro
 - `test-context-highlighter-contract.js` — verifies stable text-node traversal for context highlighting.
 - `test-pronunciation-tooltips-contract.js` — verifies targeted tooltip replacement without subtree reparsing.
 - `test-langcloze-runtime.js` - verifies the fork schema and unchanged templates, configurable scheduler boundaries, early safe rendering, missing-bridge caching and recovery, active occurrence selection, rich-text formatting, exclusion words, progressive reveal, real Mermaid labels, media fallback, and shortcut handoff in Chromium.
+- `test-langcloze-weighted-rotation.js` - exercises compact bounded rating state, occurrence IDs, fallback on malformed/oversize data, coverage and simulated feedback bias.
+- `test_langcloze_rating_addon.py` - verifies Desktop opt-in scope, exact question tokens, native branch preparation and unrelated custom-data preservation.
 - `test-langcloze-rotation-runtime.js` - verifies complete coverage, non-repeating difficulty-ranked selection, real German data, Android review count with disabled storage, desktop persistence and Mermaid.
 - `test-hint-reveal-retained-dom-runtime.js` - verifies live tooltip, link and input retention and skips unchanged word pieces in Chromium.
 - `test-wavesurfer-lifecycle-contract.js` — verifies centralized player teardown and owned-media boundaries.

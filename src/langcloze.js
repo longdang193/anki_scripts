@@ -5,6 +5,7 @@ import { bindHintRevealShortcut } from "./_gv_hintReveal.js";
 import { wrapPronunciations } from "./_pronunciationTooltips.js";
 import { createRotation, limitedWords, loadFrequencyRanks, rotationKey } from "./_langclozeRotation.js";
 import { readReviewContext, resolveReviewStage, validReviewDays } from "./_adaptiveReview.js";
+import { createWeightedRotation, desktopRatingContext, isWeightedLangcloze, mobileRatingContext, ratingWordId } from "./_langclozeWeightedRotation.js";
 
 const WAIT_MS = 850;
 const DEFAULT_THRESHOLDS = Object.freeze({ firstCharacter: 14, full: 32 });
@@ -89,7 +90,7 @@ function collectField(field) {
 
 function overlaps(a, b) { return a.start < b.end && b.start < a.end; }
 
-function planOccurrence(range, current, stage, excludes, back, selection, extraReveal = 0) {
+function planOccurrence(range, current, stage, excludes, back, selection, extraReveal = 0, occurrence = "") {
   const active = range.number === current;
   const omitted = [];
   const annotations = [...range.text.matchAll(ANNOTATION)]
@@ -108,7 +109,16 @@ function planOccurrence(range, current, stage, excludes, back, selection, extraR
     })).filter(word => !excludes.has(normalized(word.text)) &&
       !annotations.some(annotation => overlaps(word, annotation)))
       .map(word => ({ ...word, total: countRevealableLetters(word.text, EMPTY_EXCLUSIONS) }));
-    if (stage === "limited") keepLimited = limitedWords(words, selection.round, selection.ranks);
+    if (selection.idOrigins && words.length>1 && (stage === "limited" || stage === "pending")) {
+      selection.hasAlternatives=true;
+      for (const word of words) {
+        word.ratingId=ratingWordId(occurrence,word.start,word.text);
+        const origin=`${occurrence}:${word.start}`;
+        if (selection.idOrigins.has(word.ratingId) && selection.idOrigins.get(word.ratingId)!==origin) selection.ratingCollision=true;
+        selection.idOrigins.set(word.ratingId,origin);
+      }
+    }
+    if (stage === "limited") keepLimited = chooseLimited(words,selection);
     selected = stage === "limited" ? words.filter(word => keepLimited.has(word)) : words;
     // A pronunciation annotation may spell out a still-hidden answer; it belongs on the back.
     omitted.push(...annotations);
@@ -205,15 +215,19 @@ function renderPlans(text, segments, plans, back) {
   return plans.flatMap(plan => plan.groups);
 }
 
-function renderField(field, parser, current, stage, excludes, back, selection) {
+function chooseLimited(words,selection) {
+  return selection.weighted && !selection.ratingCollision ? selection.weighted.choose(words,selection.ranks) : limitedWords(words,selection.round,selection.ranks);
+}
+
+function renderField(field, parser, current, stage, excludes, back, selection, fieldIndex) {
   const { text, segments } = collectField(field);
-  const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back, selection));
+  const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back, selection, 0, `t${fieldIndex}:${range.start}`));
   return renderPlans(text, segments, plans, back);
 }
 
 // Mermaid owns its syntax and layout. Never count diagram commands/HTML tags as
 // words; apply the same masking plan to the actual rendered label text.
-function renderDiagramOccurrence(container, replacement, stage, excludes, selection, steps) {
+function renderDiagramOccurrence(container, replacement, stage, excludes, selection, steps, occurrence) {
   let text = "";
   const segments = [];
   for (const label of container.querySelectorAll("foreignObject, svg text")) {
@@ -236,7 +250,7 @@ function renderDiagramOccurrence(container, replacement, stage, excludes, select
   const plan = planOccurrence({
     number: replacement.current ? 1 : 2, start, end: contentEnd + marker.length,
     contentStart, contentEnd, text: text.slice(contentStart, contentEnd), hint: ""
-  }, 1, stage, excludes, replacement.back, selection, steps);
+  }, 1, stage, excludes, replacement.back, selection, steps, occurrence);
   return renderPlans(text, segments, [plan], replacement.back);
 }
 
@@ -248,6 +262,7 @@ function prepareDiagrams(cloze, parser) {
     // The raw diagram source contains the answer. It must not be visible while
     // Mermaid renders or if the unique occurrence markers cannot be recovered.
     code.dataset.langclozeDiagram = "true";
+    code.dataset.langclozeDiagramIndex = String(pending.size);
     const status = document.createElement("div");
     status.className = "langcloze-diagram-status";
     status.setAttribute("role", "status");
@@ -282,7 +297,7 @@ function nextLetter(group) {
 function settlePreparedGroups(groups, stage, selection) {
   if (stage === "limited") {
     for (const batch of selection.batches) {
-      const chosen = limitedWords(batch, selection.round, selection.ranks);
+      const chosen = chooseLimited(batch,selection);
       for (const group of batch) group.keepLimited = chosen.has(group);
     }
   }
@@ -365,7 +380,10 @@ export async function initLangcloze(root) {
   try {
     const thresholds = back ? DEFAULT_THRESHOLDS : readThresholds(root);
     let days = null, reps = null, intervalSettled = back, ranksSettled = back;
-    const selection = { round: 0, ranks: new Map(), batches: [] };
+    const ratingEnabled=!back && isWeightedLangcloze(root);
+    let ratingContext=ratingEnabled ? desktopRatingContext(root) : null;
+    let ratingSettled=true, ratingTask;
+    const selection = { round: 0, ranks: new Map(), batches: [], weighted:null, idOrigins:ratingEnabled?new Map():null, ratingCollision:false, hasAlternatives:false };
     let ranking;
     const startRanking = () => {
       if (!ranking && isCurrent()) {
@@ -385,9 +403,18 @@ export async function initLangcloze(root) {
       days = info?.days ?? null;
       reps = info?.reps ?? null;
       intervalSettled = true;
-      if (langclozeStage(days, thresholds) === "limited") startRanking();
+      if (langclozeStage(days, thresholds) === "limited") {
+        startRanking();
+        if (ratingEnabled && validReviewDays(days) && info?.source === "android" && info.cardId) {
+          ratingSettled=false;
+          ratingTask=mobileRatingContext(root,info.cardId).then(context=>{
+            ratingContext=context;ratingSettled=true;
+          });
+        }
+      }
+      if (!validReviewDays(days)) ratingContext=null;
     });
-    const stageReady = () => intervalSettled && (langclozeStage(days, thresholds) !== "limited" || ranksSettled);
+    const stageReady = () => intervalSettled && (langclozeStage(days, thresholds) !== "limited" || (ranksSettled && ratingSettled));
     const [parser, rawExcludes] = await Promise.all([
       clozeParser(root), back ? null : loadExcludeWords("_blur-exclude-words.txt")
     ]);
@@ -397,24 +424,39 @@ export async function initLangcloze(root) {
     const excludes = normalizeExclusions(rawExcludes);
     const current = parser.parseCardNumber(cloze.dataset.card);
     const fields = [...cloze.querySelectorAll("[data-langcloze-field]")];
-    // Capture raw fields only when a local fallback might be needed. Hash
-    // them lazily: native AnkiDroid counts and advanced stages need no key.
+    // Capture raw fields only when a local fallback or opted-in feedback may
+    // need them; hash lazily. Advanced stages never use the rating model.
     const cardName = cloze.dataset.card || "";
-    let rotationFields = !back && reps === null && (stage === "limited" || stage === "pending")
+    let rotationFields = !back && (reps === null || ratingEnabled) && (stage === "limited" || stage === "pending")
       ? fields.map(field => field.textContent) : null;
     let rotation;
     const prepareRotation = () => {
       if (!rotation) {
-        const key = reps === null ? rotationKey(cardName, rotationFields) : null;
+        const key = reps === null || ratingContext ? rotationKey(cardName, rotationFields) : null;
         rotation = createRotation(key, reps);
+        if (ratingContext) selection.weighted=createWeightedRotation(ratingContext.prior,key,rotation.round,ratingContext.budget);
         rotationFields = null;
-        selection.round = rotation.round;
+        selection.round = selection.weighted?.round ?? rotation.round;
       }
     };
     if (!back && stage === "limited") prepareRotation();
     const pending = prepareDiagrams(cloze, parser);
     let hints;
-    const groups = fields.flatMap(field => renderField(field, parser, current, stage, excludes, back, selection));
+    const groups = fields.flatMap((field,index) => renderField(field, parser, current, stage, excludes, back, selection,index));
+    let publishedRating=false, diagramFailed=false;
+    const publishRating=()=>{
+      if(publishedRating || !isCurrent() || root.hidden || root.dataset.langclozeReady!=="true") return;
+      if(stage!=="limited" || !selection.weighted || selection.ratingCollision || diagramFailed) {
+        root.__langclozeRatingBridge?.cancel?.();
+        return;
+      }
+      if(pending.size) return;
+      if(!selection.hasAlternatives){root.__langclozeRatingBridge?.cancel?.();return;}
+      const candidates=selection.weighted.candidates(groups.map(group=>group.ratingId).filter(Boolean));
+      if(!candidates){ root.__langclozeRatingBridge?.cancel?.();return; }
+      publishedRating=true;
+      try{ ratingContext.submit(candidates); }catch{ /* no rating data is better than guessed data */ }
+    };
     if (!back) {
       await ensureConcealment(root);
       if (!isCurrent()) return;
@@ -434,9 +476,9 @@ export async function initLangcloze(root) {
       stage = langclozeStage(days, thresholds);
       if (stage === "limited") {
         prepareRotation();
-        root.dataset.langclozeRotation = rotation.source;
-        root.dataset.langclozeRound = String(rotation.round);
-        rotation.commit();
+        root.dataset.langclozeRotation = selection.weighted ? "weighted" : rotation.source;
+        root.dataset.langclozeRound = String(selection.round);
+        if (!selection.weighted) rotation.commit();
       }
       rotationFields = null;
       if (preparedPending) settlePreparedGroups(groups, stage, selection);
@@ -453,6 +495,9 @@ export async function initLangcloze(root) {
       cloze.dataset.langclozeReady = "true";
       root.dataset.langclozeReady = "true";
       hints?.update();
+      publishRating();
+      // Do not defer Android native answer buttons for a slowly rendered diagram.
+      if (pending.size && root.__langclozeRatingBridge) setTimeout(()=>root.__langclozeRatingBridge?.cancel?.(),250);
     };
     let diagramTimeout;
     const finishPending = code => {
@@ -460,8 +505,8 @@ export async function initLangcloze(root) {
       if (!pending.size) clearTimeout(diagramTimeout);
     };
     cloze.__langclozeDiagram = {
-      apply(container, replacement) {
-        return renderDiagramOccurrence(container, replacement, stage, excludes, selection, hints?.steps() ?? 0);
+      apply(container, replacement, code, index) {
+        return renderDiagramOccurrence(container, replacement, stage, excludes, selection, hints?.steps() ?? 0, `m${code?.dataset.langclozeDiagramIndex}:${index}`);
       },
       finish(code, diagramGroups) {
         if (!isCurrent()) return;
@@ -469,9 +514,11 @@ export async function initLangcloze(root) {
         finishPending(code);
         groups.push(...diagramGroups);
         hints?.update();
+        publishRating();
       },
       fail(code) {
         if (!isCurrent() || !code.isConnected) return;
+        diagramFailed=true;
         const message = pending.get(code);
         if (back) {
           code.parentElement.hidden = false;
@@ -481,6 +528,7 @@ export async function initLangcloze(root) {
         }
         finishPending(code);
         code.dataset.langclozeDiagramFailed = "true";
+        publishRating();
       }
     };
     cloze.dataset.clozePhase = back ? "answer" : "question";
@@ -499,6 +547,7 @@ export async function initLangcloze(root) {
     cloze.dataset.langclozePrepared = "true";
     root.hidden = false;
     root.dataset.langclozeVisible = "true";
+    publishRating();
     if (status) status.hidden = true;
     wrapPronunciations(fields);
     document.dispatchEvent(new CustomEvent("anki:cloze-content-updated"));
@@ -513,7 +562,7 @@ export async function initLangcloze(root) {
     if (!back && root.dataset.langclozeReady !== "true") {
       await interval;
       if (!isCurrent()) return;
-      if (langclozeStage(days, thresholds) === "limited") await ranking;
+      if (langclozeStage(days, thresholds) === "limited") await Promise.all([ranking,ratingTask]);
       if (!isCurrent()) return;
       finishStage();
     }

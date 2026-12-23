@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { pathToFileURL } from "node:url";
+// Exercise deployed module paths, not a duplicate implementation.
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),"langcloze-weighted-"));
+try {
+  for(const name of ["langclozeWeightedRotation.js","langclozeRotation.js"])
+    fs.copyFileSync(new URL("../src/"+name,import.meta.url),path.join(dir,"_"+name));
+  fs.writeFileSync(path.join(dir,"package.json"),'{"type":"module"}');
+  const {createWeightedRotation,ratingWordId}=await import(pathToFileURL(path.join(dir,"_langclozeWeightedRotation.js")));
+  const {limitedWords}=await import(pathToFileURL(path.join(dir,"_langclozeRotation.js")));
+  const key="0123456789abcdef", otherKey="1123456789abcdef";
+  const words=n=>Array.from({length:n},(_,i)=>({text:"Wort"+i,total:5,ratingId:ratingWordId("t0:0",i)}));
+  assert.notEqual(ratingWordId("t0:0",0),ratingWordId("t0:0",1));
+  assert.notEqual(ratingWordId("t0:0",0),ratingWordId("m0:0",0));
+  assert.equal(createWeightedRotation("foreign",key,0,90),null);
+  assert.equal(createWeightedRotation(null,key,0,5),null);
+  assert.equal(createWeightedRotation("1.0123456789abcdef.1.a:1,a:2",key,0,90),null);
+  const reset=createWeightedRotation("1.0123456789abcdef.4.a:4",otherKey,0,80);
+  assert.equal(reset.round,0);
+  for(let n=1;n<=16;n++){
+    const list=words(n), trace=[];let prior=null;
+    for(let i=0;i<4*n;i++){
+      const model=createWeightedRotation(prior,key,0,80);assert.equal(model.round,i);
+      const selected=[...model.choose(list,new Map())];assert.equal(selected.length,n>3?2:1);
+      const ids=selected.map(w=>w.ratingId);trace.push(ids);
+      const data=model.candidates(ids);assert.ok(data);
+      for(const value of Object.values(data))assert.ok(Buffer.byteLength(JSON.stringify({lcw:value,sentinel:9}))<=100);
+      prior=selected.includes(list[0])?data.hard:data.good;
+    }
+    const window=n>3?n:n*2;
+    for(let start=0;start+window<=trace.length;start++) assert.equal(new Set(trace.slice(start,start+window).flat()).size,n,`coverage ${n}/${start}`);
+  }
+  const list=words(5),baseline=Array(5).fill(0),weighted=Array(5).fill(0);let prior=null;
+  for(let i=0;i<30;i++){
+    for(const word of limitedWords(list,i))baseline[list.indexOf(word)]++;
+    const model=createWeightedRotation(prior,key,0,80);const selected=[...model.choose(list,new Map())];
+    for(const word of selected)weighted[list.indexOf(word)]++;
+    const candidates=model.candidates(selected.map(word=>word.ratingId));prior=selected.includes(list[0])?candidates.hard:candidates.good;
+  }
+  assert.deepEqual(baseline,[12,12,12,12,12]);assert.deepEqual(weighted,[21,12,9,9,9]);
+  assert.equal(createWeightedRotation(null,key,0,22),null,"not enough space for priority data must fall back");
+  console.log("Coverage and rating simulation:",JSON.stringify({baseline,weighted,bytes:Buffer.byteLength(JSON.stringify({lcw:prior,sentinel:9}))}));
+} finally {fs.rmSync(dir,{recursive:true,force:true});}

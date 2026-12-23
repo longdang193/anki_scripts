@@ -454,6 +454,30 @@ def langcloze_thresholds(front, *, required):
     return values
 
 
+def langcloze_rating_setting(front, *, required):
+    """Preserve an explicit opt-in/opt-out on the actual root, not comments."""
+    attr = "data-langcloze-rating-weighted"
+    markup = re.sub(r"<!--.*?-->", lambda m: " " * len(m[0]), front, flags=re.DOTALL)
+    roots = [match for match in re.finditer(r"<section\b[^>]*>", markup, re.IGNORECASE)
+             if re.search(r"(?<![\w-])data-langcloze-front(?=[\s=>])", match[0])]
+    error = "Cannot preserve Langcloze rating setting: expected one quoted true/false attribute on the front root."
+    if len(roots) != 1:
+        if not required and attr not in markup:
+            return None
+        raise ValueError(error)
+    root = roots[0]
+    present = len(re.findall(rf"(?<![\w-]){attr}(?=[\s=>])", root[0]))
+    if not present and not required:
+        return None
+    if present != 1:
+        raise ValueError(error)
+    match = re.search(rf"(?<![\w-]){attr}\s*=\s*([\"'])(true|false)\1", root[0])
+    if not match:
+        raise ValueError(error)
+    start,end=match.span(2)
+    return match[2],root.start()+start,root.start()+end
+
+
 def preserve_langcloze_settings(config, templates, installed):
     if config["name"] != "langcloze":
         return templates
@@ -464,16 +488,21 @@ def preserve_langcloze_settings(config, templates, installed):
         front = template["Front"]
         defaults = langcloze_thresholds(front, required=True)
         local = langcloze_thresholds(installed[name]["Front"], required=False)
-        if local is None:
-            continue
         edits = [(start, end, str(value))
-                 for (value, _, _), (default, start, end) in zip(local, defaults)
+                 for (value, _, _), (default, start, end) in zip(local or defaults, defaults)
                  if value != default]
+        default_rating, start, end = langcloze_rating_setting(front, required=True)
+        local_rating = langcloze_rating_setting(installed[name]["Front"], required=False)
+        if local_rating and local_rating[0] != default_rating:
+            edits.append((start,end,local_rating[0]))
         for start, end, value in sorted(edits, reverse=True):
             front = front[:start] + value + front[end:]
         if edits:
             result[name] = {**template, "Front": front}
-            print(f"  Preserved Langcloze thresholds for {name}: {local[0][0]}, {local[1][0]}")
+            if local:
+                print(f"  Preserved Langcloze thresholds for {name}: {local[0][0]}, {local[1][0]}")
+            if local_rating:
+                print(f"  Preserved Langcloze rating weighting for {name}: {local_rating[0]}")
     return result
 
 
