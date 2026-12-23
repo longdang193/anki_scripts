@@ -79,6 +79,19 @@ assert.deepEqual(
   "block element boundaries must separate adjacent words without adding visible characters"
 );
 
+const marked = "__HINT_TOOLTIP_0__";
+const mixed = "ab cd" + marked + "ef gh";
+const baseOffset = mixed.indexOf(marked);
+const mixedTokens = buildHintRevealTokens(mixed, new Set(),
+  new Set([mixed.length - 1, baseOffset + marked.length + 1, baseOffset + 2, 4, 2, 1]));
+assert.deepEqual(mixedTokens.map(({ text, isWhitespace, isTooltip, shouldConceal }) =>
+  [text, isWhitespace, isTooltip, shouldConceal]), [
+  ["a", false, false, true], ["b", false, false, true], [" ", true, false, false],
+  ["c", false, false, true], ["d", false, false, true], [marked, false, true, false],
+  ["e", false, false, true], ["f", false, false, true], [" ", true, false, false],
+  ["g", false, false, true], ["h", false, false, true],
+], "unsorted block boundaries must advance through whitespace and unsplit tooltips");
+
 await fs.rm(tempDir, { recursive: true, force: true });
 
 console.log("Hint reveal target matching regression tests passed");
