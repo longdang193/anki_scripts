@@ -42,6 +42,7 @@ Verifies that imported functions/values are actually exported from their modules
 
 These tests protect the reviewed lifecycle and DOM behavior without adding a browser or DOM dependency:
 
+- `test-adaptive-review-runtime.js` - exercises the shared review context and generic stage policy, optional native repetitions, late platform APIs, missing-bridge caching and stale questions.
 - `test-adaptive-audio-player-runtime.js` - exercises real indexed-audio playback in Chromium desktop and mobile layouts; checks lazy player reuse, playlist order, failed clips, interruptions, media release and card replacement.
 - `test_sync_adaptive_word_audio.py` - verifies watcher refreshes preserve the same encoded index on unrelated edits and unchanged audits while still repairing damaged media and detecting changed audio.
 - `test-audio-autoplay-contract.js` — verifies autoplay registration deduplication, ready-state handling, and cleanup.

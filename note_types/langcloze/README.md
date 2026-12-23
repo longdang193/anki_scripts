@@ -151,7 +151,7 @@ change a live note's type without reviewing the card mapping if you need to
 retain review histories; the existing T-F note type is independent.
 
 Desktop uses the existing
-[adaptive WORD Custom Scheduling hook](../german_vocab/adaptive-word-desktop-scheduling.js).
+[shared Custom Scheduling hook](../../packages/adaptive_review/desktop-scheduling.js).
 If already installed, no additional script is necessary. It reads current
 review state, matches the question ticket, and does not change scheduling.
 AnkiDroid uses its built-in JavaScript API and needs no Desktop hook. Sync

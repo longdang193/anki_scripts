@@ -35,7 +35,7 @@ scheduling data. Forward audio still plays if prepared as described below.
    automatically deleted from collections that already added it. Forward
    audio needs no note field; the local media index is covered below.
 2. **Anki Desktop:** In Deck Options > Custom Scheduling, use the contents
-   of [adaptive-word-desktop-scheduling.js](adaptive-word-desktop-scheduling.js).
+   of [shared Desktop scheduling hook](../../packages/adaptive_review/desktop-scheduling.js).
    If a previous adaptive snippet is present, replace it; keep any unrelated
    custom scheduling code. Reopen the reviewer. The hook reads the current
    state without changing the schedule. A preview cannot exercise this hook.
