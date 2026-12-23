@@ -35,9 +35,17 @@ Bold, italic, links, block separators and words spanning inline HTML are
 preserved; marker delimiters themselves can span inline formatting. Active
 pronunciation annotations remain on the back, so they cannot expose an
 otherwise concealed word. Explicit ClozeAnything hints remain visible.
-An active Mermaid code cloze is kept as blurred diagram source on the front
-because converting it to SVG would discard the letter masks; the back still
-renders the diagram. Other Mermaid content keeps its existing renderer.
+Mermaid clozes use the existing renderer's unique occurrence markers and
+apply the same word selection to the **rendered** label text, not the diagram
+syntax or HTML tags. Flowchart HTML labels preserve bold/italic and blur
+individual letters; SVG-only text labels (such as sequence diagrams) use
+non-answer glyphs until revealed because per-letter SVG blur is not reliable
+on every reviewer. Graph layout is measured once and hint steps do not
+rerender the graph. Only the exact active occurrence is concealed, including
+duplicate label text and edge labels. Temporary measurement SVGs are kept
+off-screen; if the renderer loses identity or cannot display a diagram,
+the front shows an error rather than raw answers and the back can fall back
+to readable source. Non-cloze diagrams keep their existing renderer.
 
 Use the same ClozeAnything marker forms ("((c1::...))", "|(c1::...|)",
 "INSTARTc1::...::INEND"). If the text contains literal closing double

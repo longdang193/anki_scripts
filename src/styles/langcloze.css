@@ -43,3 +43,19 @@
 .langcloze-hint-button:hover:not(:disabled) { background: rgb(240, 173, 78); }
 .langcloze-hint-button:disabled { opacity: .5; cursor: default; }
 .langcloze-explicit-hint { opacity: .75; font-size: .85em; font-style: italic; }
+
+/* Hide temporary Mermaid measurement SVGs without changing layout dimensions. */
+.langcloze-mermaid-staging, .langcloze-mermaid-staging * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.langcloze-mermaid-staging { position: absolute; left: -100000px; top: 0; }
+[data-langcloze-back] svg tspan.current-cloze { fill: orangered; }
+.nightMode [data-langcloze-back] svg tspan.current-cloze,
+.night_mode [data-langcloze-back] svg tspan.current-cloze { fill: #ff6b6b; }
+[data-langcloze-front] svg tspan.blurred-rest {
+  filter: blur(1.5px);
+  pointer-events: all;
+}
+[data-cloze-profile="langcloze"] pre[hidden] { display: none !important; }
+.langcloze-diagram-status { font-size: .85em; opacity: .8; }

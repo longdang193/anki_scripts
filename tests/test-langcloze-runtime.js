@@ -83,7 +83,6 @@ try {
       await new Promise(resolve => setTimeout(resolve,300));
     }
     if(path === "/_langcloze.js" && missingModule || path === "/_langcloze.css" && missingCss) return route.fulfill({status:404});
-    if(path === "/_mermaid.min.js") return route.fulfill({ contentType:"text/javascript", body:"" });
     if(!assets.has(path)) return route.fulfill({status:404});
     return route.fulfill({contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/plain", body:await read(assets.get(path))});
   });
@@ -132,11 +131,94 @@ try {
   await mobile(1,8,"Ich lerne ::German hint");
   assert.equal(await actual(),"lerne");
   assert.equal((await page.locator(".langcloze-explicit-hint").innerText()).trim(),"German hint");
-  // Active diagram code remains masked source rather than being replaced by a revealing SVG.
-  await mobile(1,32,'<pre><code class="language-mermaid">graph TD; A[Deutsch] --&gt; B</code></pre>');
-  assert.equal(await page.locator("#cloze code[data-langcloze-plain-code]").count(),1);
-  assert.ok((await blurred().count())>0);
-  assert.equal(await page.locator("#cloze svg").count(),0);
+  // Real vendored Mermaid: render the graph and mask exact label occurrences.
+  const diagram = 'flowchart TD\n A["((c1::Ich lerne <b>Deutsch</b>))"] --> B["((c2::Ich lerne Deutsch))"]\n B -->|"((c1::Wir lesen Bücher))"| C["Plain"]';
+  const escapeHtml = text => text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  function diagramCard(d, source, side="front") {
+    const rendered=card(1,"unused",side).replace("((c1::unused))",'<pre><code class="language-mermaid">'+escapeHtml(source)+'</code></pre>');
+    return "<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:"+d+"}}};</script>"+rendered;
+  }
+  // Check all three stages, duplicate labels, formatted text and edge labels.
+  const diagramMasks = () => page.locator("#cloze .mermaid .blurred-rest");
+  const maskedDiagramLetters = async () => diagramMasks().evaluateAll(nodes =>
+    nodes.map(node => node.dataset.langclozeCharacter || node.textContent).sort().join(""));
+  let viewBox;
+  for (const [d, hidden] of [[13,"DeutschBücher"], [14,"erneeutschesenücher"], [31,"erneeutschesenücher"], [32,"lerneDeutschlesenBücher"]]) {
+    html=diagramCard(d,diagram);
+    await page.goto(base);
+    const svg=page.locator("#cloze .mermaid svg");
+    await svg.waitFor({state:"visible"});
+    assert.equal(await svg.count(),1);
+    assert.equal(await maskedDiagramLetters(),Array.from(hidden).sort().join(""),"diagram interval "+d);
+    assert.equal(await page.locator("#cloze .mermaid .cloze-anything-other .blurred-rest").count(),0);
+    assert.equal(await page.locator("#cloze .mermaid .nodeLabel").filter({hasText:"Ich lerne Deutsch"}).count(),2);
+    assert.equal(await page.locator("#cloze .langcloze-diagram-status").count(),0);
+    assert.equal(await page.locator(".langcloze-mermaid-staging").count(),0);
+    assert.equal(await page.locator("#cloze .mermaid b").count(),1,"bold label survived Mermaid rendering");
+    const box = await svg.getAttribute("viewBox");
+    if (viewBox) assert.equal(box,viewBox,"retained diagram geometry across intervals");
+    viewBox=box;
+  }
+  const svg=page.locator("#cloze .mermaid svg");
+  await svg.evaluate(node=>window.retainedDiagram=node);
+  const beforeDiagramHint=await diagramMasks().count();
+  await page.locator("[data-langcloze-hint]").click();
+  assert.equal(await diagramMasks().count(),beforeDiagramHint-4);
+  const remaining=await diagramMasks().count();
+  await diagramMasks().first().click();
+  assert.equal(await diagramMasks().count(),remaining-1);
+  assert.ok(await svg.evaluate(node=>node===window.retainedDiagram));
+  assert.equal(await svg.getAttribute("viewBox"),viewBox);
+
+  // Sequence diagrams render in SVG text instead of HTML labels. Their
+  // hidden glyphs must not expose the real letter even without SVG filter support.
+  const sequence='sequenceDiagram\\n Alice->>Bob: ((c1::Ich lerne Deutsch))\\n Bob-->>Alice: ((c2::Ich lerne Deutsch))'.replaceAll("\\n","\n");
+  html=diagramCard(14,sequence);
+  await page.goto(base);
+  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  assert.equal(await maskedDiagramLetters(),Array.from("erneeutsch").sort().join(""));
+  assert.ok(await page.locator("#cloze .mermaid tspan.blurred-rest").count()>0);
+  assert.ok(await page.locator("#cloze .mermaid tspan.blurred-rest").evaluateAll(nodes=>nodes.every(node=>node.textContent==="\u2022"&&node.dataset.langclozeCharacter)));
+  await page.locator("[data-langcloze-hint]").click();
+  assert.equal(await maskedDiagramLetters(),Array.from("rneutsch").sort().join(""));
+
+  // The actual label, not the HTML markup or diagram commands, determines
+  // word counts. Multiline aliases preserve boundaries on both label types.
+  const multilineFlow='flowchart TD\\n A["INSTARTc1::Ich <b>lerne</b><br/><i>Deutsch</i> gern::INEND"] --> B["Plain"]'.replaceAll("\\n","\n");
+  const multilineSequence='sequenceDiagram\\n Alice->>Bob: INSTARTc1::Ich lerne<br/>Deutsch::INEND'.replaceAll("\\n","\n");
+  for (const [source,hidden] of [[multilineFlow,"erneeutschern"],[multilineSequence,"erneeutsch"]]) {
+    html=diagramCard(14,source);
+    await page.goto(base);
+    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    assert.equal(await maskedDiagramLetters(),Array.from(hidden).sort().join(""));
+    if(source===multilineFlow) assert.equal(await page.locator("#cloze .mermaid i").count(),1);
+  }
+  // On the back all answer labels are visible and current-vs-other ownership remains.
+  for(const source of [diagram,sequence]){
+    html=diagramCard(32,source,"back");
+    await page.goto(base);
+    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    assert.equal(await diagramMasks().count(),0);
+    assert.match(await page.locator("#cloze .mermaid svg").textContent(),/Ich lerne Deutsch/);
+    assert.ok(await page.locator("#cloze .mermaid .current-cloze").count()>0);
+    assert.ok(await page.locator("#cloze .mermaid .cloze-anything-other").count()>0);
+  }
+  // Explanations outside the changed Q/A cloze root keep the inherited
+  // Mermaid behavior rather than requiring the new adaptive owner.
+  html=diagramCard(32,diagram,"back").replace("Extra explanation",'<pre><code class="language-mermaid">'+escapeHtml('flowchart TD\\n X["((c1::Explanation label))"] --> Y["Plain"]'.replaceAll("\\n","\n"))+'</code></pre>');
+  await page.goto(base);
+  await page.locator("#back .mermaid svg").nth(1).waitFor({state:"visible"});
+  assert.equal(await page.locator("#back .mermaid svg").count(),2);
+  assert.match(await page.locator("#back .mermaid svg").nth(1).textContent(),/Explanation label/);
+  // Simulate a Mermaid runtime that strips occurrence identity. Do not publish
+  // an unmasked diagram, and do not render the raw source on the question.
+  const missingMarker='<script>globalThis.mermaid={initialize(){},async render(){return {svg:"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"><text>Ich lerne Deutsch</text></svg>"}}};</script>';
+  html=missingMarker+diagramCard(32,diagram);
+  await page.goto(base);
+  await page.waitForFunction(()=>document.querySelector(".langcloze-diagram-status")?.textContent.includes("could not"));
+  assert.equal(await page.locator("#cloze .mermaid svg").count(),0);
+  assert.ok(await page.locator("#cloze pre").isHidden());
+  assert.equal(await page.locator(".langcloze-mermaid-staging").count(),0);
   // Start/end marker boundaries can cross inline elements and preserve their identity.
   await mobile(1,14,"I<b>ch</b> und auf<b>heben</b> <i>gern</i>");
   assert.equal(await actual(),"ufhebenern");
@@ -218,6 +300,10 @@ try {
   await page.goto(base);
   await page.waitForFunction(()=>document.querySelector("[data-langcloze-status]")?.textContent.includes("Langcloze could not load"));
   assert.ok(await page.locator("[data-langcloze-front]").isHidden());
+  html=diagramCard(32,diagram);
+  await page.goto(base);
+  await page.waitForFunction(()=>document.querySelector("[data-langcloze-status]")?.textContent.includes("Langcloze could not load"));
+  assert.ok(await page.locator("[data-langcloze-front]").isHidden());
   missingCss=false;
   // Desktop uses the same already-installed scheduling hook and exact question stamp.
   const desktop=await browser.newContext();
@@ -256,7 +342,7 @@ try {
   assert.deepEqual(errors,[]);
   await desktop.close();
   await context.close();
-  console.log("Langcloze runtime: five reversed templates, schedule boundaries, per-occurrence counts, HTML formatting, exclusions, hint/reveal, native back, mobile fallback and desktop question tickets passed.");
+  console.log("Langcloze runtime: five reversed templates, schedule boundaries, rich text, real Mermaid labels/edges/sequence diagrams, exclusion counts, fallback safety, hints and question tickets passed.");
 } finally {
   await browser.close();
 }
