@@ -269,7 +269,10 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY, isActive = 
       if (now - lastTriggerTime < DEBOUNCE_MS) return;
       lastTriggerTime = now;
 
-      setTimeout(() => { if (isActive(e)) callback(); }, 0);
+      setTimeout(() => {
+        // The owner can change or be cleaned up before this queued event runs.
+        if (keyShortcutRegistry.get(keyLower)?.id === handlerId && isActive(e)) callback();
+      }, 0);
     }
   }
 
