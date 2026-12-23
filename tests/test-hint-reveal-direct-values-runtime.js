@@ -68,6 +68,56 @@ try {
   await checkTargets({ hideTargetValues: [" ", "", null] }, "");
   await checkTargets({ hideTargetValues: [] }, "");
   await checkTargets({ hideTargets: [] }, "Ichmusszugebendasssieesauchgestand", "Definitiontoadmitoracknowledgeusage");
+
+  // Dispatch and replace the owner in the same browser task, before the
+  // shortcut's zero-delay timer can run. Both owners deliberately stay live.
+  const ownership = await page.evaluate(async () => {
+    const { bindHintRevealShortcut } = await import("/_gv_hintReveal.js");
+    const oldButton = document.querySelector("#hintButton");
+    const nextButton = document.createElement("button");
+    document.body.append(nextButton);
+    let stale = 0, current = 0, cleaned = 0, inactive = 0, independent = 0;
+    let active = true;
+    const press = key => document.body.dispatchEvent(new KeyboardEvent("keydown", {
+      key, code: "Digit" + key, bubbles: true, cancelable: true
+    }));
+    const drain = () => new Promise(resolve => setTimeout(resolve, 0));
+    const disposeOld = bindHintRevealShortcut(() => stale++, "8", () => oldButton.isConnected);
+    press("8");
+    const disposeNew = bindHintRevealShortcut(() => current++, "8", () => nextButton.isConnected);
+    await drain();
+    const afterHandoff = { stale, current, oldStillConnected: oldButton.isConnected, newStillConnected: nextButton.isConnected };
+    // A real press after the handoff belongs to the new owner, not the old one.
+    disposeOld();
+    press("8");
+    await drain();
+    disposeNew();
+
+    const cleanup = bindHintRevealShortcut(() => cleaned++, "8", () => true);
+    press("8");
+    cleanup();
+    await drain();
+
+    const disposeInactive = bindHintRevealShortcut(() => inactive++, "8", () => active);
+    press("8");
+    active = false;
+    await drain();
+    disposeInactive();
+
+    // Changing a different key's owner must not cancel key 8's queued action.
+    const disposeIndependent = bindHintRevealShortcut(() => independent++, "8", () => true);
+    press("8");
+    const disposeOther = bindHintRevealShortcut(() => {}, "9", () => true);
+    await drain();
+    disposeIndependent();
+    disposeOther();
+    return { afterHandoff, stale, current, cleaned, inactive, independent };
+  });
+  assert.deepEqual(ownership, {
+    afterHandoff: { stale: 0, current: 0, oldStillConnected: true, newStillConnected: true },
+    stale: 0, current: 1, cleaned: 0, inactive: 0, independent: 1
+  }, "queued shortcuts must still belong to the same live registry owner at dispatch time");
+
 } finally {
   await browser.close();
 }

@@ -51,6 +51,7 @@
       isBack: isAnswerSide(cloze),
       currentClozeNum: cardMatch ? Number.parseInt(cardMatch[1], 10) : null,
       inputMode: cloze?.getAttribute("data-cloze-input") === "true",
+      langcloze: cloze?.getAttribute("data-cloze-profile") === "langcloze",
     };
   }
 
@@ -63,6 +64,17 @@
       .split(/(<br\s*\/?\s*>)/gi)
       .map((part) => /^<br\s*\/?\s*>$/i.test(part) ? "<br/>" : encodeMermaidLayoutText(part))
       .join("");
+  }
+
+  function encodeLangclozeLabel(text) {
+    // Preserve safe inline formatting in rendered Mermaid labels; encode
+    // punctuation in their text rather than injecting label syntax.
+    const tag = /(<(?:\/?(?:b|strong|i|em|u|s|sub|sup)\s*|br\s*\/?)>)/gi;
+    return String(text).split(tag).map(part =>
+      /^<(?:\/?(?:b|strong|i|em|u|s|sub|sup)\s*|br\s*\/?)>$/i.test(part)
+        ? part
+        : encodeMermaidLayoutText(part).replace(/"/g, "#34;")
+    ).join("");
   }
 
   function appendMermaidVisibleText(element, text, anchor = null) {
@@ -154,6 +166,16 @@
           : occurrenceIndex++;
         const hasCardOwner = Number.isInteger(context.currentClozeNum);
         const isOwnedByCard = !hasCardOwner || clozeNum === context.currentClozeNum;
+
+        if (context.langcloze && codeBlock?.hasAttribute("data-langcloze-diagram")) {
+          const marker = nextMarker();
+          const sourceToken = marker + encodeLangclozeLabel(content) + marker;
+          const hint = rawContent.includes("::") ? rawContent.slice(rawContent.indexOf("::") + 2).trim() : "";
+          clozeReplacements.push({
+            marker, sourceToken, kind: "langcloze", current: isOwnedByCard, back: context.isBack
+          });
+          return sourceToken + (!context.isBack && isOwnedByCard && hint ? " " + encodeLangclozeLabel(hint) : "");
+        }
 
         if (!context.isBack) {
           if (!isOwnedByCard) return encodeMermaidVisibleText(content);
@@ -730,20 +752,30 @@
   }
 
   async function renderMermaidBlocks() {
-    const codeBlocks = [...document.querySelectorAll(selector)];
+    const codeBlocks = [...document.querySelectorAll(selector)].filter(code =>
+      !code.closest('[data-cloze-profile="langcloze"]:not([data-langcloze-ready])') &&
+      !code.hasAttribute('data-langcloze-diagram-failed'));
     if (!codeBlocks.length) return;
 
     const darkMode = isDarkMode();
     const isNarrowViewport = typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(max-width: 640px)").matches;
-    const mermaid = getMermaidRuntime() || await loadMermaid();
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-      theme: darkMode ? "dark" : "base",
-      flowchart: { useMaxWidth: !isNarrowViewport, htmlLabels: true }
-    });
+    let mermaid;
+    try {
+      mermaid = getMermaidRuntime() || await loadMermaid();
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: darkMode ? "dark" : "base",
+        flowchart: { useMaxWidth: !isNarrowViewport, htmlLabels: true }
+      });
+    } catch (error) {
+      for (const code of codeBlocks) {
+        if (code.hasAttribute("data-langcloze-diagram")) code.closest("#cloze")?.__langclozeDiagram?.fail(code);
+      }
+      throw error;
+    }
     const inputValues = readInputValuesSnapshot();
 
     for (const codeBlock of codeBlocks) {
@@ -751,8 +783,13 @@
       // Don't queue more work for a card that is already gone.
       if (!codeBlock.isConnected || codeBlock.dataset.mermaidRendered === "true") continue;
 
+      const adaptive = codeBlock.hasAttribute("data-langcloze-diagram")
+        ? codeBlock.closest("#cloze")?.__langclozeDiagram : null;
       const { source, clozeReplacements, clozeTexts } = getMermaidSource(codeBlock);
-      if (!source) continue;
+      if (!source) {
+        adaptive?.fail(codeBlock);
+        continue;
+      }
 
       const parent = codeBlock.parentElement;
 
@@ -762,15 +799,46 @@
       container.style.overflowX = "auto";
       const renderId = `anki-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+      let staging;
       try {
-        const result = await mermaid.render(renderId, source);
+        // Mermaid may put its measurement SVG in the live document before
+        // returning it. For adaptive diagrams keep real labels off-screen
+        // until every exact occurrence has been concealed.
+        if (adaptive) {
+          staging = document.createElement("div");
+          staging.className = "langcloze-mermaid-staging";
+          staging.setAttribute("aria-hidden", "true");
+          document.body.append(staging);
+        }
+        const result = staging
+          ? await mermaid.render(renderId, source, staging)
+          : await mermaid.render(renderId, source);
         if (!result?.svg || !result.svg.includes("<svg")) throw new Error("Mermaid returned invalid SVG");
-        if (!parent?.isConnected || !codeBlock.isConnected || codeBlock.parentElement !== parent) {
+        if (!parent?.isConnected || !codeBlock.isConnected || codeBlock.parentElement !== parent || codeBlock.hasAttribute("data-langcloze-diagram-failed")) {
           cleanupMermaidArtifacts(container, renderId);
           continue;
         }
         container.innerHTML = result.svg;
-        const replacedTexts = replaceTextTokens(container, clozeReplacements, darkMode, inputValues);
+        const langReplacements = clozeReplacements.filter(replacement => replacement.kind === "langcloze");
+        const diagramGroups = [];
+        if (adaptive) {
+          if (!langReplacements.length) throw new Error("No valid Langcloze diagram markers");
+          for (const replacement of langReplacements) {
+            diagramGroups.push(...adaptive.apply(container, replacement));
+          }
+          // Do not publish a label with lost/duplicate markers, or a marker
+          // that survived as a tooltip or attribute outside the labels.
+          const labelText = container.textContent;
+          const attributeValues = [...container.querySelectorAll("*")]
+            .flatMap(element => [...element.attributes].map(attribute => attribute.value)).join("\n");
+          if (langReplacements.some(replacement =>
+              labelText.includes(replacement.marker) || attributeValues.includes(replacement.marker))) {
+            throw new Error("Unmapped Langcloze diagram occurrence");
+          }
+        } else if (langReplacements.length) {
+          throw new Error("Langcloze diagram renderer unavailable");
+        }
+        const replacedTexts = replaceTextTokens(container, clozeReplacements.filter(replacement => replacement.kind !== "langcloze"), darkMode, inputValues);
         const fallbackTexts = clozeTexts.filter((text) => !replacedTexts.has(text));
         // On the answer side, never infer ownership from repeated label text
         // if Mermaid dropped an occurrence's marker.
@@ -778,10 +846,14 @@
 
         if (!parent) continue;
         parent.replaceWith(container);
+        adaptive?.finish(codeBlock, diagramGroups);
         codeBlock.dataset.mermaidRendered = "true";
       } catch (error) {
         console.error("Mermaid block rendering failed", error);
         cleanupMermaidArtifacts(container, renderId);
+        if (adaptive) { adaptive.fail(codeBlock); continue; }
+      } finally {
+        staging?.remove();
       }
 
       const svg = container.querySelector("svg");

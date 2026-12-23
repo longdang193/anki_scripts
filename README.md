@@ -446,3 +446,7 @@ The file is loaded asynchronously and cached. If the file cannot be loaded, the 
 ## Anki Template SSOT Management
 
 Use [the Anki template management skill](.agents/skills/anki-template-management/SKILL.md) and [the Anki Template SSOT Rule](docs/superpowers/rules/anki-template-ssot.md) when maintaining `VOCAB (German) v3`, `TF_Obsidian-v2`, or another note type. Git-tracked templates, styles, shared media, and `tools/note-type-config.json` are canonical; Anki and `collection.media` are generated runtime state.
+
+## Adaptive Langcloze
+
+The optional `langcloze` note type is a fork of `T-F_Obsidian-v2` with the same 38 fields and 15 cards. Only the five reversed ClozeAnything templates use adaptive word blur rather than type-in. See [Langcloze setup and scheduling](note_types/langcloze/README.md).

@@ -9,10 +9,11 @@
     basic: Object.freeze({ id: 'basic', strategy: 'occurrence', renderer: 'plain' }),
     speaking: Object.freeze({ id: 'speaking', strategy: 'blur-item', renderer: 'blur' }),
     tf: Object.freeze({ id: 'tf', strategy: 'occurrence', renderer: 'plain' }),
+    langcloze: Object.freeze({ id: 'langcloze', strategy: 'none', renderer: 'adaptive-blur' }),
     legacy: Object.freeze({ id: 'legacy', strategy: 'none', renderer: 'legacy' })
   });
 
-  function parseClozeOccurrences(source) {
+  function parseClozeOccurrences(source, withRanges = false) {
     const occurrences = [];
     let match;
     CLOZE_PATTERN.lastIndex = 0;
@@ -20,14 +21,27 @@
       const number = Number(match[1] || match[3] || match[5] || match[7]);
       const raw = match[2] || match[4] || match[6] || match[8] || '';
       const separator = raw.indexOf('::');
-      occurrences.push({
+      const occurrence = {
         number,
         text: separator < 0 ? raw : raw.slice(0, separator),
         hint: separator < 0 ? '' : raw.slice(separator + 2),
         index: occurrences.length
-      });
+      };
+      if (withRanges) {
+        const contentStart = match.index + match[0].indexOf('::') + 2;
+        occurrence.start = match.index;
+        occurrence.end = match.index + match[0].length;
+        occurrence.contentStart = contentStart;
+        occurrence.contentEnd = contentStart + occurrence.text.length;
+      }
+      occurrences.push(occurrence);
     }
     return occurrences;
+  }
+
+  // Keep the original marker grammar available to DOM-based renderers.
+  function parseClozeRanges(source) {
+    return parseClozeOccurrences(source, true);
   }
 
   function getProfile(profileId) {
@@ -708,6 +722,8 @@
   const api = {
     PROFILE_REGISTRY,
     parseClozeOccurrences,
+    parseClozeRanges,
+    parseCardNumber,
     deriveRevealUnits,
     getProfile,
     advanceState,
@@ -728,5 +744,6 @@
   if (typeof window !== 'undefined') window.ClozeAnything = api;
   if (typeof document === 'undefined') return;
   const root = document.getElementById('cloze');
-  if (root) init(root);
+  // Langcloze owns a separate DOM-based renderer without type-in state.
+  if (root && root.getAttribute('data-cloze-profile') !== 'langcloze') init(root);
 })();
