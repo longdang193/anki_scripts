@@ -58,16 +58,24 @@ export function createWeightedRotation(raw,key,seed,budget) {
       // Coverage depends on the stable eligible-occurrence order rather than
       // a changing priority list. Ranks order the ring, like balanced rotation.
       const order=rotation.rankedOrder(words,ranks), n=order.length;
-      const one=limitedWordCount(n)===1;
+      const count=limitedWordCount(n), one=count===1;
       const coverage=one ? Math.floor(state.cursor/2)%n : state.cursor%n;
       const base=order[coverage];
       if (one && state.cursor%2===0) return new Set([base]);
-      const weak=order.filter(word=>one || word!==base).reduce((best,word)=>
-        (state.weak.get(word.ratingId)||0) > (state.weak.get(best?.ratingId)||0) ? word : best,null);
-      if (one) return new Set([weak || base]);
-      // Only alternate second slots are adaptive; the rest provide ordinary
-      // coverage, preventing a persistently hard word from dominating every review.
-      return new Set([base, state.cursor%2===0 && weak ? weak : order[(coverage+1)%n]]);
+      // Reserve all but the last slot for ordinary coverage. On alternate
+      // reviews the final slot can prioritize one weak, not-yet-selected word.
+      // A third blank therefore retains two coverage slots and one priority slot.
+      const selected=new Set();
+      for(let slot=0;slot<count-1;slot++) selected.add(order[(coverage+slot)%n]);
+      let weak=null, bestScore=0;
+      if (one || state.cursor%2===0) {
+        for(const word of order) {
+          const score=state.weak.get(word.ratingId)||0;
+          if (!selected.has(word) && score>bestScore) { weak=word;bestScore=score; }
+        }
+      }
+      selected.add(weak || order[(coverage+count-1)%n]);
+      return selected;
     },
     candidates(ids) {
       const selected=new Set(ids);

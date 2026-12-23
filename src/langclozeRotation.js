@@ -99,7 +99,7 @@ export function rankedOrder(words, ranks = EMPTY_RANKS) {
 
 // Shared limited-stage concealment budget for ordinary and rating-weighted rotation.
 export function limitedWordCount(eligibleCount) {
-  return eligibleCount >= 3 ? 2 : Math.min(eligibleCount, 1);
+  return eligibleCount >= 6 ? 3 : eligibleCount >= 3 ? 2 : Math.min(eligibleCount, 1);
 }
 
 export function limitedWords(words, round, ranks = EMPTY_RANKS) {

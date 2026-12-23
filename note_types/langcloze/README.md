@@ -30,7 +30,7 @@ numbers and surrounding text remain visible.
 
 | Review interval | Initial concealment |
 | --- | --- |
-| 0–13 days | 0 eligible words: hide none; 1–2: hide one; 3+: hide two |
+| 0–13 days | 0 eligible words: hide none; 1–2: hide one; 3–5: hide two; 6+: hide three |
 | 14–31 days | Reveal only the first letter of each eligible word |
 | 32+ days | Blur every eligible word |
 
@@ -38,9 +38,9 @@ Eligible words are Unicode letter words not in "_blur-exclude-words.txt"
 (case-insensitive). The early stage uses **difficulty-ranked rotation**:
 order eligible occurrences by German subtitle frequency (rarer first), with
 unlisted words grouped together and length/position as a fallback. Advance
-through that fixed order by one or two positions per review. Each occurrence
-receives equal coverage through a complete cycle; consecutive selections do
-not overlap when enough alternatives exist. With exactly three eligible words,
+through that fixed order by the number of hidden words per review. Each
+occurrence receives equal coverage through a complete cycle; consecutive
+selections do not overlap when enough alternatives exist. With exactly three eligible words,
 consecutive ordinary selections share one word and rotate the other. The
 choice remains fixed during a question, including late-rendered diagrams and
 hint reveal.
@@ -88,10 +88,10 @@ occurrences as a group, not proof that each word was recalled correctly.
 
 When a verified native feedback bridge is present, Again adds two priority
 points, Hard adds one, Good removes one and Easy removes two (bounded 0–4).
-The first slot cycles through difficulty-ranked eligible occurrences; only
-alternate second slots prioritize a weak occurrence. Clozes with two eligible
-words alternate coverage and priority. A sparse maximum of four priority IDs and a coverage
-cursor are stored in the card's `lcw` custom data, with a content fingerprint
+The first one or two slots cycle through difficulty-ranked eligible occurrences;
+only the last slot on alternate reviews prioritizes a weak occurrence. Clozes
+with two eligible words alternate coverage and priority. A sparse maximum of
+four priority IDs and a coverage cursor are stored in the card's `lcw` custom data, with a content fingerprint
 that resets after edits. No answer text or new note fields are stored. The
 native 100-byte total limit is enforced, unrelated keys are preserved, and
 missing/invalid/unconfirmed feedback falls back to ordinary rotation or skips
