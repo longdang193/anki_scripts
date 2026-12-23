@@ -174,6 +174,9 @@ export function buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets = ne
   const tokenRegex = new RegExp(TOKEN_SPLIT_RX);
   let match;
   let rangeIndex = 0;
+  // Boundaries are shared by all tokens and visited monotonically.
+  const sortedBoundaries = Array.from(wordBoundaryOffsets).sort((a, b) => a - b);
+  let boundaryIndex = 0;
 
   while ((match = tokenRegex.exec(text)) !== null) {
     const tokenText = match[0];
@@ -181,12 +184,14 @@ export function buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets = ne
     const end = start + tokenText.length;
     const isWhitespace = /^\s+$/.test(tokenText);
     const isTooltip = TOOLTIP_PLACEHOLDER_RX.test(tokenText);
-    const hasLetters = /\p{L}/u.test(tokenText);
-    const splitOffsets = isWhitespace || isTooltip
-      ? []
-      : Array.from(wordBoundaryOffsets)
-          .filter((offset) => offset > start && offset < end)
-          .sort((a, b) => a - b);
+    while (boundaryIndex < sortedBoundaries.length && sortedBoundaries[boundaryIndex] <= start) {
+      boundaryIndex += 1;
+    }
+    const splitOffsets = [];
+    while (boundaryIndex < sortedBoundaries.length && sortedBoundaries[boundaryIndex] < end) {
+      if (!isWhitespace && !isTooltip) splitOffsets.push(sortedBoundaries[boundaryIndex]);
+      boundaryIndex += 1;
+    }
     const boundaries = [start, ...splitOffsets, end];
 
     for (let index = 0; index < boundaries.length - 1; index += 1) {
@@ -375,21 +380,13 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
 
   // Process containers - wrap matching words in concealed spans
   containers.forEach((container) => {
-    // Save pronunciation tooltip elements before processing
-    // We'll restore them after text manipulation
-    const tooltipElements = [];
-    container.querySelectorAll(".pronunciation-tooltip").forEach((el, idx) => {
-      tooltipElements.push({
-        idx: idx,
-        html: el.outerHTML,
-        text: el.textContent
-      });
-      // Replace with placeholder that we'll restore later
-      el.replaceWith(`__TOOLTIP_PLACEHOLDER_${idx}__`);
-    });
-
+    // Treat pronunciation tooltips as atomic, leaving their existing elements,
+    // input state and event listeners intact. Never serialize the whole field.
     const textNodes = [];
-    const walker = createTextNodeWalker(container);
+    const walker = createTextNodeWalker(container, (node) =>
+      node.parentElement?.closest(".pronunciation-tooltip")
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    );
     let node;
     while ((node = walker.nextNode())) {
       // Skip empty text nodes
@@ -435,14 +432,6 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
 
       textNode.parentNode.replaceChild(fragment, textNode);
     });
-
-    // Restore pronunciation tooltip elements
-    if (tooltipElements.length > 0) {
-      tooltipElements.forEach(({ idx, html }) => {
-        const placeholder = `__TOOLTIP_PLACEHOLDER_${idx}__`;
-        container.innerHTML = container.innerHTML.replace(placeholder, html);
-      });
-    }
   });
 
   // Add delegated click handlers to containers (single listener per container)
@@ -557,7 +546,10 @@ function initProgressiveMode(
         hasTextPiece = true;
       }
 
-      if (hasTextPiece) allWordGroups.push(group);
+      if (hasTextPiece) {
+        group.total = group.shouldConceal ? countRevealableLetters(group.text, excludeSet) : 0;
+        allWordGroups.push(group);
+      }
     });
 
     editsByTextNode.forEach((edits, textNode) => {
@@ -579,14 +571,19 @@ function initProgressiveMode(
         span.dataset.revealed = String(startRevealed);
         span.dataset.shouldConceal = String(edit.group.shouldConceal);
 
+        let total = 0;
         if (edit.group.shouldConceal) {
-          const revealForPiece = Math.max(0, startRevealed - edit.revealOffset);
-          span.appendChild(renderRevealableText(edit.text, revealForPiece, excludeSet));
+          const wholeGroup = edit.text === edit.group.text && edit.revealOffset === 0;
+          total = wholeGroup ? edit.group.total : countRevealableLetters(edit.text, excludeSet);
+        }
+        const rendered = Math.min(total, Math.max(0, startRevealed - edit.revealOffset));
+        if (edit.group.shouldConceal) {
+          span.appendChild(renderRevealableText(edit.text, rendered, excludeSet));
         } else {
           span.textContent = edit.text;
         }
 
-        edit.group.pieces.push({ span, text: edit.text, revealOffset: edit.revealOffset });
+        edit.group.pieces.push({ span, text: edit.text, revealOffset: edit.revealOffset, total, rendered });
         fragment.appendChild(span);
         cursor = edit.end;
       });
@@ -601,6 +598,9 @@ function initProgressiveMode(
 
   if (allWordGroups.length === 0) return;
 
+  // Preserve the established behavior of resetting a manually revealed
+  // character on a later global step, even if its piece's prefix is unchanged.
+  const dirtyPieces = new WeakSet();
   const clickCleanups = [];
   containers.forEach((container) => {
     const clickHandler = (event) => {
@@ -620,6 +620,8 @@ function initProgressiveMode(
         concealedChar.classList.remove('blurred-rest');
       }
       concealedChar.classList.add('revealed-char');
+      const piece = concealedChar.closest('.exp-word');
+      if (piece) dirtyPieces.add(piece);
     };
     container.addEventListener('click', clickHandler);
     clickCleanups.push(() => container.removeEventListener('click', clickHandler));
@@ -646,16 +648,20 @@ function initProgressiveMode(
     allWordGroups.forEach((group) => {
       if (!group.shouldConceal) return;
 
-      const total = countRevealableLetters(group.text, excludeSet);
-      group.revealed = Math.min(group.revealed + additionalStep, total);
-
+      const previous = group.revealed;
+      group.revealed = Math.min(previous + additionalStep, group.total);
       group.pieces.forEach((piece) => {
-        const revealForPiece = Math.max(0, group.revealed - piece.revealOffset);
-        piece.span.dataset.revealed = String(group.revealed);
+        const revealForPiece = Math.min(piece.total, Math.max(0, group.revealed - piece.revealOffset));
+        if (previous !== group.revealed) piece.span.dataset.revealed = String(group.revealed);
+        // Completed words and inline pieces whose visible prefix has not
+        // advanced need no new child nodes or renderer work.
+        if (piece.rendered === revealForPiece && !dirtyPieces.has(piece.span)) return;
         piece.span.replaceChildren(renderRevealableText(piece.text, revealForPiece, excludeSet));
+        piece.rendered = revealForPiece;
+        dirtyPieces.delete(piece.span);
       });
 
-      if (group.revealed < total) anyRemaining = true;
+      if (group.revealed < group.total) anyRemaining = true;
     });
 
     if (cachedButton) cachedButton.disabled = !anyRemaining;

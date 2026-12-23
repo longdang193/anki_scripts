@@ -19,7 +19,7 @@ export function stripPronunciationAnnotations(text) {
 function bindInteraction(doc) {
   if (boundDocuments.has(doc)) return;
   boundDocuments.add(doc);
-  // Delegation also supports tooltips restored from the hint renderer's HTML.
+  // Delegation also supports tooltips inserted dynamically on later cards.
   const tooltipFrom = event => event.target?.closest?.(".pronunciation-tooltip");
   doc.addEventListener("click", event => {
     const tooltip = tooltipFrom(event);
