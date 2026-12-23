@@ -116,7 +116,7 @@ try {
   const actual = async () => (await blurred().allTextContents()).join("");
   const stage = () => page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
   for (const [d, expected, letters] of [
-    [0,"limited","gründlichvorbereiten"],[13,"limited","gründlichvorbereiten"],
+    [0,"limited","gründlichwichtigevorbereiten"],[13,"limited","gründlichwichtigevorbereiten"],
     [14,"initial","ichründlichufieichtigerüfungorbereiten"],[31,"initial","ichründlichufieichtigerüfungorbereiten"],
     [32,"full","michgründlichaufdiewichtigePrüfungvorbereiten"]
   ]) {
@@ -179,6 +179,13 @@ try {
   await page.goto(base);
   await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
   assert.deepEqual(await page.locator("#cloze .mermaid .langcloze-word-part:has(.blurred-rest)").allTextContents(),["Teilzeitarbeit","sinnvoll"]);
+  const sixDiagram='flowchart TD\n A["((c1::Ich digitale Unterrichtsmaterialien und nutzen Schüler lernen sprechen))"]';
+  html=diagramCard(2,sixDiagram);
+  await page.goto(base);
+  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  const sixMask=await page.locator("#cloze .mermaid .langcloze-word-part:has(.blurred-rest)").allTextContents();
+  assert.equal(sixMask.length,3);
+  assert.ok(sixMask.every(word=>["digitale","Unterrichtsmaterialien","nutzen","Schüler","lernen","sprechen"].includes(word)));
   // Check all three stages, duplicate labels, formatted text and edge labels.
   const diagramMasks = () => page.locator("#cloze .mermaid .blurred-rest");
   const maskedDiagramLetters = async () => diagramMasks().evaluateAll(nodes =>

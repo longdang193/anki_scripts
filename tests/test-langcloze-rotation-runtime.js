@@ -12,7 +12,7 @@ assert.ok(ranks.get("ich") < ranks.get("digital"));
 const ordered = ["digitale", "Unterrichtsmaterialien", "nutzen", "Schüler", "lernen"];
 const words = ordered.map(text => ({text, total:[...text].length}));
 const expected = round => [...limitedWords(words, round, ranks)].map(w=>w.text);
-assert.deepEqual([0,1,2,3,4,5].map(limitedWordCount),[0,1,1,2,2,2]);
+assert.deepEqual([0,1,2,3,4,5,6,7,30].map(limitedWordCount),[0,1,1,2,2,2,3,3,3]);
 assert.equal(limitedWords([],0,ranks).size,0);
 for(let n=1;n<=16;n++) {
   const list=Array.from({length:n},(_,i)=>({text:"Wort"+i,total:5}));
@@ -20,12 +20,12 @@ for(let n=1;n<=16;n++) {
   let previous;
   for(let round=0;round<n;round++) {
     const selected=limitedWords(list,round,ranks);
-    assert.equal(selected.size,n>=3?2:1);
+    assert.equal(selected.size,n>=6?3:n>=3?2:1);
     if(previous&&n>1) assert.equal([...selected].filter(w=>previous.has(w)).length,n===3?1:0,`minimum unavoidable overlap for ${n}`);
     for(const word of selected) coverage.set(word,coverage.get(word)+1);
     previous=selected;
   }
-  assert.ok([...coverage.values()].every(count=>count===(n>=3?2:1)));
+  assert.ok([...coverage.values()].every(count=>count===(n>=6?3:n>=3?2:1)));
 }
 assert.notEqual(rotationKey("Card1",["a","bc"]),rotationKey("Card1",["ab","c"]));
 assert.notEqual(rotationKey("Card1",["abc"]),rotationKey("Card2",["abc"]));
@@ -220,6 +220,31 @@ try {
   const weightedData=await page.evaluate(()=>ratingData);
   assert.equal(weightedData.hard.lcw.split(".").at(-1).split(",").length,2);
   assert.equal(weightedData.good.other,9);
+  const sixEligible=prompt("Ich digitale Unterrichtsmaterialien und nutzen Schüler lernen sprechen");
+  const sixWords=["digitale","Unterrichtsmaterialien","nutzen","Schüler","lernen","sprechen"];
+  const sixSelections=[];
+  for(const round of [0,1]) {
+    await show(round,2,sixEligible);
+    const group=await selected(page);
+    assert.equal(group.length,3);
+    assert.ok(group.every(word=>sixWords.includes(word)));
+    sixSelections.push(group);
+  }
+  assert.equal(new Set(sixSelections.flat()).size,6);
+  await show(0,2,weightedQuestion(2,null,9,sixEligible));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
+  const weightedSix=await selected(page);
+  assert.equal(weightedSix.length,3);
+  assert.ok(weightedSix.every(word=>sixWords.includes(word)));
+  const sixData=await page.evaluate(()=>ratingData);
+  assert.equal(sixData.hard.lcw.split(".").at(-1).split(",").length,3);
+  assert.equal(sixData.good.other,9);
+  await show(1,14,weightedQuestion(14,sixData.hard.lcw,9,sixEligible));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"initial");
+  assert.equal((await selected(page)).length,6);
+  assert.equal(await page.evaluate(()=>ratingData.hard.lcw),sixData.hard.lcw);
   // One unavoidable gap must not consume feedback storage or block weighting
   // another multi-word occurrence on the same card.
   await show(2,2,weightedQuestion(2,null,9,prompt("Deutsch")));
