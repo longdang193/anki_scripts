@@ -97,9 +97,14 @@ export function rankedOrder(words, ranks = EMPTY_RANKS) {
     .map(entry => entry.word);
 }
 
+// Shared limited-stage concealment budget for ordinary and rating-weighted rotation.
+export function limitedWordCount(eligibleCount) {
+  return eligibleCount >= 3 ? 2 : Math.min(eligibleCount, 1);
+}
+
 export function limitedWords(words, round, ranks = EMPTY_RANKS) {
   if (words.length <= 1) return new Set(words);
-  const count = words.length > 3 ? 2 : 1;
+  const count = limitedWordCount(words.length);
   const order = rankedOrder(words, ranks);
   const start = ((round % order.length) * count) % order.length;
   return new Set(Array.from({ length: count }, (_, i) => order[(start + i) % order.length]));

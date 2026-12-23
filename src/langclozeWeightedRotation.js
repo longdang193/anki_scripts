@@ -1,6 +1,9 @@
 // Compact per-card feedback. Ratings are weak evidence about all hidden gaps,
 // never individual correctness. Ordinary coverage remains reserved.
-import { rankedOrder } from "./_langclozeRotation.js";
+import * as rotation from "./_langclozeRotation.js";
+// A partially synchronized older rotation asset lacks the shared budget.
+// Keep its previous boundary until both assets arrive, rather than breaking review.
+const limitedWordCount = rotation.limitedWordCount ?? (n => n > 3 ? 2 : Math.min(n, 1));
 const MAX_WEAK = 4;
 const MAX_SCORE = 4;
 const DELTAS = { again: 2, hard: 1, good: -1, easy: -2 };
@@ -54,8 +57,8 @@ export function createWeightedRotation(raw,key,seed,budget) {
       if (words.length <= 1) return new Set(words);
       // Coverage depends on the stable eligible-occurrence order rather than
       // a changing priority list. Ranks order the ring, like balanced rotation.
-      const order=rankedOrder(words,ranks), n=order.length;
-      const one=n<=3;
+      const order=rotation.rankedOrder(words,ranks), n=order.length;
+      const one=limitedWordCount(n)===1;
       const coverage=one ? Math.floor(state.cursor/2)%n : state.cursor%n;
       const base=order[coverage];
       if (one && state.cursor%2===0) return new Set([base]);
