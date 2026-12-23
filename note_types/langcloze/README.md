@@ -2,11 +2,21 @@
 
 "langcloze" is a separate note type forked from "T-F_Obsidian-v2". It
 keeps the existing 38 fields, their order, and all 15 cards. The ten unchanged
-templates reference the original TF source files and model stylesheet. Only
+templates use the `langcloze_` prefix but reference the original TF source
+files and model stylesheet. Existing installations are renamed in place by setup,
+without adding or deleting cards. Only
 "langcloze_reversed_clozeanything1" through "langcloze_reversed_clozeanything5"
 use the new layout, with the original reversed-field gates, Q/A, media,
 explanation and Obsidian link. The existing T-F note type and its type-in
 feature are not modified; the five Langcloze cards have no type-in slot. The five front files use a single shared Langcloze front fragment; setup expands the includes into ordinary Anki HTML.
+
+## Existing installations
+
+Run setup normally (or preview with `--dry-run`) to rename the ten inherited
+`TF_` templates. Setup checks for naming collisions and verifies the original
+order and content after renaming. If a rename is interrupted, rerunning setup
+resumes the remaining names; it does not recreate any cards. The separate
+T-F_Obsidian-v2 note type is not renamed.
 
 ## Stages
 

@@ -15,7 +15,8 @@ const reverse = [];
 for (const t of lang.templates) {
   const match = t.template_name.match(/^langcloze_reversed_clozeanything([1-5])$/);
   if (!match) {
-    const original = tf.templates.find(item => item.template_name === t.template_name);
+    assert.equal(t.template_name, t.legacy_template_name.replace(/^TF_/, "langcloze_"));
+    const original = tf.templates.find(item => item.template_name === t.legacy_template_name);
     assert.ok(original, t.template_name);
     for (const side of ["front_template", "back_template"]) {
       assert.equal(await read("note_types/langcloze/" + t[side]), await read("note_types/TF/" + original[side]));
