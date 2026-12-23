@@ -571,9 +571,11 @@ function initProgressiveMode(
         span.dataset.revealed = String(startRevealed);
         span.dataset.shouldConceal = String(edit.group.shouldConceal);
 
-        const total = !edit.group.shouldConceal ? 0
-          : edit.text === edit.group.text && edit.revealOffset === 0 ? edit.group.total
-          : countRevealableLetters(edit.text, excludeSet);
+        let total = 0;
+        if (edit.group.shouldConceal) {
+          const wholeGroup = edit.text === edit.group.text && edit.revealOffset === 0;
+          total = wholeGroup ? edit.group.total : countRevealableLetters(edit.text, excludeSet);
+        }
         const rendered = Math.min(total, Math.max(0, startRevealed - edit.revealOffset));
         if (edit.group.shouldConceal) {
           span.appendChild(renderRevealableText(edit.text, rendered, excludeSet));
