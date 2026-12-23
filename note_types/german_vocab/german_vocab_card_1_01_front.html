@@ -200,48 +200,6 @@
     const REVERSE_AFTER_DAYS = 60;
     const WAIT_MS = 850;
 
-    function validReview(days) {
-      return Number.isInteger(days) && days >= 0;
-    }
-
-    async function androidDays() {
-      const api = new AnkiDroidJS({
-        version: "0.0.3",
-        developer: "https://github.com/longdang193/anki_scripts",
-      });
-      const first = await api.ankiGetCardId();
-      if (!first.success) return null;
-      const [type, interval] = await Promise.all([api.ankiGetCardType(), api.ankiGetCardInterval()]);
-      const last = await api.ankiGetCardId();
-      if (!last.success || first.value !== last.value || !type.success || type.value !== 2 ||
-          !interval.success || !validReview(interval.value)) return null;
-      return interval.value;
-    }
-
-    async function desktopDays(root, deadline) {
-      // The Desktop API and the Custom Scheduling bridge can both arrive late.
-      // Never poll beyond this question's existing render budget.
-      while (root.isConnected) {
-        const remaining = deadline - performance.now();
-        if (remaining <= 0) break;
-        const bridge = globalThis.gvAdaptiveWordDesktop;
-        if (typeof globalThis.anki?.mutateNextCardStates === "function" &&
-            typeof bridge?.read === "function") {
-          const reading = bridge.read(root);
-          if (validReview(reading)) return reading;
-          // A promise belongs to this exact question. Its null result means
-          // the scheduler has answered, but there is no interval to use.
-          // A bare null is the bridge's "not matched yet" response.
-          if (typeof reading?.then === "function") {
-            const days = await reading;
-            return validReview(days) ? days : null;
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)));
-      }
-      return null;
-    }
-
     async function mountReverse(root, forward, template) {
       // Detach WORD before mounting reverse: both layouts own the same Anki IDs.
       const content = template.content.cloneNode(true);
@@ -290,7 +248,7 @@
       const template = root.querySelector("[data-reverse]");
       const hasPrompt = [...template.content.querySelectorAll(".gv-meaning-text")]
         .some(node => node.textContent.trim());
-      if (!validReview(REVERSE_AFTER_DAYS) || !hasPrompt) {
+      if (!Number.isInteger(REVERSE_AFTER_DAYS) || REVERSE_AFTER_DAYS < 0 || !hasPrompt) {
         root.dataset.direction = "forward";
         root.dispatchEvent(new Event("gv-forward-ready"));
         root.hidden = false;
@@ -298,21 +256,29 @@
       }
       const deadline = performance.now() + WAIT_MS;
       let timeout;
-      let days;
+      let layout = "forward";
       try {
-        days = await Promise.race([
-          typeof AnkiDroidJS === "function" ? androidDays() : desktopDays(root, deadline),
-          new Promise((resolve) => { timeout = setTimeout(() => resolve(null), WAIT_MS); }),
+        // Bound both the shared module load and its bridge lookup. Missing
+        // media cannot leave WORD hidden or change its established fallback.
+        layout = await Promise.race([
+          import("./_adaptiveReview.js").then(async ({ readReviewContext, resolveReviewStage }) => {
+            if (!root.isConnected) return "forward";
+            const info = await readReviewContext(root, { timeoutMs: deadline - performance.now() });
+            // Historically Android learning/new cards always use WORD, even
+            // when the user sets a zero-day threshold. Preserve that policy.
+            if (info?.source === "android" && info.reviewType !== 2) return "forward";
+            return resolveReviewStage(info?.days, "forward", [[REVERSE_AFTER_DAYS, "reverse"]]);
+          }),
+          new Promise((resolve) => { timeout = setTimeout(() => resolve("forward"), WAIT_MS); }),
         ]);
       } catch {
-        days = null;
+        layout = "forward";
       } finally {
         clearTimeout(timeout);
       }
       if (!root.isConnected || root.dataset.direction) return;
 
-      const reverse = validReview(days) && days >= REVERSE_AFTER_DAYS &&
-        await mountReverse(root, forward, template);
+      const reverse = layout === "reverse" && await mountReverse(root, forward, template);
       if (!root.isConnected) return;
       root.dataset.direction = reverse ? "reverse" : "forward";
       if (!reverse) root.dispatchEvent(new Event("gv-forward-ready"));

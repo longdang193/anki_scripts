@@ -15,7 +15,7 @@ const read = (file) => fs.readFile(new URL(file, import.meta.url), "utf8");
 const [baseCss, sharedCss, scheduler] = await Promise.all([
   read("../note_types/german_vocab/styles/card-base.css"),
   read("../src/styles/card-base-shared.css"),
-  read("../note_types/german_vocab/adaptive-word-desktop-scheduling.js"),
+  read("../packages/adaptive_review/desktop-scheduling.js"),
 ]);
 const front = execFileSync(process.env.PYTHON || "python",
   ["tools/setup_note_types.py", "vocab_german_v3", "--print-front", "WORD"], { encoding: "utf8" });
@@ -58,6 +58,7 @@ const assets = new Map(await Promise.all([
   ["/_pronunciationTooltips.js", "../src/pronunciationTooltips.js"],
   ["/_contextHighlighter.js", "../src/contextHighlighter.js"],
   ["/_gv_adaptiveWordAudio.js", "../src/adaptiveWordAudio.js"],
+  ["/_adaptiveReview.js", "../src/adaptiveReview.js"],
   ["/_blur-exclude-words.txt", "../src/blur-exclude-words.txt"],
 ].map(async ([name, file]) => [name, await read(file)])));
 function serveAsset(route, path) {
@@ -444,6 +445,7 @@ try {
 
   // null is the template-wide off switch, not zero days.
   const disabledPage = await context.newPage();
+  let disabledReviewRequests = 0;
   await disabledPage.addInitScript(() => {
     globalThis.statsRead = 0;
     globalThis.anki = { mutateNextCardStates() {} };
@@ -451,6 +453,7 @@ try {
   });
   await disabledPage.route(base + "/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/_adaptiveReview.js") disabledReviewRequests++;
     if (assets.has(path)) return serveAsset(route, path);
     if (path.endsWith(".css")) return route.fulfill({ contentType: "text/css", body: "" });
     return route.fulfill({ contentType: "text/html; charset=utf-8",
@@ -461,6 +464,7 @@ try {
   await disabled.waitFor();
   assert.equal(await disabled.locator(".gv-word-header").innerText(), fields.word);
   assert.equal(await disabledPage.evaluate(() => globalThis.statsRead), 0);
+  assert.equal(disabledReviewRequests, 0, "disabled scheduling must not load the package");
   assert.equal(await disabled.locator(".gv-card--reverse").count(), 0);
   await disabledPage.close();
 
@@ -484,9 +488,39 @@ try {
   assert.equal(await fallback.locator(".gv-card--reverse").count(), 0);
   await brokenPage.close();
 
+  // Incomplete sync or a slow module must not strand the WORD front. A late
+  // import cannot reverse a question after its original deadline.
+  for (const slow of [false, true]) {
+    const partial = await context.newPage();
+    await partial.addInitScript(() => {
+      globalThis.anki = { mutateNextCardStates() {} };
+      globalThis.reviewReads = 0;
+      globalThis.gvAdaptiveWordDesktop = { read: () => { reviewReads++; return 60; } };
+    });
+    await partial.route(base + "/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/_adaptiveReview.js") {
+        if (!slow) return route.fulfill({ status:404 });
+        await new Promise(resolve => setTimeout(resolve,1100));
+      }
+      if (assets.has(path)) return serveAsset(route,path);
+      if (path.endsWith(".css")) return route.fulfill({ contentType:"text/css",body:"" });
+      return route.fulfill({ contentType:"text/html; charset=utf-8",body:"<!doctype html>"+adaptive });
+    });
+    try {
+      await partial.goto(base,{waitUntil:"domcontentloaded"});
+      const card = partial.locator('[data-gv-adaptive-word][data-direction="forward"]');
+      await card.waitFor();
+      if (slow) await partial.waitForTimeout(500);
+      assert.equal(await card.locator(".gv-word-header").innerText(),fields.word);
+      assert.equal(await partial.evaluate(()=>reviewReads),0);
+      assert.equal(await card.locator(".gv-card--reverse").count(),0);
+    } finally { await partial.close(); }
+  }
+
   await page.goto(base);
   await check("forward");
-  assert.equal(standaloneScriptRequests, 0, "direction selection must not wait on a separate module");
+  assert.equal(standaloneScriptRequests, 0, "direction selection must not use the removed legacy WORD-only module");
   // A published bridge may still be waiting for this question's ticket.
   await page.goto(base);
   await page.evaluate(() => {

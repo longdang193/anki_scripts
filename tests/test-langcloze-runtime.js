@@ -43,7 +43,7 @@ const assets = new Map(Object.entries({
   ...deploy.sharedScripts, ...deploy.sharedStyles, ...deploy.sharedData,
   ...Object.assign({}, ...Object.values(deploy.packages).map(pkg => ({ ...pkg.scripts, ...pkg.styles })))
 }).map(([source, destination]) => ["/" + destination, source]));
-const scheduler = await read("note_types/german_vocab/adaptive-word-desktop-scheduling.js");
+const scheduler = await read("packages/adaptive_review/desktop-scheduling.js");
 const style = await read("note_types/TF/" + tf.styling_file);
 const fronts = new Map(reverse.map(t => [
   t.template_name, execFileSync(process.env.PYTHON || "python",
@@ -76,7 +76,7 @@ try {
   await context.addInitScript(() => { try { localStorage.clear(); } catch {} });
   let html = "";
   let holdAsset = false;
-  let missingModule = false;
+  let missingModule = false, missingReview = false;
   let missingCss = false;
   await context.route(base+"/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -87,7 +87,7 @@ try {
       await new Promise(resolve => setTimeout(resolve,300));
     }
     if(path === "/_langclozeFrequencyDe.js") return route.fulfill({status:404});
-    if(path === "/_langcloze.js" && missingModule || path === "/_langcloze.css" && missingCss) return route.fulfill({status:404});
+    if(path === "/_langcloze.js" && missingModule || path === "/_adaptiveReview.js" && missingReview || path === "/_langcloze.css" && missingCss) return route.fulfill({status:404});
     if(!assets.has(path)) return route.fulfill({status:404});
     return route.fulfill({contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/plain", body:await read(assets.get(path))});
   });
@@ -300,6 +300,15 @@ try {
   await page.locator("[data-langcloze-back][data-langcloze-ready=fallback]").waitFor({state:"visible"});
   assert.match(await page.locator("#cloze").innerText(),/Ich lerne Deutsch/);
   missingModule=false;
+  missingReview=true;
+  html=card(1,"Ich lerne Deutsch");
+  await page.goto(base);
+  assert.ok(await page.locator("[data-langcloze-front]").isHidden());
+  html=card(1,"Ich lerne Deutsch","back");
+  await page.goto(base);
+  await page.locator("[data-langcloze-back][data-langcloze-ready=fallback]").waitFor({state:"visible"});
+  assert.match(await page.locator("#cloze").innerText(),/Ich lerne Deutsch/);
+  missingReview=false;
   missingCss=true;
   html=card(1,"Ich lerne Deutsch");
   await page.goto(base);

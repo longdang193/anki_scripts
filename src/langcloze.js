@@ -4,12 +4,11 @@ import { loadExcludeWords, countRevealableLetters, renderRevealableText } from "
 import { bindHintRevealShortcut } from "./_gv_hintReveal.js";
 import { wrapPronunciations } from "./_pronunciationTooltips.js";
 import { createRotation, limitedWords, loadFrequencyRanks, rotationKey } from "./_langclozeRotation.js";
+import { readReviewContext, resolveReviewStage, validReviewDays } from "./_adaptiveReview.js";
 
 const WAIT_MS = 850;
-const ANDROID_WAIT_MS = 3000;
 const DEFAULT_THRESHOLDS = Object.freeze({ firstCharacter: 14, full: 32 });
 const normalizedExclusionCache = new WeakMap();
-let desktopBridgeAbsent = false;
 let warnedInterval = false;
 let langclozeGeneration = 0;
 const WORD = /[\p{L}][\p{L}\p{M}]*/gu;
@@ -20,12 +19,12 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const BLOCKS = new Set("ADDRESS ARTICLE ASIDE BLOCKQUOTE BR DD DIV DL DT FIELDSET FIGCAPTION FIGURE FOOTER FORM H1 H2 H3 H4 H5 H6 HEADER HR LI MAIN NAV OL P PRE SECTION TABLE TBODY TD TH THEAD TR UL".split(" "));
 const SKIP = "script, style, template, input, textarea, select, button, svg, math, .langcloze-diagram-status, [hidden], [aria-hidden=true]";
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const validDays = days => Number.isInteger(days) && days >= 0;
 const normalized = text => text.normalize("NFC").toLowerCase();
 
 export function langclozeStage(days, thresholds = DEFAULT_THRESHOLDS) {
-  return !validDays(days) || days < thresholds.firstCharacter ? "limited" :
-    days < thresholds.full ? "initial" : "full";
+  return resolveReviewStage(days, "limited", [
+    [thresholds.firstCharacter, "initial"], [thresholds.full, "full"],
+  ]);
 }
 
 function readThresholds(root) {
@@ -49,100 +48,6 @@ function normalizeExclusions(raw) {
     normalizedExclusionCache.set(raw, normalizedSet);
   }
   return normalizedSet;
-}
-
-async function readAndroidReviewInfo(deadline, thresholds, startRanking) {
-  const api = new AnkiDroidJS({
-    version: "0.0.3", developer: "https://github.com/longdang193/anki_scripts"
-  });
-  const first = await api.ankiGetCardId();
-  if (!first.success) return { retry: true };
-  const [type, interval] = await Promise.all([api.ankiGetCardType(), api.ankiGetCardInterval()]);
-  const introductory = type.success && [0, 1, 3].includes(type.value);
-  const days = introductory ? 0 : type.success && type.value === 2 && interval.success && validDays(interval.value) ? interval.value : null;
-  let reps = null;
-  if (langclozeStage(days, thresholds) === "limited") {
-    // Only limited prompts need repetitions or frequency ranking. Overlap the
-    // optional corpus load with the native repetition request.
-    startRanking();
-    if (typeof api.ankiGetCardReps === "function") {
-      let repsTimer;
-      try {
-        reps = await Promise.race([
-          Promise.resolve().then(() => api.ankiGetCardReps()).catch(() => null),
-          new Promise(resolve => { repsTimer = setTimeout(() => resolve(null), Math.min(650, Math.max(0, deadline - performance.now()))); }),
-        ]);
-      } finally { clearTimeout(repsTimer); }
-    }
-  }
-  const last = await api.ankiGetCardId();
-  if (!last.success) return { retry: true };
-  if (first.value !== last.value) return null; // Never retry across card identities.
-  if (!type.success && !interval.success && !reps?.success) return { retry: true };
-  return {
-    days,
-    reps: reps?.success && validDays(reps.value) && Number.isSafeInteger(reps.value) ? reps.value : null,
-  };
-}
-
-async function androidReviewInfo(root, deadline, thresholds, startRanking) {
-  // The real Android reviewer can mount its first question before injecting
-  // the JS API, especially after an app restart. Wait only within the existing
-  // interval budget, leaving the prepared prompt safely masked meanwhile.
-  let pollDelay = 20;
-  while (root.isConnected && performance.now() < deadline) {
-    if (typeof AnkiDroidJS === "function") {
-      try {
-        const info = await readAndroidReviewInfo(deadline, thresholds, startRanking);
-        if (!info?.retry) return info;
-      } catch { /* transient API startup failure; retry within budget */ }
-    }
-    await delay(Math.min(pollDelay, Math.max(0, deadline - performance.now())));
-    pollDelay = Math.min(80, pollDelay * 2);
-  }
-  return null;
-}
-
-async function desktopDays(root, deadline) {
-  // Use the existing question-ticket bridge, including its late-init contract.
-  let pollDelay = 20;
-  while (root.isConnected && performance.now() < deadline) {
-    const bridge = globalThis.gvAdaptiveWordDesktop;
-    if (typeof globalThis.anki?.mutateNextCardStates === "function" && typeof bridge?.read === "function") {
-      const reading = bridge.read(root);
-      if (validDays(reading)) return reading;
-      if (typeof reading?.then === "function") {
-        const days = await reading;
-        return validDays(days) ? days : null;
-      }
-    }
-    await delay(Math.min(pollDelay, Math.max(0, deadline - performance.now())));
-    pollDelay = Math.min(80, pollDelay * 2);
-  }
-  return null;
-}
-
-async function reviewInfo(root, thresholds, startRanking) {
-  const android = typeof AnkiDroidJS === "function" || /Android/i.test(navigator.userAgent);
-  // A full unsuccessful bootstrap on the same reviewer is enough evidence
-  // to stop repeating the timeout. Recheck both globals on every question.
-  const bridgeMayArrive = () => globalThis.gvAdaptiveWordDesktop || globalThis.gvAdaptiveWordDesktopPending;
-  if (!android && desktopBridgeAbsent && !bridgeMayArrive()) return null;
-  let timer;
-  const wait = android ? ANDROID_WAIT_MS : WAIT_MS;
-  const deadline = performance.now() + wait;
-  try {
-    const info = await Promise.race([
-      android ? androidReviewInfo(root, deadline, thresholds, startRanking) : desktopDays(root, deadline).then(days => ({ days, reps: null })),
-      new Promise(resolve => { timer = setTimeout(() => resolve(null), wait); })
-    ]);
-    if (!android && root.isConnected) desktopBridgeAbsent = info?.days == null && !bridgeMayArrive();
-    return info;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function clozeParser(root) {
@@ -471,7 +376,12 @@ export async function initLangcloze(root) {
       }
       return ranking;
     };
-    const interval = back ? Promise.resolve(null) : reviewInfo(root, thresholds, startRanking).then(info => {
+    const interval = back ? Promise.resolve(null) : readReviewContext(root, {
+      repetitionsFor: candidateDays => langclozeStage(candidateDays, thresholds) === "limited",
+      onIntervalCandidate: candidateDays => {
+        if (langclozeStage(candidateDays, thresholds) === "limited") startRanking();
+      },
+    }).then(info => {
       days = info?.days ?? null;
       reps = info?.reps ?? null;
       intervalSettled = true;
@@ -531,8 +441,8 @@ export async function initLangcloze(root) {
       rotationFields = null;
       if (preparedPending) settlePreparedGroups(groups, stage, selection);
       root.dataset.langclozeStage = stage;
-      root.dataset.langclozeInterval = validDays(days) ? String(days) : "unavailable";
-      if (!validDays(days)) {
+      root.dataset.langclozeInterval = validReviewDays(days) ? String(days) : "unavailable";
+      if (!validReviewDays(days)) {
         const button = root.querySelector("[data-langcloze-hint]");
         if (button) button.title = "Review interval unavailable; using the earliest stage.";
         if (!warnedInterval) {

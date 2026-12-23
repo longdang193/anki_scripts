@@ -49,8 +49,17 @@
     "src/styles/atelier-cave-light.min.css": "_atelier-cave-light.min.css"
   },
   "packageDependencies": {
-    "gv": ["wavesurfer", "sa2"],
-    "langcloze": ["wavesurfer", "matching", "mermaid"]
+    "gv": [
+      "wavesurfer",
+      "sa2",
+      "adaptive_review"
+    ],
+    "langcloze": [
+      "wavesurfer",
+      "matching",
+      "mermaid",
+      "adaptive_review"
+    ]
   },
   "packages": {
     "gv": {
@@ -99,6 +108,11 @@
       },
       "styles": {
         "src/styles/langcloze.css": "_langcloze.css"
+      }
+    },
+    "adaptive_review": {
+      "scripts": {
+        "src/adaptiveReview.js": "_adaptiveReview.js"
       }
     }
   },

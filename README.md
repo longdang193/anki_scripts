@@ -447,6 +447,14 @@ The file is loaded asynchronously and cached. If the file cannot be loaded, the 
 
 Use [the Anki template management skill](.agents/skills/anki-template-management/SKILL.md) and [the Anki Template SSOT Rule](docs/superpowers/rules/anki-template-ssot.md) when maintaining `VOCAB (German) v3`, `TF_Obsidian-v2`, or another note type. Git-tracked templates, styles, shared media, and `tools/note-type-config.json` are canonical; Anki and `collection.media` are generated runtime state.
 
+## Adaptive review package
+
+The VOCAB WORD and Langcloze front layouts share a read-only interval lookup,
+platform bridge, optional review-count request and stage resolver. For future
+adaptive card types, use [the adaptive review package](packages/adaptive_review/README.md)
+rather than duplicating platform scheduling logic. The existing Desktop hook
+works unchanged; `gv` and `langcloze` deployments include the common asset.
+
 ## Adaptive Langcloze
 
 The optional `langcloze` note type is a fork of `T-F_Obsidian-v2` with the same 38 fields and 15 cards. Only the five reversed ClozeAnything templates use adaptive word blur rather than type-in. See [Langcloze setup and scheduling](note_types/langcloze/README.md).
