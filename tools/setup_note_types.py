@@ -477,6 +477,37 @@ def preserve_langcloze_settings(config, templates, installed):
     return result
 
 
+def plan_langcloze_template_renames(config, installed):
+    """Normalize only the known inherited names, preserving their original ordinals."""
+    if config["name"] != "langcloze":
+        return {}, installed
+    renames = {}
+    for template in get_templates_from_config(config):
+        old = template.get("legacy_template_name")
+        new = template["template_name"]
+        if old not in installed:
+            continue
+        if new in installed:
+            raise ValueError(f"Langcloze template name collision: '{old}' and '{new}' both exist")
+        renames[old] = new
+    normalized = {renames.get(name, name): template for name, template in installed.items()}
+    if renames and list(normalized) != [t["template_name"] for t in get_templates_from_config(config)]:
+        raise ValueError("Langcloze template order or count differs from the expected 15 cards; "
+                         "resolve the mismatch before renaming to preserve existing cards")
+    return renames, normalized
+
+
+def apply_langcloze_template_renames(model_name, renames, expected):
+    """Use in-place rename, never template add/remove; interrupted runs can be resumed."""
+    for old, new in renames.items():
+        invoke("modelTemplateRename", modelName=model_name, oldTemplateName=old, newTemplateName=new)
+        print(f"  [OK] Renamed card template: '{old}' -> '{new}'")
+    actual = invoke("modelTemplates", modelName=model_name) or {}
+    if list(actual.items()) != list(expected.items()):
+        raise RuntimeError("Langcloze rename read-back differs in names, order or template content; "
+                           "no further setup changes were attempted")
+
+
 def print_update_preview(before, missing_fields, template_updates, template_adds, styling):
     print("[DRY RUN] No changes written.")
     for field in missing_fields:
@@ -504,6 +535,8 @@ def update_note_type(config, *, prepared=None, dry_run=False):
     before = get_model_snapshot(
         invoke, config["name"], include_styling=include_styling
     )
+    renames, normalized = plan_langcloze_template_renames(config, before["templates"])
+    before["templates"] = normalized
     template_map = preserve_word_settings(config, template_map, before["templates"])
     template_map = preserve_langcloze_settings(config, template_map, before["templates"])
     current_field_names = set(before["fields"])
@@ -522,7 +555,19 @@ def update_note_type(config, *, prepared=None, dry_run=False):
         if name not in before["templates"]
     ]
     updated_styling = styling if include_styling and before["styling"] != styling else None
+    # Validate settings and all intended edits before the standalone rename migration.
+    # Its changes are safe to retain even if the subsequent content update fails.
+    if renames:
+        if dry_run:
+            for old, new in renames.items():
+                print(f"  Would rename card template in place: '{old}' -> '{new}'")
+        else:
+            apply_langcloze_template_renames(config["name"], renames, normalized)
     if not (missing_fields or templates_to_update or templates_to_add or updated_styling is not None):
+        if renames:
+            print("[DRY RUN] No changes written." if dry_run else
+                  f"[OK] Renamed {len(renames)} Langcloze templates; no other changes needed.")
+            return
         print(f"[OK] Note type '{config['name']}' already matches; no changes needed.")
         return
 

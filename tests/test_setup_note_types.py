@@ -65,6 +65,13 @@ class FakeAnki:
                 raise RuntimeError("simulated template update failure")
             self.templates.update(copy.deepcopy(params["model"]["templates"]))
             return None
+        if action == "modelTemplateRename":
+            old = params["oldTemplateName"]
+            new = params["newTemplateName"]
+            if old not in self.templates or new in self.templates:
+                raise RuntimeError("invalid rename")
+            self.templates = {new if key == old else key: value for key, value in self.templates.items()}
+            return None
         if action == "modelTemplateAdd":
             template = params["template"]
             self.templates[template["Name"]] = {
@@ -127,6 +134,73 @@ class SetupNoteTypesTests(unittest.TestCase):
         fake.templates = copy.deepcopy(canonical)
         fake.styling = setup_note_types.prepare_styling(config)
         return config, canonical, fake
+
+    def legacy_langcloze_fixture(self):
+        config, canonical, fake = self.langcloze_fixture()
+        reverse = {t["template_name"]: t["legacy_template_name"] for t in config["templates"]
+                   if "legacy_template_name" in t}
+        self.assertEqual(len(reverse), 10)
+        fake.templates = {reverse.get(name, name): value for name, value in fake.templates.items()}
+        return config, canonical, fake
+
+    def test_langcloze_renames_in_place_and_is_idempotent(self):
+        config, canonical, fake = self.legacy_langcloze_fixture()
+        before = list(fake.templates.values())
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+            setup_note_types.update_note_type(config)
+            setup_note_types.update_note_type(config)
+        self.assertEqual(list(fake.templates.items()), list(canonical.items()))
+        self.assertEqual(list(fake.templates.values()), before)
+        actions = [call.args[0] for call in api.call_args_list]
+        self.assertEqual(actions.count("modelTemplateRename"), 10)
+        self.assertNotIn("modelTemplateAdd", actions)
+        self.assertNotIn("modelTemplateRemove", actions)
+        self.assertNotIn("updateModelTemplates", actions)
+
+    def test_langcloze_rename_dry_run_and_partial_resume(self):
+        config, canonical, fake = self.legacy_langcloze_fixture()
+        fake.invoke("modelTemplateRename", oldTemplateName="TF_clozeanything1",
+                    newTemplateName="langcloze_clozeanything1")
+        initial = copy.deepcopy(fake.templates)
+        with (patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api,
+              patch("sys.stdout", new_callable=io.StringIO) as stdout):
+            setup_note_types.update_note_type(config, dry_run=True)
+        self.assertEqual(fake.templates, initial)
+        self.assertEqual([call.args[0] for call in api.call_args_list],
+                         ["modelFieldNames", "modelTemplates", "modelStyling"])
+        self.assertEqual(stdout.getvalue().count("Would rename card template in place"), 9)
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+        self.assertEqual(list(fake.templates.items()), list(canonical.items()))
+
+    def test_langcloze_rename_rejects_collision_or_order_mismatch_before_mutation(self):
+        for collision in (True, False):
+            with self.subTest(collision=collision):
+                config, canonical, fake = self.legacy_langcloze_fixture()
+                if collision:
+                    fake.templates["langcloze_clozeanything1"] = canonical["langcloze_clozeanything1"]
+                else:
+                    fake.templates = dict(reversed(list(fake.templates.items())))
+                with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+                    with self.assertRaisesRegex(ValueError, "collision|order or count"):
+                        setup_note_types.update_note_type(config)
+                self.assertEqual([call.args[0] for call in api.call_args_list],
+                                 ["modelFieldNames", "modelTemplates", "modelStyling"])
+
+    def test_langcloze_failed_rename_resumes_without_adding_cards(self):
+        config, canonical, fake = self.legacy_langcloze_fixture()
+        def interrupted(action, **params):
+            if action == "modelTemplateRename" and params["oldTemplateName"] == "TF_clozeanything2":
+                raise RuntimeError("interrupted")
+            return fake.invoke(action, **params)
+        with patch.object(setup_note_types, "invoke", side_effect=interrupted):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                setup_note_types.update_note_type(config)
+        self.assertIn("langcloze_clozeanything1", fake.templates)
+        self.assertIn("TF_clozeanything2", fake.templates)
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+        self.assertEqual(list(fake.templates.items()), list(canonical.items()))
 
     def test_existing_langcloze_settings_survive_setup_and_noop(self):
         config, canonical, fake = self.langcloze_fixture()
