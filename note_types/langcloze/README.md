@@ -72,6 +72,47 @@ source attribution, hash and deterministic transformation are embedded in the
 asset. It is an approximate frequency heuristic, not a personalized vocabulary
 mastery model.
 
+### Optional rating-weighted rotation
+
+The five reversed Langcloze fronts opt in with `data-langcloze-rating-weighted="true"`.
+Set it to `"false"` on any individual front to retain ordinary difficulty-ranked
+rotation. Setup preserves explicit opt-outs. Other card types are unaffected.
+Only the limited stage uses feedback. A rating is a weak signal for the concealed
+occurrences as a group, not proof that each word was recalled correctly.
+
+When a verified native feedback bridge is present, Again adds two priority
+points, Hard adds one, Good removes one and Easy removes two (bounded 0–4).
+The first slot cycles through difficulty-ranked eligible occurrences; only
+alternate second slots prioritize a weak occurrence. Short clozes alternate
+coverage and priority. A sparse maximum of four priority IDs and a coverage
+cursor are stored in the card's `lcw` custom data, with a content fingerprint
+that resets after edits. No answer text or new note fields are stored. The
+native 100-byte total limit is enforced, unrelated keys are preserved, and
+missing/invalid/unconfirmed feedback falls back to ordinary rotation or skips
+its write. There are no changes to FSRS states, intervals or grading buttons.
+Undo uses native card history; previewing a prompt does not record feedback.
+
+**Enable the feedback bridge once on each platform:**
+
+- Desktop: on Windows run `powershell -ExecutionPolicy Bypass -File tools/install-langcloze-rating-addon.ps1`
+  (`-WhatIf` previews the install), then restart Anki. Alternatively copy the
+  `langcloze_rating_addon` folder from [adaptive_review](../../packages/adaptive_review/)
+  into Anki's `addons21` directory.
+  The native pre-answer hook handles mouse and keyboard ratings atomically.
+  Keep the existing read-only Desktop Custom Scheduling hook.
+- AnkiDroid: append [langcloze-rating-scheduling.js](../../packages/adaptive_review/langcloze-rating-scheduling.js)
+  to the existing global Custom Scheduling code in Deck Options on Desktop,
+  preserving any other code, then sync. It uses native answer-specific custom
+  data; only the chosen answer commits. It never replaces existing grade buttons.
+  Reopen the reviewer after changing the script. If the bridge is not available,
+  the card continues with ordinary rotation.
+
+After adding the opt-in media and bridge, run Langcloze setup (dry-run first)
+so the opt-in attributes reach the five live templates; sync templates and media.
+The skill continues without either feedback bridge, including unsupported clients.
+For pending or failed diagrams, feedback is skipped unless all selected gaps
+are safely available within the bounded mobile capture window.
+
 ### Change the stage cutoffs
 
 Edit the two attributes at the top of a Langcloze reversed Front Template:

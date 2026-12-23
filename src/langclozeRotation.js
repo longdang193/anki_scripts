@@ -88,14 +88,19 @@ export function createRotation(key, reps) {
   };
 }
 
+export function rankedOrder(words, ranks = EMPTY_RANKS) {
+  // Larger subtitle rank = less common. Unlisted words use length and position.
+  if (words.length <= 1) return words;
+  const rank = word => ranks.size ? (ranks.get(word.text.normalize("NFC").toLowerCase()) ?? ranks.size + 1) : 0;
+  return words.map((word, index) => ({ word, index, rank: rank(word) }))
+    .sort((a, b) => b.rank - a.rank || b.word.total - a.word.total || a.index - b.index)
+    .map(entry => entry.word);
+}
+
 export function limitedWords(words, round, ranks = EMPTY_RANKS) {
   if (words.length <= 1) return new Set(words);
   const count = words.length > 3 ? 2 : 1;
-  // Larger subtitle rank = less common. Unlisted words are not frequency
-  // estimates; group them together and use the prior length heuristic.
-  const rank = word => ranks.size ? (ranks.get(word.text.normalize("NFC").toLowerCase()) ?? ranks.size + 1) : 0;
-  const order = words.map((word, index) => ({ word, index, rank: rank(word) }))
-    .sort((a, b) => b.rank - a.rank || b.word.total - a.word.total || a.index - b.index);
+  const order = rankedOrder(words, ranks);
   const start = ((round % order.length) * count) % order.length;
-  return new Set(Array.from({ length: count }, (_, i) => order[(start + i) % order.length].word));
+  return new Set(Array.from({ length: count }, (_, i) => order[(start + i) % order.length]));
 }

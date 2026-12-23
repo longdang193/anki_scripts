@@ -823,8 +823,8 @@
         const diagramGroups = [];
         if (adaptive) {
           if (!langReplacements.length) throw new Error("No valid Langcloze diagram markers");
-          for (const replacement of langReplacements) {
-            diagramGroups.push(...adaptive.apply(container, replacement));
+          for (const [index,replacement] of langReplacements.entries()) {
+            diagramGroups.push(...adaptive.apply(container, replacement, codeBlock, index));
           }
           // Do not publish a label with lost/duplicate markers, or a marker
           // that survived as a tooltip or attribute outside the labels.

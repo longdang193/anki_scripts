@@ -51,3 +51,11 @@ Deploy the media before updating the WORD template, and sync media and note
 types on mobile. `gv` and `langcloze` both declare this package dependency.
 The existing setup workflow preserves the WORD threshold/autoplay and
 Langcloze cutoffs. No new fields, card recreation or schedule changes.
+
+## Optional rating feedback
+
+The Langcloze opt-in native adapters are separate from the shared read-only
+interval package: `langcloze_rating_addon/` for Desktop and
+`langcloze-rating-scheduling.js` for Android. Only their own compact card
+custom-data namespace is written, on a confirmed native answer; they are not
+needed by VOCAB or any other card type. See the [Langcloze guide](../../note_types/langcloze/README.md).

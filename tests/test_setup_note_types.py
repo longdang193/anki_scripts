@@ -207,7 +207,7 @@ class SetupNoteTypesTests(unittest.TestCase):
         name = "langcloze_reversed_clozeanything1"
         local = canonical[name]["Front"].replace(
             'data-langcloze-first-character-from-days="14"', 'data-langcloze-first-character-from-days="7"'
-        ).replace('data-langcloze-full-from-days="32"', 'data-langcloze-full-from-days="21"')
+        ).replace('data-langcloze-full-from-days="32"', 'data-langcloze-full-from-days="21"').replace('data-langcloze-rating-weighted="true"', 'data-langcloze-rating-weighted="false"')
         fake.templates[name]["Front"] = local + "\n<!-- outdated -->"
         with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
             setup_note_types.update_note_type(config)
@@ -225,6 +225,18 @@ class SetupNoteTypesTests(unittest.TestCase):
         with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
             setup_note_types.update_note_type(config)
         self.assertEqual(fake.templates[name], canonical[name])
+
+    def test_bad_langcloze_rating_setting_aborts(self):
+        config, canonical, fake = self.langcloze_fixture()
+        name = "langcloze_reversed_clozeanything1"
+        fake.templates[name]["Front"] = canonical[name]["Front"].replace(
+            'data-langcloze-rating-weighted="true"', 'data-langcloze-rating-weighted="yes"'
+        )
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke) as api:
+            with self.assertRaisesRegex(ValueError, "Langcloze rating setting"):
+                setup_note_types.update_note_type(config)
+        self.assertEqual([call.args[0] for call in api.call_args_list],
+                         ["modelFieldNames", "modelTemplates", "modelStyling"])
 
     def test_bad_langcloze_settings_abort_before_any_mutation(self):
         for replacement in [

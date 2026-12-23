@@ -56,6 +56,7 @@ async function readAndroidReviewInfo(root, deadline, repetitionsFor, onIntervalC
   if (!type.success && !interval.success && !reps?.success) return { retry: true };
   return {
     source: "android",
+    cardId: String(first.value),
     reviewType: type.success ? type.value : null,
     days,
     reps: reps?.success && validReviewDays(reps.value) && Number.isSafeInteger(reps.value) ? reps.value : null,
