@@ -415,6 +415,68 @@ def preserve_word_settings(config, templates, installed):
     return {**templates, "WORD": {**templates["WORD"], "Front": front}}
 
 
+
+LANGCLOZE_THRESHOLDS = (
+    "data-langcloze-first-character-from-days",
+    "data-langcloze-full-from-days",
+)
+
+
+def langcloze_thresholds(front, *, required):
+    """Read the two validated numeric literals from the actual front root."""
+    # Do not mistake commented examples for live settings; keep offsets intact.
+    markup = re.sub(r"<!--.*?-->", lambda m: " " * len(m[0]), front, flags=re.DOTALL)
+    roots = [
+        match for match in re.finditer(r"<section\b[^>]*>", markup, re.IGNORECASE)
+        if re.search(r"(?<![\w-])data-langcloze-front(?=[\s=>])", match[0])
+    ]
+    error = "Cannot preserve Langcloze interval thresholds: expected 0 <= first-character < full, using two quoted integer attributes on the front root."
+    if len(roots) != 1:
+        if not required and not any(name in markup for name in LANGCLOZE_THRESHOLDS):
+            return None
+        raise ValueError(error)
+    root = roots[0]
+    present = [len(re.findall(rf"(?<![\w-]){name}(?=[\s=>])", root[0])) for name in LANGCLOZE_THRESHOLDS]
+    if not any(present) and not required:
+        return None  # Installed fronts predating configurable thresholds.
+    if present != [1, 1]:
+        raise ValueError(error)
+    values = []
+    for name in LANGCLOZE_THRESHOLDS:
+        match = re.search(rf"(?<![\w-]){name}\s*=\s*([\"'])(0|[1-9][0-9]*)\1", root[0])
+        if not match or len(match[2]) > 16:
+            raise ValueError(error)
+        value = int(match[2])
+        start, end = match.span(2)
+        values.append((value, root.start() + start, root.start() + end))
+    if not 0 <= values[0][0] < values[1][0] <= 9007199254740991:
+        raise ValueError(error)
+    return values
+
+
+def preserve_langcloze_settings(config, templates, installed):
+    if config["name"] != "langcloze":
+        return templates
+    result = dict(templates)
+    for name, template in templates.items():
+        if not re.fullmatch(r"langcloze_reversed_clozeanything[1-5]", name) or name not in installed:
+            continue
+        front = template["Front"]
+        defaults = langcloze_thresholds(front, required=True)
+        local = langcloze_thresholds(installed[name]["Front"], required=False)
+        if local is None:
+            continue
+        edits = [(start, end, str(value))
+                 for (value, _, _), (default, start, end) in zip(local, defaults)
+                 if value != default]
+        for start, end, value in sorted(edits, reverse=True):
+            front = front[:start] + value + front[end:]
+        if edits:
+            result[name] = {**template, "Front": front}
+            print(f"  Preserved Langcloze thresholds for {name}: {local[0][0]}, {local[1][0]}")
+    return result
+
+
 def print_update_preview(before, missing_fields, template_updates, template_adds, styling):
     print("[DRY RUN] No changes written.")
     for field in missing_fields:
@@ -443,6 +505,7 @@ def update_note_type(config, *, prepared=None, dry_run=False):
         invoke, config["name"], include_styling=include_styling
     )
     template_map = preserve_word_settings(config, template_map, before["templates"])
+    template_map = preserve_langcloze_settings(config, template_map, before["templates"])
     current_field_names = set(before["fields"])
     print(f"  [INFO] Found {len(current_field_names)} existing field(s)")
 

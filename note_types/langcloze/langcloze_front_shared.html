@@ -2,7 +2,9 @@
 <script defer src="_cloze_anything_0.5.js"></script>
 
 <div data-langcloze-status role="status">Preparing cloze… If this persists, sync Langcloze media.</div>
-<section data-gv-adaptive-word data-langcloze-front hidden>
+<!-- Review stage cutoffs (days); these change the prompt, not Anki scheduling. -->
+<section data-gv-adaptive-word data-langcloze-front hidden
+  data-langcloze-first-character-from-days="14" data-langcloze-full-from-days="32">
   <div id="tf-front">
   <div class="clozed-content">
     <div id="cloze" data-card="{{Card}}" data-cloze-profile="langcloze">
@@ -103,8 +105,4 @@
 
 <!-- BEGIN end -->
 <script defer src="_mermaidRenderer_v2.js"></script>
-<script type="module">
-  import { initTfPronunciationTooltips } from "./_tfPronunciationTooltips.js";
-  initTfPronunciationTooltips();
-</script>
 <!-- END end -->
