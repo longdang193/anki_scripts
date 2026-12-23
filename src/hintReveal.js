@@ -226,7 +226,7 @@ export function buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets = ne
 const keyShortcutRegistry = new Map();
 let keyboardHandlerId = 0;
 
-function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
+function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY, isActive = () => true) {
   if (!callback) return () => {};
 
   const keyLower = key.toLowerCase();
@@ -253,7 +253,7 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
 
   function keyHandler(e) {
     const registryEntry = keyShortcutRegistry.get(keyLower);
-    if (!registryEntry || registryEntry.id !== handlerId) return;
+    if (!registryEntry || registryEntry.id !== handlerId || !isActive(e)) return;
 
     const target = e.target;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
@@ -269,7 +269,7 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
       if (now - lastTriggerTime < DEBOUNCE_MS) return;
       lastTriggerTime = now;
 
-      setTimeout(() => callback(), 0);
+      setTimeout(() => { if (isActive(e)) callback(); }, 0);
     }
   }
 
@@ -285,6 +285,12 @@ function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY) {
 
   keyShortcutRegistry.set(keyLower, { cleanup, id: handlerId });
   return cleanup;
+}
+
+// Opt-in for another progressive renderer sharing the WORD shortcut. It takes
+// ownership from the preceding card and only consumes keys while its button is live.
+export function bindHintRevealShortcut(callback, key, isActive) {
+  return setupKeyboardShortcut(callback, key, isActive);
 }
 
 // ============================================================================

@@ -730,7 +730,9 @@
   }
 
   async function renderMermaidBlocks() {
-    const codeBlocks = [...document.querySelectorAll(selector)];
+    const codeBlocks = [...document.querySelectorAll(selector)].filter(code =>
+      !code.closest('[data-cloze-profile="langcloze"]:not([data-langcloze-ready])') &&
+      !code.hasAttribute('data-langcloze-plain-code'));
     if (!codeBlocks.length) return;
 
     const darkMode = isDarkMode();

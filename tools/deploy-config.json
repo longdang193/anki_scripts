@@ -49,7 +49,8 @@
     "src/styles/atelier-cave-light.min.css": "_atelier-cave-light.min.css"
   },
   "packageDependencies": {
-    "gv": ["wavesurfer", "sa2"]
+    "gv": ["wavesurfer", "sa2"],
+    "langcloze": ["wavesurfer", "matching", "mermaid"]
   },
   "packages": {
     "gv": {
@@ -88,6 +89,14 @@
     "mermaid": {
       "scripts": {
         "packages/mermaid_anki/src/_mermaid.min.js": "_mermaid.min.js"
+      }
+    },
+    "langcloze": {
+      "scripts": {
+        "src/langcloze.js": "_langcloze.js"
+      },
+      "styles": {
+        "src/styles/langcloze.css": "_langcloze.css"
       }
     }
   },

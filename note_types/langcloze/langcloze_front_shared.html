@@ -1,0 +1,110 @@
+<!-- BEGIN open -->
+<script defer src="_cloze_anything_0.5.js"></script>
+
+<div data-langcloze-status role="status">Preparing cloze… If this persists, sync Langcloze media.</div>
+<section data-gv-adaptive-word data-langcloze-front hidden>
+  <div id="tf-front">
+  <div class="clozed-content">
+    <div id="cloze" data-card="{{Card}}" data-cloze-profile="langcloze">
+      <section data-tf-pronunciation data-langcloze-field>{{edit:Q}}</section>
+<!-- END open -->
+
+<!-- BEGIN answer -->
+      <section data-tf-pronunciation data-langcloze-field>{{edit:A}}</section>
+    </div>
+<!-- END answer -->
+
+<!-- BEGIN audio -->
+    {{#Q_AUDIO}}
+    <span id="q-audio" class="tf-audio-container linkRender">{{Q_AUDIO}}</span>
+    {{/Q_AUDIO}}
+    {{#AUDIO}}
+    <span id="audiomoney" class="tf-audio-container linkRender">{{AUDIO}}</span>
+    {{/AUDIO}}
+<!-- END audio -->
+
+<!-- BEGIN close -->
+  </div>
+</div>
+
+  <div class="langcloze-hint-row"><button type="button" class="langcloze-hint-button" data-langcloze-hint>Show Hint (8)</button></div>
+</section>
+<link rel="stylesheet" href="_langcloze.css">
+<script type="module">
+  import { initLangcloze } from "./_langcloze.js";
+  void initLangcloze(document.querySelector("[data-langcloze-front]"));
+</script>
+<!-- END close -->
+
+<!-- BEGIN wave-start -->
+{{#wave}}
+<!-- WAVE FORM -->
+<link rel="stylesheet" href="_player.css">
+<script type="module">
+  import initPlayer from './_player.js';
+
+  initPlayer({
+    wave: '{{wave}}',
+    start01: '{{time_start}}',
+    end01: '{{time_end}}',
+    timeMarks: '{{time_marks}}'
+  });
+</script>
+
+<!-- Keeps last content visible above the sticky player on mobile -->
+<div id="playerSafetySpacer" aria-hidden="true"></div>
+
+<!-- Sticky player UI (IDs must match _player.css and _player.js) -->
+<div id="playerContainer">
+  <!-- MOBILE-ONLY speed row (desktop keeps original toolbar buttons) -->
+  <div id="speedRow" class="controls-row">
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">1</button>
+  </div>
+
+  <div id="waveform"></div>
+
+  <div id="timestamp"></div>
+
+  <!-- Controls (desktop inline; mobile becomes a grid via CSS) -->
+  <div id="controls">
+    <button id="skipBackwardButton" type="button">-3s (g)</button>
+<!-- END wave-start -->
+
+<!-- BEGIN wave-end -->
+    <button id="playPauseButton" type="button">Play/Pause (k)</button>
+    <button id="stopButton" type="button">Stop</button>
+
+    <!-- Desktop speed buttons (hidden on mobile by CSS) -->
+    <button class="btn-speed" type="button" onclick="setSpeed(0.3)">0.3x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.4)">0.4x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.5)">0.5x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.6)">0.6x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(0.8)">0.8x</button>
+    <button class="btn-speed" type="button" onclick="setSpeed(1)">Normal</button>
+
+    <button id="resetRegionButton" type="button">Reset Region</button>
+  </div>
+</div>
+{{/wave}}
+<!-- END wave-end -->
+
+<!-- BEGIN replay -->
+<script type="module">
+  import { initAudioReplay } from "./_audioReplay.js";
+
+  initAudioReplay({ selector: "#audiomoney", key: "9" });
+</script>
+<!-- END replay -->
+
+<!-- BEGIN end -->
+<script defer src="_mermaidRenderer_v2.js"></script>
+<script type="module">
+  import { initTfPronunciationTooltips } from "./_tfPronunciationTooltips.js";
+  initTfPronunciationTooltips();
+</script>
+<!-- END end -->

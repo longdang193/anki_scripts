@@ -45,6 +45,7 @@ These tests protect the reviewed lifecycle and DOM behavior without adding a bro
 - `test-audio-autoplay-contract.js` — verifies autoplay registration deduplication, ready-state handling, and cleanup.
 - `test-context-highlighter-contract.js` — verifies stable text-node traversal for context highlighting.
 - `test-pronunciation-tooltips-contract.js` — verifies targeted tooltip replacement without subtree reparsing.
+- `test-langcloze-runtime.js` - verifies the fork schema and unchanged templates, scheduler boundaries, active occurrence selection, rich-text formatting, exclusion words, progressive reveal, missing media fallback, and question lifecycle in Chromium.
 - `test-hint-reveal-retained-dom-runtime.js` - verifies live tooltip, link and input retention and skips unchanged word pieces in Chromium.
 - `test-wavesurfer-lifecycle-contract.js` — verifies centralized player teardown and owned-media boundaries.
 - `test-cloze-anything-block-content.js` — verifies block-content rendering and malformed regex fallback.
