@@ -71,6 +71,9 @@ const browser = await chromium.launch();
 const errors = [];
 try {
   const context = await browser.newContext(devices["Pixel 7"]);
+  // Existing masking assertions use the length-based first-round fallback;
+  // the frequency and multi-review rotation are exercised separately.
+  await context.addInitScript(() => { try { localStorage.clear(); } catch {} });
   let html = "";
   let holdAsset = false;
   let missingModule = false;
@@ -83,6 +86,7 @@ try {
     if(path === "/_blur-exclude-words.txt" && holdAsset) {
       await new Promise(resolve => setTimeout(resolve,300));
     }
+    if(path === "/_langclozeFrequencyDe.js") return route.fulfill({status:404});
     if(path === "/_langcloze.js" && missingModule || path === "/_langcloze.css" && missingCss) return route.fulfill({status:404});
     if(!assets.has(path)) return route.fulfill({status:404});
     return route.fulfill({contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/plain", body:await read(assets.get(path))});
@@ -95,7 +99,7 @@ try {
     const config={ d, failure, cardType };
     // Install each simulated mobile API before any card script executes.
     const wire = JSON.stringify(config);
-    html="<script>const cfg="+wire+"; let calls=0; globalThis.AnkiDroidJS=class { async ankiGetCardId(){return {success:true,value:cfg.failure==='changed'?++calls:1}} async ankiGetCardType(){return {success:true,value:cfg.cardType}} async ankiGetCardInterval(){if(cfg.failure==='error')return {success:false}; if(cfg.failure==='slow')await new Promise(r=>setTimeout(r,1400));return {success:true,value:cfg.d}} };</script>"+html;
+    html="<script>const cfg="+wire+"; let calls=0; globalThis.AnkiDroidJS=class { async ankiGetCardId(){return {success:true,value:cfg.failure==='changed'?++calls:1}} async ankiGetCardType(){return {success:true,value:cfg.cardType}} async ankiGetCardReps(){return {success:true,value:0}} async ankiGetCardInterval(){if(cfg.failure==='error')return {success:false}; if(cfg.failure==='slow')await new Promise(r=>setTimeout(r,3500));return {success:true,value:cfg.d}} };</script>"+html;
     await page.goto(base);
     await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor({state:"visible"});
   }
@@ -308,9 +312,11 @@ try {
   missingCss=false;
   // Desktop uses the same already-installed scheduling hook and exact question stamp.
   const desktop=await browser.newContext();
+  await desktop.addInitScript(() => { try { localStorage.clear(); } catch {} });
   await desktop.route(base+"/**",async route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==="/")return route.fulfill({contentType:"text/html",body:"<!doctype html><body><main id='host'></main><script>window.anki={mutateNextCardStates(key,change){return change({current:{normal:{review:{scheduledDays:key}}}})}};window._showQuestion=html=>{const host=document.getElementById('host');host.innerHTML=html;for(const old of host.querySelectorAll('script')){const fresh=document.createElement('script');for(const attr of old.attributes)fresh.setAttribute(attr.name,attr.value);fresh.textContent=old.textContent;old.replaceWith(fresh)}};</script>"});
+    if(path==="/_langclozeFrequencyDe.js")return route.fulfill({status:404});
     if(path==="/scheduler.js")return route.fulfill({contentType:"text/javascript",body:"export function install(states){"+scheduler+"}"});
     if(!assets.has(path))return route.fulfill({status:404});
     return route.fulfill({contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/plain",body:await read(assets.get(path))});
@@ -379,7 +385,7 @@ try {
   assert.ok(firstTiming.visible<=firstTiming.ready);
   await startCard(card(1,"Ich lerne Deutsch"));
   await ready();
-  assert.equal(await hiddenLetters(),"Deutsch");
+  assert.equal(await hiddenLetters(),"lerne","next review rotates the concealed word");
   assert.equal(await startup.evaluate(()=>lookupTimers()),1,"no second absent-bridge timeout");
   const warmTiming=await startup.evaluate(()=>measurement);
   console.log("Langcloze missing-hook timings (visible/settled ms)",firstTiming,warmTiming);
@@ -449,7 +455,7 @@ try {
 
   // Custom thresholds change only the concealment, never the review interval.
   const custom=card(1,"Ich lerne Deutsch").replace('data-langcloze-first-character-from-days="14"','data-langcloze-first-character-from-days="7"').replace('data-langcloze-full-from-days="32"','data-langcloze-full-from-days="21"');
-  for(const [d,stage,letters] of [[6,"limited","Deutsch"],[7,"initial","erneeutsch"],[20,"initial","erneeutsch"],[21,"full","lerneDeutsch"]]){
+  for(const [d,stage,letters] of [[6,"limited","lerne"],[7,"initial","erneeutsch"],[20,"initial","erneeutsch"],[21,"full","lerneDeutsch"]]){
     await startup.evaluate(value=>{window.gvAdaptiveWordDesktop={read:()=>Promise.resolve(value)}},d);
     await startCard(custom);await ready();
     assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),stage);

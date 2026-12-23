@@ -93,7 +93,9 @@
     },
     "langcloze": {
       "scripts": {
-        "src/langcloze.js": "_langcloze.js"
+        "src/langcloze.js": "_langcloze.js",
+        "src/langclozeRotation.js": "_langclozeRotation.js",
+        "src/langclozeFrequencyDe.js": "_langclozeFrequencyDe.js"
       },
       "styles": {
         "src/styles/langcloze.css": "_langcloze.css"

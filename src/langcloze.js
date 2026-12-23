@@ -3,8 +3,10 @@
 import { loadExcludeWords, countRevealableLetters, renderRevealableText } from "./_blurReveal.js";
 import { bindHintRevealShortcut } from "./_gv_hintReveal.js";
 import { wrapPronunciations } from "./_pronunciationTooltips.js";
+import { createRotation, limitedWords, loadFrequencyRanks, rotationKey } from "./_langclozeRotation.js";
 
 const WAIT_MS = 850;
+const ANDROID_WAIT_MS = 3000;
 const DEFAULT_THRESHOLDS = Object.freeze({ firstCharacter: 14, full: 32 });
 const normalizedExclusionCache = new WeakMap();
 let desktopBridgeAbsent = false;
@@ -49,16 +51,49 @@ function normalizeExclusions(raw) {
   return normalizedSet;
 }
 
-async function androidDays() {
+async function readAndroidReviewInfo(deadline) {
   const api = new AnkiDroidJS({
     version: "0.0.3", developer: "https://github.com/longdang193/anki_scripts"
   });
   const first = await api.ankiGetCardId();
-  if (!first.success) return null;
-  const [type, interval] = await Promise.all([api.ankiGetCardType(), api.ankiGetCardInterval()]);
+  if (!first.success) return { retry: true };
+  // Repetition count is optional on older mobile hosts. Do not lose a valid
+  // interval or block the card if that additional method is unsupported/slow.
+  let repsTimer;
+  const repsRequest = typeof api.ankiGetCardReps === "function" ? Promise.race([
+    Promise.resolve().then(() => api.ankiGetCardReps()).catch(() => null),
+    new Promise(resolve => { repsTimer = setTimeout(() => resolve(null), Math.min(650, Math.max(0, deadline - performance.now()))); }),
+  ]).finally(() => clearTimeout(repsTimer)) : Promise.resolve(null);
+  const [type, interval, reps] = await Promise.all([
+    api.ankiGetCardType(), api.ankiGetCardInterval(), repsRequest
+  ]);
   const last = await api.ankiGetCardId();
-  return last.success && first.value === last.value && type.success && type.value === 2 &&
-    interval.success && validDays(interval.value) ? interval.value : null;
+  if (!last.success) return { retry: true };
+  if (first.value !== last.value) return null; // Never retry across card identities.
+  if (!type.success && !interval.success && !reps?.success) return { retry: true };
+  const introductory = type.success && [0, 1, 3].includes(type.value);
+  return {
+    days: introductory ? 0 : type.success && type.value === 2 && interval.success && validDays(interval.value) ? interval.value : null,
+    reps: reps?.success && validDays(reps.value) && Number.isSafeInteger(reps.value) ? reps.value : null,
+  };
+}
+
+async function androidReviewInfo(root, deadline) {
+  // The real Android reviewer can mount its first question before injecting
+  // the JS API, especially after an app restart. Wait only within the existing
+  // interval budget, leaving the prepared prompt safely masked meanwhile.
+  let pollDelay = 20;
+  while (root.isConnected && performance.now() < deadline) {
+    if (typeof AnkiDroidJS === "function") {
+      try {
+        const info = await readAndroidReviewInfo(deadline);
+        if (!info?.retry) return info;
+      } catch { /* transient API startup failure; retry within budget */ }
+    }
+    await delay(Math.min(pollDelay, Math.max(0, deadline - performance.now())));
+    pollDelay = Math.min(80, pollDelay * 2);
+  }
+  return null;
 }
 
 async function desktopDays(root, deadline) {
@@ -80,20 +115,22 @@ async function desktopDays(root, deadline) {
   return null;
 }
 
-async function reviewDays(root) {
-  const android = typeof AnkiDroidJS === "function";
+async function reviewInfo(root) {
+  const android = typeof AnkiDroidJS === "function" || /Android/i.test(navigator.userAgent);
   // A full unsuccessful bootstrap on the same reviewer is enough evidence
   // to stop repeating the timeout. Recheck both globals on every question.
   const bridgeMayArrive = () => globalThis.gvAdaptiveWordDesktop || globalThis.gvAdaptiveWordDesktopPending;
   if (!android && desktopBridgeAbsent && !bridgeMayArrive()) return null;
   let timer;
+  const wait = android ? ANDROID_WAIT_MS : WAIT_MS;
+  const deadline = performance.now() + wait;
   try {
-    const days = await Promise.race([
-      android ? androidDays() : desktopDays(root, performance.now() + WAIT_MS),
-      new Promise(resolve => { timer = setTimeout(() => resolve(null), WAIT_MS); })
+    const info = await Promise.race([
+      android ? androidReviewInfo(root, deadline) : desktopDays(root, deadline).then(days => ({ days, reps: null })),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), wait); })
     ]);
-    if (!android && root.isConnected) desktopBridgeAbsent = days === null && !bridgeMayArrive();
-    return days;
+    if (!android && root.isConnected) desktopBridgeAbsent = info?.days == null && !bridgeMayArrive();
+    return info;
   } catch {
     return null;
   } finally {
@@ -140,20 +177,7 @@ function collectField(field) {
 
 function overlaps(a, b) { return a.start < b.end && b.start < a.end; }
 
-function limitedWords(words) {
-  const limit = words.length > 3 ? 2 : 1;
-  const chosen = [];
-  for (const word of words) {
-    // Strict comparison keeps the left-to-right tie break for equal lengths.
-    const index = chosen.findIndex(item => word.total > item.total);
-    if (index >= 0) chosen.splice(index, 0, word);
-    else if (chosen.length < limit) chosen.push(word);
-    if (chosen.length > limit) chosen.pop();
-  }
-  return new Set(chosen);
-}
-
-function planOccurrence(range, current, stage, excludes, back, extraReveal = 0) {
+function planOccurrence(range, current, stage, excludes, back, selection, extraReveal = 0) {
   const active = range.number === current;
   const omitted = [];
   const annotations = [...range.text.matchAll(ANNOTATION)]
@@ -172,7 +196,7 @@ function planOccurrence(range, current, stage, excludes, back, extraReveal = 0) 
     })).filter(word => !excludes.has(normalized(word.text)) &&
       !annotations.some(annotation => overlaps(word, annotation)))
       .map(word => ({ ...word, total: countRevealableLetters(word.text, EMPTY_EXCLUSIONS) }));
-    if (stage === "limited" || stage === "pending") keepLimited = limitedWords(words);
+    if (stage === "limited") keepLimited = limitedWords(words, selection.round, selection.ranks);
     selected = stage === "limited" ? words.filter(word => keepLimited.has(word)) : words;
     // A pronunciation annotation may spell out a still-hidden answer; it belongs on the back.
     omitted.push(...annotations);
@@ -182,6 +206,7 @@ function planOccurrence(range, current, stage, excludes, back, extraReveal = 0) 
     prefix: (stage === "initial" ? 1 : 0) + extraReveal, pending: [], cursor: 0,
     keepLimited: keepLimited?.has(word) ?? false
   })).filter(group => group.total > group.prefix);
+  if (stage === "pending" && groups.length) selection.batches.push(groups);
   const operations = [
     ...omitted.map(op => ({
       start: op.start + range.contentStart, end: op.end + range.contentStart, omit: true
@@ -268,15 +293,15 @@ function renderPlans(text, segments, plans, back) {
   return plans.flatMap(plan => plan.groups);
 }
 
-function renderField(field, parser, current, stage, excludes, back) {
+function renderField(field, parser, current, stage, excludes, back, selection) {
   const { text, segments } = collectField(field);
-  const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back));
+  const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back, selection));
   return renderPlans(text, segments, plans, back);
 }
 
 // Mermaid owns its syntax and layout. Never count diagram commands/HTML tags as
 // words; apply the same masking plan to the actual rendered label text.
-function renderDiagramOccurrence(container, replacement, stage, excludes, steps) {
+function renderDiagramOccurrence(container, replacement, stage, excludes, selection, steps) {
   let text = "";
   const segments = [];
   for (const label of container.querySelectorAll("foreignObject, svg text")) {
@@ -299,7 +324,7 @@ function renderDiagramOccurrence(container, replacement, stage, excludes, steps)
   const plan = planOccurrence({
     number: replacement.current ? 1 : 2, start, end: contentEnd + marker.length,
     contentStart, contentEnd, text: text.slice(contentStart, contentEnd), hint: ""
-  }, 1, stage, excludes, replacement.back, steps);
+  }, 1, stage, excludes, replacement.back, selection, steps);
   return renderPlans(text, segments, [plan], replacement.back);
 }
 
@@ -342,7 +367,14 @@ function nextLetter(group) {
 // Only the pending path creates a full mask before the interval is known.
 // Apply the settled stage by revealing existing letter nodes; do not rebuild
 // the prompt, change its geometry, or restart Mermaid or the waveform.
-function settlePreparedGroups(groups, stage) {
+function settlePreparedGroups(groups, stage, selection) {
+  if (stage === "limited") {
+    for (const batch of selection.batches) {
+      const chosen = limitedWords(batch, selection.round, selection.ranks);
+      for (const group of batch) group.keepLimited = chosen.has(group);
+    }
+  }
+  selection.batches.length = 0;
   let retained = 0;
   for (const group of groups) {
     if (stage === "limited" && !group.keepLimited) {
@@ -420,24 +452,40 @@ export async function initLangcloze(root) {
   const status = back ? null : root.parentElement?.querySelector("[data-langcloze-status]");
   try {
     const thresholds = back ? DEFAULT_THRESHOLDS : readThresholds(root);
-    let days = null, intervalSettled = back;
-    const interval = back ? Promise.resolve(null) : reviewDays(root).then(value => {
-      days = value;
+    let days = null, reps = null, intervalSettled = back, ranksSettled = back;
+    const selection = { round: 0, ranks: new Map(), batches: [] };
+    const interval = back ? Promise.resolve(null) : reviewInfo(root).then(info => {
+      days = info?.days ?? null;
+      reps = info?.reps ?? null;
       intervalSettled = true;
-      return value;
     });
+    const ranking = back ? Promise.resolve() : loadFrequencyRanks().then(ranks => {
+      selection.ranks = ranks;
+      ranksSettled = true;
+    });
+    const stageReady = () => intervalSettled && (langclozeStage(days, thresholds) !== "limited" || ranksSettled);
     const [parser, rawExcludes] = await Promise.all([
       clozeParser(root), back ? null : loadExcludeWords("_blur-exclude-words.txt")
     ]);
     if (!isCurrent() || !cloze?.isConnected || root.dataset.langclozeReady) return;
-    let stage = intervalSettled ? langclozeStage(days, thresholds) : "pending";
+    let stage = back || stageReady() ? langclozeStage(days, thresholds) : "pending";
     const preparedPending = stage === "pending";
     const excludes = normalizeExclusions(rawExcludes);
     const current = parser.parseCardNumber(cloze.dataset.card);
     const fields = [...cloze.querySelectorAll("[data-langcloze-field]")];
+    // Capture a stable identity before rendering mutates markers or Mermaid source.
+    const key = back ? null : rotationKey(cloze.dataset.card || "", fields.map(field => field.textContent));
+    let rotation;
+    const prepareRotation = () => {
+      if (!rotation) {
+        rotation = createRotation(key, reps);
+        selection.round = rotation.round;
+      }
+    };
+    if (!back && stage === "limited") prepareRotation();
     const pending = prepareDiagrams(cloze, parser);
     let hints;
-    const groups = fields.flatMap(field => renderField(field, parser, current, stage, excludes, back));
+    const groups = fields.flatMap(field => renderField(field, parser, current, stage, excludes, back, selection));
     if (!back) {
       await ensureConcealment(root);
       if (!isCurrent()) return;
@@ -455,7 +503,13 @@ export async function initLangcloze(root) {
     }
     const finishStage = () => {
       stage = langclozeStage(days, thresholds);
-      if (preparedPending) settlePreparedGroups(groups, stage);
+      if (stage === "limited") {
+        prepareRotation();
+        root.dataset.langclozeRotation = rotation.source;
+        root.dataset.langclozeRound = String(rotation.round);
+        rotation.commit();
+      }
+      if (preparedPending) settlePreparedGroups(groups, stage, selection);
       root.dataset.langclozeStage = stage;
       root.dataset.langclozeInterval = validDays(days) ? String(days) : "unavailable";
       if (!validDays(days)) {
@@ -477,7 +531,7 @@ export async function initLangcloze(root) {
     };
     cloze.__langclozeDiagram = {
       apply(container, replacement) {
-        return renderDiagramOccurrence(container, replacement, stage, excludes, hints?.steps() ?? 0);
+        return renderDiagramOccurrence(container, replacement, stage, excludes, selection, hints?.steps() ?? 0);
       },
       finish(code, diagramGroups) {
         if (!isCurrent()) return;
@@ -503,7 +557,7 @@ export async function initLangcloze(root) {
     if (back) {
       cloze.dataset.langclozeReady = "true";
       root.dataset.langclozeReady = "true";
-    } else if (intervalSettled) {
+    } else if (stageReady()) {
       finishStage();
     } else {
       const button = root.querySelector("[data-langcloze-hint]");
@@ -526,8 +580,10 @@ export async function initLangcloze(root) {
         for (const code of pending.keys()) cloze.__langclozeDiagram.fail(code);
       }, 10000);
     }
-    if (!back && !intervalSettled) {
+    if (!back && root.dataset.langclozeReady !== "true") {
       await interval;
+      if (!isCurrent()) return;
+      if (langclozeStage(days, thresholds) === "limited") await ranking;
       if (!isCurrent()) return;
       finishStage();
     }
