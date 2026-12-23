@@ -253,6 +253,21 @@ try {
   assert.equal((await selected(desk)).length,2);
   assert.equal(await desk.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
   assert.equal(await desk.evaluate(()=>captured.length),1);
+  // A batched diagram must preserve occurrence IDs, selection and native
+  // rating candidates exactly, including two clozes in one label.
+  const multiDiagram=html.replace('Schüler lernen))"]','Schüler lernen)) ((c1::schnell sprechen deutlich verstehen))"]');
+  assert.notEqual(multiDiagram,html);
+  html=multiDiagram;
+  await desk.goto(base);await desk.locator("#cloze .mermaid svg").waitFor();
+  await desk.waitForFunction(()=>captured.length===1);
+  const batchedWords=await selected(desk);
+  assert.equal(batchedWords.length,4);
+  const batchedCapture=await desk.evaluate(()=>captured[0]);
+  html='<script>Object.defineProperty(Element.prototype,"__langclozeDiagram",{configurable:true,set(value){delete value.applyAll;Object.defineProperty(this,"__langclozeDiagram",{value,configurable:true,writable:true});}});</script>'+multiDiagram;
+  await desk.goto(base);await desk.locator("#cloze .mermaid svg").waitFor();
+  await desk.waitForFunction(()=>captured.length===1);
+  assert.deepEqual(await selected(desk),batchedWords);
+  assert.equal(await desk.evaluate(()=>captured[0]),batchedCapture);
   await desktop.close();
 } finally { await browser.close(); }
 console.log("Balanced Langcloze rotation: frequency priority, coverage, mobile native review count without storage, desktop persistence, stages and Mermaid passed.");

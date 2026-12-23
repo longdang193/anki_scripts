@@ -175,6 +175,63 @@ try {
   assert.ok(await svg.evaluate(node=>node===window.retainedDiagram));
   assert.equal(await svg.getAttribute("viewBox"),viewBox);
 
+  // Stress a single real rendered diagram with many independent occurrences.
+  // Count complete label traversals, not wall-clock rendering time alone.
+  await context.addInitScript(() => {
+    const query = Element.prototype.querySelectorAll;
+    window.labelScans=0; window.maskMs=0;
+    Element.prototype.querySelectorAll=function(selector) {
+      if(selector==="foreignObject, svg text") window.labelScans++;
+      return query.call(this,selector);
+    };
+    Object.defineProperty(Element.prototype,"__langclozeDiagram",{
+      configurable:true,
+      set(value) {
+        if(window.forceLegacyDiagramApi) delete value.applyAll;
+        for(const name of ["apply","applyAll"]) {
+          if(typeof value[name]!=="function") continue;
+          const original=value[name];
+          value[name]=function(...args) {
+            const started=performance.now();
+            try{return original.apply(this,args);} finally {window.maskMs+=performance.now()-started;}
+          };
+        }
+        Object.defineProperty(this,"__langclozeDiagram",{value,configurable:true,writable:true});
+      }
+    });
+  });
+  const denseDiagram='flowchart TD\n'+Array.from({length:16},(_,i)=>
+    ` N${i}["((c${i%2?2:1}::Ich lerne <b>Deutsch</b>)) ((c1::Wir lesen Bücher))"]`).join('\n');
+  const samples=[];
+  for(let trial=0;trial<(process.env.LANGCLOZE_PROFILE ? 3 : 1);trial++) {
+    html=diagramCard(32,denseDiagram);
+    await page.goto(base);
+    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    assert.equal(await diagramMasks().count(),8*"lerneDeutsch".length+16*"lesenBücher".length);
+    assert.equal(await page.locator("#cloze .mermaid .cloze-anything-other .blurred-rest").count(),0);
+    assert.equal(await page.locator("#cloze .mermaid b").count(),16);
+    samples.push(await page.evaluate(()=>({scans:labelScans,maskMs})));
+  }
+  console.log("Dense diagram masking samples:",JSON.stringify(samples));
+  assert.ok(samples.every(sample=>sample.scans===1));
+  // The compatibility path is still safe with an earlier media API. Both
+  // occurrences within a label and clozes in other labels keep their masks.
+  html='<script>window.forceLegacyDiagramApi=true;</script>'+diagramCard(32,denseDiagram);
+  await page.goto(base);
+  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  assert.equal(await diagramMasks().count(),8*"lerneDeutsch".length+16*"lesenBücher".length);
+  assert.equal(await page.evaluate(()=>labelScans),32);
+
+  // Simulate overlapping marker ranges from a malformed SVG. All markers are
+  // present twice, but overlap; never publish the partially masked result.
+  const overlappingMarkers='<script>globalThis.mermaid={initialize(){},async render(id,source){const markers=[...source.matchAll(/\\u2060[\\u2061\\u2062]+\\u2060/g)].map(m=>m[0]);return {svg:`<svg xmlns="http://www.w3.org/2000/svg"><text>${markers[0]}Deutsch ${markers[2]}Bücher${markers[0]} ${markers[2]}</text></svg>`}}};</script>';
+  html=overlappingMarkers+diagramCard(32,'flowchart TD\n A["((c1::Deutsch))"] --> B["((c1::Bücher))"]');
+  await page.goto(base);
+  await page.waitForFunction(()=>document.querySelector(".langcloze-diagram-status")?.textContent.includes("could not"));
+  assert.equal(await page.locator("#cloze .mermaid svg").count(),0);
+  assert.ok(await page.locator("#cloze pre").isHidden());
+  assert.equal(await page.locator(".langcloze-mermaid-staging").count(),0);
+
   // Sequence diagrams render in SVG text instead of HTML labels. Their
   // hidden glyphs must not expose the real letter even without SVG filter support.
   const sequence='sequenceDiagram\\n Alice->>Bob: ((c1::Ich lerne Deutsch))\\n Bob-->>Alice: ((c2::Ich lerne Deutsch))'.replaceAll("\\n","\n");

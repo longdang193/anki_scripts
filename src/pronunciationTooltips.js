@@ -125,6 +125,10 @@ export function wrapPronunciations(rootSelector = ".hide_context", showBullet = 
     rootSelector?.nodeType === 1 ? [rootSelector] : rootSelector ?? [];
   for (const root of roots) {
     if (!root?.isConnected || root.nodeType !== 1 || root.closest(SKIP)) continue;
+    // Native textContent is a cheap necessary condition for a marker, even
+    // when its opening characters span inline nodes. Avoid walking all those
+    // nodes on ordinary fields and already-rendered annotation-free cards.
+    if (!root.textContent.includes("[(")) continue;
     // Hidden inline-style ancestors should not be touched either.
     let hidden = false;
     for (let ancestor = root; ancestor; ancestor = ancestor.parentElement) {
