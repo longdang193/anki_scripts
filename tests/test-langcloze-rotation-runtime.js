@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { chromium, devices } from "playwright";
-import { limitedWords, rotationKey } from "../src/langclozeRotation.js";
+import { limitedWords, limitedWordCount, rotationKey } from "../src/langclozeRotation.js";
 import { rankedWords } from "../src/langclozeFrequencyDe.js";
 
 assert.equal(rankedWords.length, 20000);
@@ -12,18 +12,20 @@ assert.ok(ranks.get("ich") < ranks.get("digital"));
 const ordered = ["digitale", "Unterrichtsmaterialien", "nutzen", "Schüler", "lernen"];
 const words = ordered.map(text => ({text, total:[...text].length}));
 const expected = round => [...limitedWords(words, round, ranks)].map(w=>w.text);
+assert.deepEqual([0,1,2,3,4,5].map(limitedWordCount),[0,1,1,2,2,2]);
+assert.equal(limitedWords([],0,ranks).size,0);
 for(let n=1;n<=16;n++) {
   const list=Array.from({length:n},(_,i)=>({text:"Wort"+i,total:5}));
   const coverage=new Map(list.map(w=>[w,0]));
   let previous;
   for(let round=0;round<n;round++) {
     const selected=limitedWords(list,round,ranks);
-    assert.equal(selected.size,n>3?2:1);
-    if(previous&&n>1) assert.ok([...selected].every(w=>!previous.has(w)),`no consecutive repetition for ${n}`);
+    assert.equal(selected.size,n>=3?2:1);
+    if(previous&&n>1) assert.equal([...selected].filter(w=>previous.has(w)).length,n===3?1:0,`minimum unavoidable overlap for ${n}`);
     for(const word of selected) coverage.set(word,coverage.get(word)+1);
     previous=selected;
   }
-  assert.ok([...coverage.values()].every(count=>count===(n>3?2:1)));
+  assert.ok([...coverage.values()].every(count=>count===(n>=3?2:1)));
 }
 assert.notEqual(rotationKey("Card1",["a","bc"]),rotationKey("Card1",["ab","c"]));
 assert.notEqual(rotationKey("Card1",["abc"]),rotationKey("Card2",["abc"]));
@@ -195,6 +197,29 @@ try {
   await page.evaluate(()=>ratingJob);
   assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"initial");
   assert.equal(await page.evaluate(()=>ratingData.hard.lcw),firstRated.hard.lcw);
+  // Exactly three eligible words remain after exclusions in this actual
+  // sentence pattern. Ordinary and rating-weighted modes hide two; the
+  // native payload must record both selected word IDs.
+  const threeEligible=prompt("Teilzeitarbeit auch für <i>Männer</i> sinnvoll ist");
+  const threeWords=["Teilzeitarbeit","Männer","sinnvoll"];
+  const ordinaryPairs=[];
+  for(const round of [0,1,2]) {
+    await show(round,2,threeEligible);
+    const pair=await selected(page);
+    assert.equal(pair.length,2);
+    assert.ok(pair.every(word=>threeWords.includes(word)));
+    ordinaryPairs.push(pair.sort().join("/"));
+  }
+  assert.equal(new Set(ordinaryPairs).size,3);
+  await show(0,2,weightedQuestion(2,null,9,threeEligible));
+  await page.evaluate(()=>ratingJob);
+  assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
+  const weightedPair=await selected(page);
+  assert.equal(weightedPair.length,2);
+  assert.ok(weightedPair.every(word=>threeWords.includes(word)));
+  const weightedData=await page.evaluate(()=>ratingData);
+  assert.equal(weightedData.hard.lcw.split(".").at(-1).split(",").length,2);
+  assert.equal(weightedData.good.other,9);
   // One unavoidable gap must not consume feedback storage or block weighting
   // another multi-word occurrence on the same card.
   await show(2,2,weightedQuestion(2,null,9,prompt("Deutsch")));

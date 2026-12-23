@@ -123,13 +123,15 @@ try {
   }
   for(const [text, expected] of [
     ["Ich und sie",""],["Ich <b>lerne</b>","lerne"],["Ich lerne <i>Deutsch</i>","Deutsch"],
-    ["Ich lerne <b>Deutsch</b> gern","Deutsch"],["Ich lerne <b>Deutsch</b> gern weiter","Deutschweiter"],
+    ["Ich lerne <b>Deutsch</b> gern","lerneDeutsch"],["Ich lerne <b>Deutsch</b> gern weiter","Deutschweiter"],
     ["I<b>ch</b> und auf<b>heben</b> <i>gern</i>","aufheben"],
     ["lernen lernen lerne lern","lernenlernen"],["Ich und für",""]
   ]) {
     await mobile(1,8,text);
     assert.equal(await actual(),expected,text);
   }
+  await mobile(1,2,"Teilzeitarbeit auch für <i>Männer</i> sinnvoll ist");
+  assert.equal(await actual(),"Teilzeitarbeitsinnvoll");
   // Same-number clozes are counted independently (not one combined word pool).
   await mobile(1,8,"Ich lerne Deutsch)) und ((c1::Wir lesen Bücher");
   assert.equal(await actual(),"DeutschBücher");
@@ -143,6 +145,11 @@ try {
     const rendered=card(1,"unused",side).replace("((c1::unused))",'<pre><code class="language-mermaid">'+escapeHtml(source)+'</code></pre>');
     return "<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:"+d+"}}};</script>"+rendered;
   }
+  // The three-word boundary also applies to the actual rendered Mermaid label.
+  html=diagramCard(2,'flowchart TD\n A["((c1::Teilzeitarbeit auch für <i>Männer</i> sinnvoll ist))"]');
+  await page.goto(base);
+  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  assert.deepEqual(await page.locator("#cloze .mermaid .langcloze-word-part:has(.blurred-rest)").allTextContents(),["Teilzeitarbeit","sinnvoll"]);
   // Check all three stages, duplicate labels, formatted text and edge labels.
   const diagramMasks = () => page.locator("#cloze .mermaid .blurred-rest");
   const maskedDiagramLetters = async () => diagramMasks().evaluateAll(nodes =>
