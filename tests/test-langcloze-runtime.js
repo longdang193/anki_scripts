@@ -461,13 +461,20 @@ try {
   startup.on("pageerror",e=>errors.push(String(e)));
   await startup.goto(base);
   await startup.evaluate(()=>{
-    let timers=0;
+    let timers=0, rankTimers=0;
     const original=window.setTimeout.bind(window);
     window.setTimeout=(callback,delay,...args)=>{
-      if(delay===850) timers++;
+      // Distinguish the interval bridge from the separate rank-media
+      // deadline; both have the same maximum wait in this revision.
+      if(delay===850) {
+        const owner=new Error().stack || "";
+        if(owner.includes("/_adaptiveReview.js")) timers++;
+        if(owner.includes("/_langclozeRotation.js")) rankTimers++;
+      }
       return original(callback,delay,...args);
     };
     window.lookupTimers=()=>timers;
+    window.rankTimers=()=>rankTimers;
     window.mountMeasured=html=>{
       const start=performance.now();window.measurement={};
       _showQuestion(html);
@@ -490,12 +497,14 @@ try {
   await ready();
   assert.equal(await hiddenLetters(),"Deutsch");
   assert.equal(await startup.evaluate(()=>lookupTimers()),1);
+  assert.equal(await startup.evaluate(()=>rankTimers()),1);
   const firstTiming=await startup.evaluate(()=>measurement);
   assert.ok(firstTiming.visible<=firstTiming.ready);
   await startCard(card(1,"Ich lerne Deutsch"));
   await ready();
   assert.equal(await hiddenLetters(),"lerne","next review rotates the concealed word");
   assert.equal(await startup.evaluate(()=>lookupTimers()),1,"no second absent-bridge timeout");
+  assert.equal(await startup.evaluate(()=>rankTimers()),1,"no second rank-media timeout");
   const warmTiming=await startup.evaluate(()=>measurement);
   console.log("Langcloze missing-hook timings (visible/settled ms)",firstTiming,warmTiming);
 

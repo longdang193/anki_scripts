@@ -69,9 +69,17 @@ than always restarting from the first words. Exact coverage across a reset
 or across devices is not guaranteed by the fallback.
 Identical content shares the fallback key; editing content starts a new cycle.
 
-Frequency media is optional and cached per reviewer. If absent or too slow,
-rotation continues using length and position, not a blocking dependency.
-The included 20,000-word German list is derived from
+The 20,000-word German ranking is separate, loaded only when the interval
+selects the limited stage. The first request waits up to 850 ms for local
+media, and the result (including length fallback on missing/stalled media)
+is pinned for the current reviewer WebView's JavaScript context. A late
+successful import cannot change the ring within that context; warm
+questions reuse the same lookup without requests or waits. Mature stages and backs never request
+the corpus. Restart the reviewer after repairing or syncing missing media.
+A new WebView context (for example after reopening the reviewer) may retry
+and recover a formerly missing/stalled corpus; exact coverage across that
+availability change is not guaranteed.
+The list is derived from
 [FrequencyWords/OpenSubtitles 2018](https://github.com/hermitdave/FrequencyWords/blob/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/de/de_50k.txt)
 by Hermit Dave (data licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/));
 source attribution, hash and deterministic transformation are embedded in the
@@ -86,16 +94,34 @@ rotation. Setup preserves explicit opt-outs. Other card types are unaffected.
 Only the limited stage uses feedback. A rating is a weak signal for the concealed
 occurrences as a group, not proof that each word was recalled correctly.
 
-When a verified native feedback bridge is present, Again adds two priority
-points, Hard adds one, Good removes one and Easy removes two (bounded 0–4).
-The first one or two slots cycle through difficulty-ranked eligible occurrences;
-only the last slot on alternate reviews prioritizes a weak occurrence. Clozes
-with two eligible words alternate coverage and priority. A sparse maximum of
-four priority IDs and a coverage cursor are stored in the card's `lcw` custom data, with a content fingerprint
-that resets after edits. No answer text or new note fields are stored. The
-native 100-byte total limit is enforced, unrelated keys are preserved, and
-missing/invalid/unconfirmed feedback falls back to ordinary rotation or skips
-its write. There are no changes to FSRS states, intervals or grading buttons.
+When a verified native feedback bridge is present, the default selection
+is still the ordinary balanced rotation. Again adds two priority points and
+Hard adds one **only when the grade is worse than the previous answer**
+(initial reference: Good); Good removes one and Easy removes two. Scores are
+bounded to 0–4 and decay by one every four limited-stage graded reviews.
+Repeated identical Hard/Again ratings therefore cannot indefinitely reinforce
+the first selected words. This is a conservative group-level heuristic.
+
+For an occurrence with `n` eligible words and `k` hidden words, a sweep is
+`ceil(n/k)` review rounds. Every other complete sweep is ordinary rotation;
+in the intervening sweep, only the last slot may be replaced by an occurrence
+with strictly stronger feedback evidence. Equal-priority ties rotate in ring
+order; equal scores in storage prefer recently observed gaps rather than
+arbitrary hashes. In any `3*sweep-1` consecutive rounds, an entire ordinary
+sweep protects coverage, provided eligibility/order stay unchanged. With no
+differential evidence, every round is identical to ordinary rotation.
+
+The card's existing `lcw` custom data holds a sparse maximum of three priority
+IDs, the last grade, a coverage cursor, and a content fingerprint that resets
+after edits. The last grade uses a reserved ID that can never be a real
+occurrence hash. The existing v1 native wire format is unchanged: both native
+bridges accept the value, and older feedback values migrate on the next
+confirmed grade. No new fields, answer text, add-on reinstall or Custom
+Scheduling changes are required if the rating bridge is already installed.
+Deploy/sync Langcloze media together before reviewing across devices.
+The native 100-byte total limit is enforced, unrelated keys are preserved,
+and missing/invalid/unconfirmed feedback falls back to ordinary rotation or
+skips its write. FSRS states, intervals and grading buttons are untouched.
 Undo uses native card history; previewing a prompt does not record feedback.
 
 **Enable the feedback bridge once on each platform:**

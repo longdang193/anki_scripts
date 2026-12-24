@@ -4,7 +4,12 @@ import * as rotation from "./_langclozeRotation.js";
 // A partially synchronized older rotation asset lacks the shared budget.
 // Keep its previous boundary until both assets arrive, rather than breaking review.
 const limitedWordCount = rotation.limitedWordCount ?? (n => n > 3 ? 2 : Math.min(n, 1));
-const MAX_WEAK = 4;
+// Preserve the v1 native wire format and 100-byte shared budget. Canonical
+// base36 word IDs never start with zero; reserve "00" for the previous grade.
+// Older native bridges still validate this as a normal v1 pair.
+const LAST_GRADE = "00";
+const MAX_WEAK = 3;
+const GRADES = { again: 1, hard: 2, good: 3, easy: 4 };
 const MAX_SCORE = 4;
 const DELTAS = { again: 2, hard: 1, good: -1, easy: -2 };
 const KEY = /^[0-9a-f]{16}$/;
@@ -28,14 +33,20 @@ function decode(raw) {
   if (!integer(cursor)) return null;
   const pairs = match[3] ? match[3].split(",").map(item => { const [id,score]=item.split(":");return [id,Number(score)]; }) : [];
   const weak = new Map(pairs);
-  return weak.size === pairs.length ? { key:match[1],cursor,weak } : null;
+  if (weak.size !== pairs.length) return null;
+  const lastGrade = weak.get(LAST_GRADE) ?? GRADES.good;
+  weak.delete(LAST_GRADE);
+  return { key:match[1],cursor,weak,lastGrade };
 }
 
-function encode(key,cursor,weak,budget) {
-  const entries = [...weak].sort((a,b)=>b[1]-a[1] || (a[0]<b[0]?-1:a[0]>b[0]?1:0)).slice(0,MAX_WEAK);
+function encode(key,cursor,weak,grade,budget) {
+  // Map order is recent observation first. Stable sort preserves that order
+  // for equal scores, so eviction never permanently favors a hash value.
+  const entries = [...weak].sort((a,b)=>b[1]-a[1]).slice(0,MAX_WEAK);
   while (true) {
-    const value = `1.${key}.${cursor.toString(36)}.${entries.map(([id,score])=>`${id}:${score}`).join(",")}`;
-    if (value.length <= budget) return value; // ASCII only: bytes == length.
+    const pairs = [[LAST_GRADE,grade],...entries];
+    const value = `1.${key}.${cursor.toString(36)}.${pairs.map(([id,score])=>`${id}:${score}`).join(",")}`;
+    if (value.length <= budget) return value;
     if (!entries.length) return null;
     entries.pop();
   }
@@ -46,48 +57,62 @@ export function createWeightedRotation(raw,key,seed,budget) {
   const previous = raw == null ? null : decode(raw);
   // Do not overwrite another feature's unknown or malformed namespaced data.
   if (raw != null && !previous) return null;
-  const state = previous?.key === key ? previous : {key,cursor:seed,weak:new Map()};
+  const state = previous?.key === key ? previous : {key,cursor:seed,weak:new Map(),lastGrade:GRADES.good};
   const nextCursor = state.cursor >= Number.MAX_SAFE_INTEGER ? 0 : state.cursor+1;
   // Without room for even one worst-case ID, use ordinary rotation instead.
-  const minimum=`1.${key}.${nextCursor.toString(36)}.zzzzzzz:1`.length;
+  const minimum=`1.${key}.${nextCursor.toString(36)}.00:1,zzzzzzz:1`.length;
   if (budget < minimum) return null;
   return {
     round:state.cursor,
     choose(words,ranks) {
       if (words.length <= 1) return new Set(words);
-      // Coverage depends on the stable eligible-occurrence order rather than
-      // a changing priority list. Ranks order the ring, like balanced rotation.
       const order=rotation.rankedOrder(words,ranks), n=order.length;
-      const count=limitedWordCount(n), one=count===1;
-      const coverage=one ? Math.floor(state.cursor/2)%n : state.cursor%n;
-      const base=order[coverage];
-      if (one && state.cursor%2===0) return new Set([base]);
-      // Reserve all but the last slot for ordinary coverage. On alternate
-      // reviews the final slot can prioritize one weak, not-yet-selected word.
-      // A third blank therefore retains two coverage slots and one priority slot.
-      const selected=new Set();
-      for(let slot=0;slot<count-1;slot++) selected.add(order[(coverage+slot)%n]);
-      let weak=null, bestScore=0;
-      if (one || state.cursor%2===0) {
-        for(const word of order) {
-          const score=state.weak.get(word.ratingId)||0;
-          if (!selected.has(word) && score>bestScore) { weak=word;bestScore=score; }
-        }
+      const count=limitedWordCount(n), start=((state.cursor%n)*count)%n;
+      const selected=new Set(Array.from({length:count},(_,i)=>order[(start+i)%n]));
+      // Exactly ordinary rotation without differential evidence. Alternate
+      // complete sweeps: one may adapt its last slot, the other is unmodified
+      // and guarantees every occurrence is covered, regardless of feedback.
+      const sweep=Math.ceil(n/count);
+      if (!state.weak.size || Math.floor(state.cursor/sweep)%2!==0) return selected;
+      const replace=order[(start+count-1)%n];
+      let weak=null, bestScore=state.weak.get(replace.ratingId)||0;
+      // Break ties in the rotating order, not by a fixed rank or hash.
+      // Equal evidence must never displace a scheduled coverage word.
+      for(let i=count;i<n;i++) {
+        const word=order[(start+i)%n], score=state.weak.get(word.ratingId)||0;
+        if (score>bestScore) { weak=word;bestScore=score; }
       }
-      selected.add(weak || order[(coverage+count-1)%n]);
+      if (weak) { selected.delete(replace);selected.add(weak); }
       return selected;
     },
     candidates(ids) {
       const selected=new Set(ids);
-      if (!selected.size || [...selected].some(id=>!ID.test(id))) return null;
+      if (!selected.size || [...selected].some(id=>!ID.test(id) || id===LAST_GRADE)) return null;
       const candidates={};
+      const observed=[...selected];
+      // If a card has multiple cloze occurrences, equal-score eviction also
+      // rotates across their selected IDs instead of always retaining the first.
+      const offset=state.cursor%observed.length;
+      const rotated=observed.slice(offset).concat(observed.slice(0,offset));
       for (const [rating,delta] of Object.entries(DELTAS)) {
-        const weak=new Map(state.weak);
-        for (const id of selected) {
-          const score=Math.min(MAX_SCORE,Math.max(0,(weak.get(id)||0)+delta));
-          if (score) weak.set(id,score); else weak.delete(id);
+        const grade=GRADES[rating], weak=new Map(state.weak);
+        // Old evidence fades even if the corresponding gaps are not selected.
+        if (nextCursor%4===0) {
+          for (const [id,score] of weak) {
+            if (score===1) weak.delete(id); else weak.set(id,score-1);
+          }
         }
-        const value=encode(key,nextCursor,weak,budget);
+        // A card-level Hard/Again is differential evidence only when worse
+        // than the preceding answer. Identical Hard ratings cannot continually
+        // reinforce whichever words happened to be selected first.
+        const signal=delta>0 && grade>=state.lastGrade ? 0 : delta;
+        const recent=[];
+        for (const id of rotated) {
+          const score=Math.min(MAX_SCORE,Math.max(0,(weak.get(id)||0)+signal));
+          weak.delete(id);
+          if (score) recent.push([id,score]);
+        }
+        const value=encode(key,nextCursor,new Map([...recent,...weak]),grade,budget);
         if (!value) return null;
         candidates[rating]=value;
       }

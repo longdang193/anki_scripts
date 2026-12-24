@@ -4,23 +4,30 @@ const EMPTY_RANKS = new Map();
 const STORAGE_PREFIX = "langcloze-rotation-v1:";
 const BUCKET_SIZE = 64;
 const memoryBuckets = new Map();
-let ranksPromise, loadedRanks;
+// Pin one ranking decision for the lifetime of the reviewer. A slow but
+// healthy local-media load gets a chance to finish; a missing or stalled
+// asset must never switch the order of later questions in the same realm.
+const RANK_WAIT_MS = 850;
+let ranksPromise;
 
 export function loadFrequencyRanks() {
-  if (loadedRanks) return Promise.resolve(loadedRanks);
   if (!ranksPromise) {
-    // Bound the first question's wait, but let a successful late import serve
-    // later questions. A missing asset still falls back without repeated IO.
     let timer;
-    const loading = import("./_langclozeFrequencyDe.js").then(({ rankedWords }) => {
-      const ranks = new Map();
-      rankedWords.forEach((word, index) => ranks.set(word, index + 1));
-      return ranks;
-    }).catch(() => EMPTY_RANKS).then(ranks => (loadedRanks = ranks));
+    const loading = import("./_langclozeFrequencyDe.js")
+      .then(module => module.rankedWords)
+      .catch(() => null);
     ranksPromise = Promise.race([
       loading,
-      new Promise(resolve => { timer = setTimeout(() => resolve(EMPTY_RANKS), 150); }),
-    ]).finally(() => clearTimeout(timer));
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), RANK_WAIT_MS); }),
+    ]).then(words => {
+      if (!Array.isArray(words) || words.length !== 20000) {
+        console.warn("Langcloze: frequency media unavailable; using length-based rotation until the reviewer is reopened.");
+        return EMPTY_RANKS;
+      }
+      const ranks = new Map();
+      words.forEach((word,index) => ranks.set(word,index+1));
+      return ranks;
+    }).finally(() => clearTimeout(timer));
   }
   return ranksPromise;
 }
