@@ -69,11 +69,17 @@ than always restarting from the first words. Exact coverage across a reset
 or across devices is not guaranteed by the fallback.
 Identical content shares the fallback key; editing content starts a new cycle.
 
-The 20,000-word German ranking is bundled with the rotation module. Its
-lookup map is built lazily on the first limited-stage question and reused.
-There is no standalone frequency-media request or timeout that can switch
-the ranking between reviews. The old media filename is retained as a
-compatibility shim. Sync the updated rotation media together. The list is derived from
+The 20,000-word German ranking is separate, loaded only when the interval
+selects the limited stage. The first request waits up to 850 ms for local
+media, and the result (including length fallback on missing/stalled media)
+is pinned for the current reviewer WebView's JavaScript context. A late
+successful import cannot change the ring within that context; warm
+questions reuse the same lookup without requests or waits. Mature stages and backs never request
+the corpus. Restart the reviewer after repairing or syncing missing media.
+A new WebView context (for example after reopening the reviewer) may retry
+and recover a formerly missing/stalled corpus; exact coverage across that
+availability change is not guaranteed.
+The list is derived from
 [FrequencyWords/OpenSubtitles 2018](https://github.com/hermitdave/FrequencyWords/blob/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/de/de_50k.txt)
 by Hermit Dave (data licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/));
 source attribution, hash and deterministic transformation are embedded in the
@@ -112,7 +118,7 @@ occurrence hash. The existing v1 native wire format is unchanged: both native
 bridges accept the value, and older feedback values migrate on the next
 confirmed grade. No new fields, answer text, add-on reinstall or Custom
 Scheduling changes are required if the rating bridge is already installed.
-Sync both updated rotation media files before reviewing across devices.
+Deploy/sync Langcloze media together before reviewing across devices.
 The native 100-byte total limit is enforced, unrelated keys are preserved,
 and missing/invalid/unconfirmed feedback falls back to ordinary rotation or
 skips its write. FSRS states, intervals and grading buttons are untouched.

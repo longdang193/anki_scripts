@@ -80,8 +80,8 @@ const browser = await chromium.launch();
 const errors = [];
 try {
   const context = await browser.newContext(devices["Pixel 7"]);
-  // These masking assertions include the actual bundled first-round ranking;
-  // multi-review rotation is exercised separately.
+  // Existing masking assertions use the length-based first-round fallback;
+  // the frequency and multi-review rotation are exercised separately.
   await context.addInitScript(() => { try { localStorage.clear(); } catch {} });
   let html = "";
   let holdAsset = false;
@@ -116,7 +116,7 @@ try {
   const actual = async () => (await blurred().allTextContents()).join("");
   const stage = () => page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
   for (const [d, expected, letters] of [
-    [0,"limited","gründlichPrüfungvorbereiten"],[13,"limited","gründlichPrüfungvorbereiten"],
+    [0,"limited","gründlichwichtigevorbereiten"],[13,"limited","gründlichwichtigevorbereiten"],
     [14,"initial","ichründlichufieichtigerüfungorbereiten"],[31,"initial","ichründlichufieichtigerüfungorbereiten"],
     [32,"full","michgründlichaufdiewichtigePrüfungvorbereiten"]
   ]) {
@@ -132,9 +132,9 @@ try {
   }
   for(const [text, expected] of [
     ["Ich und sie",""],["Ich <b>lerne</b>","lerne"],["Ich lerne <i>Deutsch</i>","Deutsch"],
-    ["Ich lerne <b>Deutsch</b> gern","lerneDeutsch"],["Ich lerne <b>Deutsch</b> gern weiter","lerneDeutsch"],
+    ["Ich lerne <b>Deutsch</b> gern","lerneDeutsch"],["Ich lerne <b>Deutsch</b> gern weiter","Deutschweiter"],
     ["I<b>ch</b> und auf<b>heben</b> <i>gern</i>","aufheben"],
-    ["lernen lernen lerne lern","lernelern"],["Ich und für",""]
+    ["lernen lernen lerne lern","lernenlernen"],["Ich und für",""]
   ]) {
     await mobile(1,8,text);
     assert.equal(await actual(),expected,text);
@@ -461,13 +461,20 @@ try {
   startup.on("pageerror",e=>errors.push(String(e)));
   await startup.goto(base);
   await startup.evaluate(()=>{
-    let timers=0;
+    let timers=0, rankTimers=0;
     const original=window.setTimeout.bind(window);
     window.setTimeout=(callback,delay,...args)=>{
-      if(delay===850) timers++;
+      // Distinguish the interval bridge from the separate rank-media
+      // deadline; both have the same maximum wait in this revision.
+      if(delay===850) {
+        const owner=new Error().stack || "";
+        if(owner.includes("/_adaptiveReview.js")) timers++;
+        if(owner.includes("/_langclozeRotation.js")) rankTimers++;
+      }
       return original(callback,delay,...args);
     };
     window.lookupTimers=()=>timers;
+    window.rankTimers=()=>rankTimers;
     window.mountMeasured=html=>{
       const start=performance.now();window.measurement={};
       _showQuestion(html);
@@ -490,12 +497,14 @@ try {
   await ready();
   assert.equal(await hiddenLetters(),"Deutsch");
   assert.equal(await startup.evaluate(()=>lookupTimers()),1);
+  assert.equal(await startup.evaluate(()=>rankTimers()),1);
   const firstTiming=await startup.evaluate(()=>measurement);
   assert.ok(firstTiming.visible<=firstTiming.ready);
   await startCard(card(1,"Ich lerne Deutsch"));
   await ready();
   assert.equal(await hiddenLetters(),"lerne","next review rotates the concealed word");
   assert.equal(await startup.evaluate(()=>lookupTimers()),1,"no second absent-bridge timeout");
+  assert.equal(await startup.evaluate(()=>rankTimers()),1,"no second rank-media timeout");
   const warmTiming=await startup.evaluate(()=>measurement);
   console.log("Langcloze missing-hook timings (visible/settled ms)",firstTiming,warmTiming);
 

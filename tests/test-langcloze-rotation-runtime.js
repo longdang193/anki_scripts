@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { chromium, devices } from "playwright";
-import { limitedWords, limitedWordCount, rotationKey, getFrequencyRanks, loadFrequencyRanks } from "../src/langclozeRotation.js";
+import { limitedWords, limitedWordCount, rotationKey } from "../src/langclozeRotation.js";
+import { rankedWords } from "../src/langclozeFrequencyDe.js";
 
-const ranks = getFrequencyRanks();
-assert.equal(ranks.size, 20000);
-assert.equal(await loadFrequencyRanks(),ranks,"cached map must preserve identical ranking");
+assert.equal(rankedWords.length,20000);
+const ranks = new Map(rankedWords.map((word,index)=>[word,index+1]));
+assert.equal(ranks.size,20000);
 assert.ok(ranks.get("ich") < ranks.get("digital"));
 const ordered = ["digitale", "Unterrichtsmaterialien", "nutzen", "Schüler", "lernen"];
 const words = ordered.map(text => ({text, total:[...text].length}));
@@ -57,17 +58,19 @@ try {
     window.storageReads=0;
     Object.defineProperty(window,"localStorage",{get(){window.storageReads++;throw new Error("disabled in AnkiDroid");}});
   });
-  let html="", omitRanks=false, rankRequests=0, slowRanks=false;
+  let html="", omitRanks=false, rankRequests=0, slowRanks=0, rotationBytes=0;
   async function routePage(route){
     const pathname=new URL(route.request().url()).pathname;
     if(pathname==="/")return route.fulfill({contentType:"text/html; charset=utf-8",body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><main id="host">${html}</main>`});
     if(pathname==="/_langclozeFrequencyDe.js") {
       rankRequests++;
       if (omitRanks) return route.fulfill({status:404});
-      if (slowRanks) await new Promise(resolve=>setTimeout(resolve,350));
+      if (slowRanks) await new Promise(resolve=>setTimeout(resolve,slowRanks));
     }
     if(!assets.has(pathname))return route.fulfill({status:404});
-    return route.fulfill({contentType:pathname.endsWith(".js")?"text/javascript":pathname.endsWith(".css")?"text/css":"text/plain",body:await read(assets.get(pathname))});
+    const body=await read(assets.get(pathname));
+    if(pathname==="/_langclozeRotation.js")rotationBytes+=Buffer.byteLength(body);
+    return route.fulfill({contentType:pathname.endsWith(".js")?"text/javascript":pathname.endsWith(".css")?"text/css":"text/plain",body});
   }
   await mobile.route(base+"/**",routePage);
   const page=await mobile.newPage();
@@ -89,12 +92,12 @@ try {
   }
   const advanced = [];
   for(const days of [14,32]){
-    rankRequests=0;
+    rankRequests=0;rotationBytes=0;
     const start=performance.now();
     await show(3,days,prompt(text),true);
     const elapsedMs=Math.round(performance.now()-start);
     const measurement = await page.evaluate(() => ({ reps:window.repsRequests||0 }));
-    advanced.push({ days, ...measurement, rankRequests, elapsedMs });
+    advanced.push({ days, ...measurement, rankRequests, rotationBytes, elapsedMs });
     assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),days===14?"initial":"full");
     assert.equal((await selected(page)).length,5);
     assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),null);
@@ -106,7 +109,7 @@ try {
   assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"limited");
   assert.deepEqual((await selected(page)).sort(),expected(2).sort());
   assert.equal(await page.evaluate(()=>window.repsRequests),1);
-  assert.equal(rankRequests,0);
+  assert.equal(rankRequests,1);
 
   // A native first-question API can appear after the prompt is mounted. No
   // storage or wrong-stage choice should be made before the bounded retry.
@@ -131,39 +134,66 @@ try {
     await page.locator("#cloze .mermaid svg").waitFor();
     assert.deepEqual((await selected(page)).sort(),expected(round).sort());
   }
-  // The corpus is bundled with the rotation implementation. An old missing
-  // or delayed standalone media asset cannot change rankings between reviews.
-  omitRanks=true;
+  // The initial ranking decision is stable throughout a reviewer lifetime.
+  // Mount a second question without recreating the document (real reviewer).
+  const nextInRealm=async (question,round)=>{
+    await page.evaluate(async ({question,round})=>{
+      document.getElementById("host").innerHTML=question;
+      AnkiDroidJS.prototype.ankiGetCardReps=async()=>({success:true,value:round});
+      const {initLangcloze}=await import("/_langcloze.js");
+      await initLangcloze(document.querySelector("[data-langcloze-front]"));
+    },{question,round});
+    assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),String(round));
+  };
   const lateFixture=prompt("funktioniert Unternehmen sinnvoll digitale");
   const pairWords=["funktioniert","Unternehmen","sinnvoll","digitale"].map(text=>({text,total:[...text].length}));
+  const pair=(round,ranking)=>[...limitedWords(pairWords,round,ranking)].map(w=>w.text).sort();
+  // Truly missing media remains a useful length-based fallback. No late
+  // switch or repeated request in the same reviewer.
+  omitRanks=true;
+  await show(0,2,lateFixture);
+  assert.deepEqual((await selected(page)).sort(),pair(0));
+  omitRanks=false;
+  let requestsBefore=rankRequests;
+  await nextInRealm(lateFixture,1);
+  assert.deepEqual((await selected(page)).sort(),pair(1));
+  assert.equal(rankRequests,requestsBefore);
+  // A 350ms delayed local asset used to publish the length fallback and then
+  // switch ranking. Now the valid rank is used on the first and later cards.
+  slowRanks=350;
   await show(0,2,lateFixture);
   const first=(await selected(page)).sort();
-  assert.deepEqual(first,[...limitedWords(pairWords,0,ranks)].map(w=>w.text).sort());
-  omitRanks=false;slowRanks=true;
-  await show(1,2,lateFixture);
+  assert.deepEqual(first,pair(0,ranks));
+  requestsBefore=rankRequests;
+  await nextInRealm(lateFixture,1);
   const second=(await selected(page)).sort();
-  assert.deepEqual(second,[...limitedWords(pairWords,1,ranks)].map(w=>w.text).sort());
+  assert.deepEqual(second,pair(1,ranks));
   assert.equal(second.filter(word=>first.includes(word)).length,0);
-  assert.equal(rankRequests,0,"no optional corpus media request");
-  // A warm reviewer and a new media realm must use the same map.
-  await page.evaluate(async question=>{
-    document.getElementById("host").innerHTML=question;
-    AnkiDroidJS.prototype.ankiGetCardReps=async()=>({success:true,value:2});
-    const {initLangcloze}=await import("/_langcloze.js");
-    await initLangcloze(document.querySelector("[data-langcloze-front]"));
-  },lateFixture);
-  assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),"2");
-  assert.deepEqual((await selected(page)).sort(),first);
-  assert.equal(rankRequests,0);
-  // Legacy module name still serves the same list if an older synchronized
-  // client explicitly imports it.
-  slowRanks=false;
+  assert.equal(rankRequests,requestsBefore);
+  // A fresh healthy reviewer uses the same rank order, too.
+  slowRanks=0;
+  await show(1,2,lateFixture);
+  assert.deepEqual((await selected(page)).sort(),second);
+  // Bound a genuinely stalled request. Even if it succeeds after the
+  // deadline, the cached fallback cannot switch subsequent questions.
+  slowRanks=1300;
+  await show(0,2,lateFixture);
+  assert.deepEqual((await selected(page)).sort(),pair(0));
+  await page.waitForTimeout(650);
   assert.equal(await page.evaluate(async()=> {
-    const {rankedWords}=await import("/_langclozeFrequencyDe.js");
-    return rankedWords.length;
-  }),20000);
-  assert.equal(rankRequests,1);
-  for(const result of advanced){ assert.equal(result.reps,0); assert.equal(result.rankRequests,0); }
+    const {loadFrequencyRanks}=await import("/_langclozeRotation.js");
+    return (await loadFrequencyRanks()).size;
+  }),0);
+  requestsBefore=rankRequests;
+  await nextInRealm(lateFixture,1);
+  assert.deepEqual((await selected(page)).sort(),pair(1));
+  assert.equal(rankRequests,requestsBefore);
+  for(const result of advanced){
+    assert.equal(result.reps,0);
+    assert.equal(result.rankRequests,0);
+    assert.ok(result.rotationBytes>0 && result.rotationBytes<16000,"mature stage must not receive the corpus in its static rotation code");
+  }
+  slowRanks=0;
   // If even the repetition API is unavailable, the in-session fallback is
   // safe when localStorage throws, and committing twice does not skip a round.
   const fallback=await page.evaluate(async()=>{
