@@ -55,13 +55,13 @@
   function getCardSessionId(clozeEl, rawItemsEl) {
     var templateId = getTemplateId(clozeEl);
     var signature = getPayloadSignature(clozeEl, rawItemsEl);
-    var ss = global.sessionStorage;
-    if (ss) {
-      try {
+    try {
+      var ss = global.sessionStorage;
+      if (ss) {
         var current = JSON.parse(ss.getItem(getSessionIndexKey(templateId)) || 'null');
         if (current && current.signature === signature && current.id) return current.id;
-      } catch (_e) {}
-    }
+      }
+    } catch (_e) {}
     return 'fallback-' + signature;
   }
 

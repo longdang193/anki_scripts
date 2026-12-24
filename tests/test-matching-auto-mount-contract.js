@@ -275,6 +275,23 @@ const fewestPlacement = JSON.parse(clickFewest.storage.get('tf_match:v2:fewest-s
 assert.equal(fewestPlacement['Alpha::A2'], 'Alpha',
   'click must choose the fewest-item category and preserve original-order ties');
 
+// A duplicate item ID still contributes once per source occurrence; a
+// repeated category name still maps to its first index (legacy click rules).
+for (const [label, items, assignments, target, expected] of [
+  ['duplicate-items', 'Alpha::A1,,A1,,A2\nBeta::B1,,B2\nGamma::G1,,G2',
+    { 'Alpha::A1':'Alpha', 'Beta::B1':'Beta', 'Gamma::G1':'Gamma' }, 'Alpha::A2', 'Beta'],
+  ['duplicate-categories', 'Alpha::A1,,A2\nBeta::B1,,B2\nAlpha::A3',
+    { 'Alpha::A1':'Alpha', 'Beta::B1':'Beta' }, 'Beta::B2', 'Alpha'],
+]) {
+  const fixture = frontFixture(label, items);
+  fixture.storage.set('tf_match:index:v2:'+label, JSON.stringify({ id:label, signature:payloadSignature(label,items) }));
+  fixture.storage.set('tf_match:v2:'+label, JSON.stringify(assignments));
+  runMatching(frontScript,fixture);
+  const chip = findNode(fixture.document.getElementById('tf-match-root'), node=>node.getAttribute('data-id')===target);
+  chip.listeners.click[0]();
+  assert.equal(JSON.parse(fixture.storage.get('tf_match:v2:'+label))[target],expected,label);
+}
+
 const back = backFixture();
 const backSessionId = 'test-session';
 back.storage.set('tf_match:index:v2:card-1', JSON.stringify({
