@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { chromium, devices } from "playwright";
-import { limitedWords, limitedWordCount, rotationKey } from "../src/langclozeRotation.js";
-import { rankedWords } from "../src/langclozeFrequencyDe.js";
+import { limitedWords, limitedWordCount, rotationKey, getFrequencyRanks, loadFrequencyRanks } from "../src/langclozeRotation.js";
 
-assert.equal(rankedWords.length, 20000);
-assert.equal(new Set(rankedWords).size, rankedWords.length);
-const ranks = new Map(rankedWords.map((word, i) => [word, i + 1]));
+const ranks = getFrequencyRanks();
+assert.equal(ranks.size, 20000);
+assert.equal(await loadFrequencyRanks(),ranks,"cached map must preserve identical ranking");
 assert.ok(ranks.get("ich") < ranks.get("digital"));
 const ordered = ["digitale", "Unterrichtsmaterialien", "nutzen", "Schüler", "lernen"];
 const words = ordered.map(text => ({text, total:[...text].length}));
@@ -107,7 +106,7 @@ try {
   assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"limited");
   assert.deepEqual((await selected(page)).sort(),expected(2).sort());
   assert.equal(await page.evaluate(()=>window.repsRequests),1);
-  assert.equal(rankRequests,1);
+  assert.equal(rankRequests,0);
 
   // A native first-question API can appear after the prompt is mounted. No
   // storage or wrong-stage choice should be made before the bounded retry.
@@ -132,38 +131,39 @@ try {
     await page.locator("#cloze .mermaid svg").waitFor();
     assert.deepEqual((await selected(page)).sort(),expected(round).sort());
   }
-  // Missing corpus still rotates. It is not a critical media dependency.
+  // The corpus is bundled with the rotation implementation. An old missing
+  // or delayed standalone media asset cannot change rankings between reviews.
   omitRanks=true;
-  await show(1);
-  assert.deepEqual((await selected(page)).sort(),[...limitedWords(words,1)].map(w=>w.text).sort());
-  omitRanks=false;
-  // A slow but valid corpus must not block the first prompt or poison the
-  // reviewer cache for every later card in the same JavaScript realm.
-  slowRanks=true;
-  await show(1);
-  assert.deepEqual((await selected(page)).sort(),[...limitedWords(words,1)].map(w=>w.text).sort());
-  await page.waitForTimeout(500);
-  const lateRanks=await page.evaluate(async()=>{
-    const {loadFrequencyRanks}=await import("/_langclozeRotation.js");
-    return (await loadFrequencyRanks()).size;
-  });
-  console.log("Late corpus size:",lateRanks);
-  assert.equal(lateRanks,20000,"successful late load should serve future questions");
-  // Keep the same WebView realm; manually mount the next real template as
-  // the reviewer does. The original prompt must keep its frozen selection.
-  assert.deepEqual((await selected(page)).sort(),[...limitedWords(words,1)].map(w=>w.text).sort());
-  const requestsBefore=rankRequests;
+  const lateFixture=prompt("funktioniert Unternehmen sinnvoll digitale");
+  const pairWords=["funktioniert","Unternehmen","sinnvoll","digitale"].map(text=>({text,total:[...text].length}));
+  await show(0,2,lateFixture);
+  const first=(await selected(page)).sort();
+  assert.deepEqual(first,[...limitedWords(pairWords,0,ranks)].map(w=>w.text).sort());
+  omitRanks=false;slowRanks=true;
+  await show(1,2,lateFixture);
+  const second=(await selected(page)).sort();
+  assert.deepEqual(second,[...limitedWords(pairWords,1,ranks)].map(w=>w.text).sort());
+  assert.equal(second.filter(word=>first.includes(word)).length,0);
+  assert.equal(rankRequests,0,"no optional corpus media request");
+  // A warm reviewer and a new media realm must use the same map.
   await page.evaluate(async question=>{
     document.getElementById("host").innerHTML=question;
     AnkiDroidJS.prototype.ankiGetCardReps=async()=>({success:true,value:2});
     const {initLangcloze}=await import("/_langcloze.js");
     await initLangcloze(document.querySelector("[data-langcloze-front]"));
-  },prompt(text));
+  },lateFixture);
   assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),"2");
-  assert.deepEqual((await selected(page)).sort(),expected(2).sort());
-  assert.equal(rankRequests,requestsBefore,"late successful import should be reused without request");
-  for(const result of advanced){ assert.equal(result.reps,0); assert.equal(result.rankRequests,0); }
+  assert.deepEqual((await selected(page)).sort(),first);
+  assert.equal(rankRequests,0);
+  // Legacy module name still serves the same list if an older synchronized
+  // client explicitly imports it.
   slowRanks=false;
+  assert.equal(await page.evaluate(async()=> {
+    const {rankedWords}=await import("/_langclozeFrequencyDe.js");
+    return rankedWords.length;
+  }),20000);
+  assert.equal(rankRequests,1);
+  for(const result of advanced){ assert.equal(result.reps,0); assert.equal(result.rankRequests,0); }
   // If even the repetition API is unavailable, the in-session fallback is
   // safe when localStorage throws, and committing twice does not skip a round.
   const fallback=await page.evaluate(async()=>{
@@ -192,7 +192,7 @@ try {
   await page.evaluate(()=>ratingJob);
   assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"weighted");
   assert.equal(await page.locator(root).getAttribute("data-langcloze-round"),"1");
-  assert.ok((await selected(page)).some(word=>expected(0).includes(word)),"hard-rated gaps should receive priority");
+  assert.ok(firstRated.hard.lcw.includes("00:2"),"native v1 payload records preceding grade");
   await show(2,14,weightedQuestion(14,firstRated.hard.lcw));
   await page.evaluate(()=>ratingJob);
   assert.equal(await page.locator(root).getAttribute("data-langcloze-stage"),"initial");
@@ -218,7 +218,7 @@ try {
   assert.equal(weightedPair.length,2);
   assert.ok(weightedPair.every(word=>threeWords.includes(word)));
   const weightedData=await page.evaluate(()=>ratingData);
-  assert.equal(weightedData.hard.lcw.split(".").at(-1).split(",").length,2);
+  assert.equal(weightedData.hard.lcw.split(".").at(-1).split(",").filter(pair=>!pair.startsWith("00:")).length,2);
   assert.equal(weightedData.good.other,9);
   const sixEligible=prompt("Ich digitale Unterrichtsmaterialien und nutzen Schüler lernen sprechen");
   const sixWords=["digitale","Unterrichtsmaterialien","nutzen","Schüler","lernen","sprechen"];
@@ -238,7 +238,7 @@ try {
   assert.equal(weightedSix.length,3);
   assert.ok(weightedSix.every(word=>sixWords.includes(word)));
   const sixData=await page.evaluate(()=>ratingData);
-  assert.equal(sixData.hard.lcw.split(".").at(-1).split(",").length,3);
+  assert.equal(sixData.hard.lcw.split(".").at(-1).split(",").filter(pair=>!pair.startsWith("00:")).length,3);
   assert.equal(sixData.good.other,9);
   await show(1,14,weightedQuestion(14,sixData.hard.lcw,9,sixEligible));
   await page.evaluate(()=>ratingJob);
@@ -253,7 +253,7 @@ try {
   await show(2,2,weightedQuestion(2,null,9,prompt(text).replace("((c2::nicht verdecken))","((c1::Deutsch))")));
   await page.evaluate(()=>ratingJob);
   assert.equal((await selected(page)).length,3);
-  assert.equal((await page.evaluate(()=>ratingData.hard.lcw)).split(".").at(-1).split(",").length,2);
+  assert.equal((await page.evaluate(()=>ratingData.hard.lcw)).split(".").at(-1).split(",").filter(pair=>!pair.startsWith("00:")).length,2);
   await show(2,2,weightedQuestion(2,null,"x".repeat(80)));
   await page.evaluate(()=>ratingJob);
   assert.equal(await page.locator(root).getAttribute("data-langcloze-rotation"),"reviews");

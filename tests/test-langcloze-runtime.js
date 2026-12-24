@@ -80,8 +80,8 @@ const browser = await chromium.launch();
 const errors = [];
 try {
   const context = await browser.newContext(devices["Pixel 7"]);
-  // Existing masking assertions use the length-based first-round fallback;
-  // the frequency and multi-review rotation are exercised separately.
+  // These masking assertions include the actual bundled first-round ranking;
+  // multi-review rotation is exercised separately.
   await context.addInitScript(() => { try { localStorage.clear(); } catch {} });
   let html = "";
   let holdAsset = false;
@@ -116,7 +116,7 @@ try {
   const actual = async () => (await blurred().allTextContents()).join("");
   const stage = () => page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
   for (const [d, expected, letters] of [
-    [0,"limited","gründlichwichtigevorbereiten"],[13,"limited","gründlichwichtigevorbereiten"],
+    [0,"limited","gründlichPrüfungvorbereiten"],[13,"limited","gründlichPrüfungvorbereiten"],
     [14,"initial","ichründlichufieichtigerüfungorbereiten"],[31,"initial","ichründlichufieichtigerüfungorbereiten"],
     [32,"full","michgründlichaufdiewichtigePrüfungvorbereiten"]
   ]) {
@@ -132,9 +132,9 @@ try {
   }
   for(const [text, expected] of [
     ["Ich und sie",""],["Ich <b>lerne</b>","lerne"],["Ich lerne <i>Deutsch</i>","Deutsch"],
-    ["Ich lerne <b>Deutsch</b> gern","lerneDeutsch"],["Ich lerne <b>Deutsch</b> gern weiter","Deutschweiter"],
+    ["Ich lerne <b>Deutsch</b> gern","lerneDeutsch"],["Ich lerne <b>Deutsch</b> gern weiter","lerneDeutsch"],
     ["I<b>ch</b> und auf<b>heben</b> <i>gern</i>","aufheben"],
-    ["lernen lernen lerne lern","lernenlernen"],["Ich und für",""]
+    ["lernen lernen lerne lern","lernelern"],["Ich und für",""]
   ]) {
     await mobile(1,8,text);
     assert.equal(await actual(),expected,text);

@@ -100,8 +100,8 @@ try {
       if (path === "/") return route.fulfill({ contentType: "text/html; charset=utf-8", body:
         '<!doctype html><html' + (night ? ' class="nightMode"' : '') + '><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + styling +
         '</style><body class="card' + (night ? ' nightMode' : '') + '" style="font-family:Arial,sans-serif">' + html });
-      // Length fallback is deterministic for this fixture; rotation itself
-      // has dedicated coverage in test-langcloze-rotation-runtime.js.
+      // The bundled ranking chooses the gaps; rotation itself has
+      // dedicated coverage in test-langcloze-rotation-runtime.js.
       if (path === "/_langclozeFrequencyDe.js" || !assets.has(path)) return route.fulfill({ status: 404 });
       return route.fulfill({ contentType: path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/plain",
         body: await read(assets.get(path)) });
