@@ -479,7 +479,97 @@
     return null;
   }
 
+  function createTokenReplacement(replacement, textNode, darkMode, inputValues) {
+    const mark = replacement.kind === "input"
+      ? createInputReplacement(replacement, textNode, inputValues)
+      : replacement.kind === "answer"
+        ? createAnswerReplacement(replacement, textNode)
+        : (() => {
+          const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
+          const element = tagName === "tspan"
+            ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
+            : document.createElement("span");
+          appendMermaidVisibleText(element, replacement.text, textNode.parentElement);
+          return element;
+        })();
+    styleClozeReplacement(mark, replacement.kind, darkMode);
+    return mark;
+  }
+
+  // Most rendered cloze occurrences are complete in a single text node,
+  // even when a label contains multiple clozes. Index their distinct
+  // occurrence markers once, and validate the entire edit plan before
+  // changing any node. Split/ambiguous markers keep the existing range path.
+  function planTokenReplacements(container, replacements) {
+    const markerPattern = /ANKI_CLOZE_\d+_P|\u2060[\u2061\u2062]+\u2060/g;
+    const byMarker = new Map();
+    for (const replacement of replacements) {
+      const identity = replacement.marker || replacement.token;
+      if (!identity || byMarker.has(identity) || !replacement.text ||
+          replacement.text.includes("ANKI_CLOZE_") || replacement.text.includes(mermaidLayoutMarker)) return null;
+      byMarker.set(identity, replacement);
+    }
+
+    const seen = new Set(), plans = [];
+    const walker = document.createTreeWalker(container, 4);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const value = node.nodeValue || "";
+      if (!value.includes("ANKI_CLOZE_") && !value.includes(mermaidLayoutMarker)) continue;
+      const occurrences = new Map();
+      for (const match of value.matchAll(markerPattern)) {
+        if (byMarker.has(match[0])) occurrences.set(match[0], (occurrences.get(match[0]) || 0) + 1);
+      }
+      const edits = [];
+      for (const [identity, count] of occurrences) {
+        const replacement = byMarker.get(identity);
+        if (seen.has(identity) || count !== (replacement.marker ? 2 : 1)) return null;
+        const tokens = [replacement.token, replacement.sourceToken].filter(Boolean);
+        let token, index = -1;
+        for (const candidate of tokens) {
+          const position = value.indexOf(candidate);
+          if (position >= 0 && (index < 0 || position < index)) {
+            index = position;
+            token = candidate;
+          }
+        }
+        if (index < 0) return null;
+        edits.push({ replacement, start: index, end: index + token.length });
+        seen.add(identity);
+      }
+      if (!edits.length) continue;
+      edits.sort((a,b) => a.start - b.start);
+      if (edits.some((edit,index) => index > 0 && edit.start < edits[index-1].end)) return null;
+      plans.push({ node, value, edits });
+    }
+    return seen.size === replacements.length ? plans : null;
+  }
+
+  function applyTokenPlans(plans, darkMode, inputValues) {
+    const replacedTexts = new Set();
+    for (const { node, value, edits } of plans) {
+      const fragment = document.createDocumentFragment(), marks = [];
+      let cursor = 0;
+      for (const { replacement, start, end } of edits) {
+        if (start > cursor) fragment.appendChild(document.createTextNode(value.slice(cursor, start)));
+        const mark = createTokenReplacement(replacement, node, darkMode, inputValues);
+        fragment.appendChild(mark);
+        if (replacement.kind !== "input" && replacement.kind !== "answer") marks.push(mark);
+        if (replacement.kind === "current") replacedTexts.add(replacement.text);
+        cursor = end;
+      }
+      if (cursor < value.length) fragment.appendChild(document.createTextNode(value.slice(cursor)));
+      node.parentNode.replaceChild(fragment, node);
+      marks.forEach(centerClozeLabel);
+    }
+    return replacedTexts;
+  }
+
   function replaceTextTokens(container, replacements, darkMode, inputValues) {
+    if (replacements.length > 1) {
+      const plans = planTokenReplacements(container, replacements);
+      if (plans) return applyTokenPlans(plans, darkMode, inputValues);
+    }
     const replacedTexts = new Set();
 
     for (const replacement of replacements) {
@@ -501,19 +591,7 @@
 
         const fragment = document.createDocumentFragment();
         if (index > 0) fragment.appendChild(document.createTextNode(value.slice(0, index)));
-        const mark = replacement.kind === "input"
-          ? createInputReplacement(replacement, textNode, inputValues)
-          : replacement.kind === "answer"
-            ? createAnswerReplacement(replacement, textNode)
-            : (() => {
-              const tagName = textNode.parentElement?.namespaceURI === "http://www.w3.org/2000/svg" ? "tspan" : "span";
-              const element = tagName === "tspan"
-                ? document.createElementNS("http://www.w3.org/2000/svg", "tspan")
-                : document.createElement("span");
-              appendMermaidVisibleText(element, replacement.text, textNode.parentElement);
-              return element;
-            })();
-        styleClozeReplacement(mark, replacement.kind, darkMode);
+        const mark = createTokenReplacement(replacement, textNode, darkMode, inputValues);
         fragment.appendChild(mark);
         if (index + match.token.length < value.length) {
           fragment.appendChild(document.createTextNode(value.slice(index + match.token.length)));
@@ -660,7 +738,7 @@
     }
   }
 
-  function fitMermaidLabelContent(element, clampToCell = false) {
+  function fitMermaidLabelContent(element) {
     const foreignObject = element.closest("foreignObject");
     const labelContent = foreignObject?.firstElementChild;
     if (!foreignObject || !labelContent) return;
@@ -699,7 +777,6 @@
     labelContent.style.setProperty("height", `${height}px`, "important");
     labelContent.style.setProperty("max-width", "none", "important");
     labelContent.style.setProperty("overflow", "visible", "important");
-    if (clampToCell) clampInputToCell(element);
   }
 
   function fitMermaidInputs(container, replacements, inputValues) {
@@ -713,8 +790,18 @@
       const replacement = inputReplacements.get(anchor.getAttribute("data-cloze-input-anchor-index"));
       if (replacement) positionSvgInput(anchor, replacement, inputValues);
     }
+    // All inputs in a foreignObject share the same layout. Fit the label
+    // once, then clamp individual controls against the settled geometry.
+    const labelInputs = new Map();
     for (const input of container.querySelectorAll(".cloze-anything-input:not(.cloze-anything-mermaid-input)")) {
-      fitMermaidLabelContent(input, true);
+      const label = input.closest("foreignObject");
+      if (!label) continue;
+      if (!labelInputs.has(label)) labelInputs.set(label, []);
+      labelInputs.get(label).push(input);
+    }
+    for (const inputs of labelInputs.values()) {
+      fitMermaidLabelContent(inputs[0]);
+      inputs.forEach(input => clampInputToCell(input));
     }
     const answerForeignObjects = new Set(
       [...container.querySelectorAll(".cloze-anything-input-answer")]
