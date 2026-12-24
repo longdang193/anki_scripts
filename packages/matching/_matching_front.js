@@ -97,12 +97,20 @@
 
   function storeSessionId(templateId, signature) {
     var sessionId = createSessionId();
-    var ss = global.sessionStorage;
-    if (ss) {
-      try {
-        ss.setItem(getSessionIndexKey(templateId), JSON.stringify({ id: sessionId, signature: signature }));
-      } catch (_e) {}
-    }
+    try {
+      var ss = global.sessionStorage;
+      if (ss) {
+        var indexKey = getSessionIndexKey(templateId);
+        var previous;
+        try { previous = JSON.parse(ss.getItem(indexKey) || 'null'); } catch (_e) {}
+        ss.setItem(indexKey, JSON.stringify({ id: sessionId, signature: signature }));
+        // Only this template's current session can be graded by its back.
+        // Once the index is replaced, its old placement is unreachable.
+        if (previous && typeof previous.id === 'string' && previous.id !== sessionId) {
+          ss.removeItem(storageKeyFromSessionId(previous.id));
+        }
+      }
+    } catch (_e) {}
     return sessionId;
   }
 
@@ -113,14 +121,15 @@
   function getCardSessionId(clozeEl, rawItemsEl) {
     var templateId = getTemplateId(clozeEl);
     var signature = getPayloadSignature(clozeEl, rawItemsEl);
-    var ss = global.sessionStorage;
-    if (ss) {
-      try {
-        var current = JSON.parse(ss.getItem(getSessionIndexKey(templateId)) || 'null');
+    try {
+      var ss = global.sessionStorage;
+      if (ss) {
+        var current;
+        try { current = JSON.parse(ss.getItem(getSessionIndexKey(templateId)) || 'null'); } catch (_e) {}
         if (current && current.signature === signature && current.id) return current.id;
         return storeSessionId(templateId, signature);
-      } catch (_e) {}
-    }
+      }
+    } catch (_e) {}
     return 'fallback-' + signature;
   }
 
@@ -186,9 +195,8 @@
     if (!clozeEl || !rawItemsEl) return;
 
     // Optional hidden fields used by existing TF template
-    var normalizedQ = normalizeText(htmlToText(clozeEl.innerHTML || ''));
     var qOut = document.getElementById('at-field-question');
-    if (qOut) qOut.textContent = normalizedQ;
+    if (qOut) qOut.textContent = normalizeText(htmlToText(clozeEl.innerHTML || ''));
 
     var groups = parseItemsField(rawItemsEl.innerHTML || '');
     var itemsOut = document.getElementById('at-field-items');
@@ -206,13 +214,52 @@
     var sessionId = getCardSessionId(clozeEl, rawItemsEl);
     var all = flattenAllItems(groups);
 
-    var placed = loadPlacement(sessionId);
+    // Keep only placed items; a missing key and null both mean unplaced.
+    // The back already treats both identically. Legacy snapshots may contain
+    // all unplaced items or stale labels/categories; ignore those entries.
+    var categoryIndex = Object.create(null);
+    var counts = [];
+    for (var gi = 0; gi < groups.length; gi++) {
+      var category = groups[gi].category;
+      if (typeof categoryIndex[category] === 'undefined') categoryIndex[category] = gi;
+      counts.push(0);
+    }
+    var knownIds = Object.create(null);
     for (var ai = 0; ai < all.length; ai++) {
-      if (typeof placed[all[ai].id] === 'undefined') placed[all[ai].id] = null;
+      var itemId = all[ai].id;
+      knownIds[itemId] = (knownIds[itemId] || 0) + 1;
+    }
+    var saved = loadPlacement(sessionId);
+    var placed = Object.create(null);
+    var repairSavedPlacement = false;
+    for (var id in saved) {
+      if (!Object.prototype.hasOwnProperty.call(saved, id) || !knownIds[id]) continue;
+      var target = saved[id];
+      if (typeof target === 'string' && typeof categoryIndex[target] !== 'undefined') {
+        placed[id] = target;
+        counts[categoryIndex[target]] += knownIds[id];
+      } else if (target) {
+        // A category which no longer exists must not grade a visible pool
+        // item as placed. A legacy null is already equivalent to absent.
+        repairSavedPlacement = true;
+      }
     }
 
     function persist() {
       savePlacement(sessionId, placed);
+    }
+
+    function updatePlacement(id, category) {
+      var previous = placed[id];
+      if ((previous || null) === (category || null)) return false;
+      if (previous) counts[categoryIndex[previous]] -= knownIds[id];
+      if (category) {
+        placed[id] = category;
+        counts[categoryIndex[category]] += knownIds[id];
+      } else {
+        delete placed[id];
+      }
+      return true;
     }
 
     // Cache lookups: id -> chip, category -> drop
@@ -233,24 +280,23 @@
     }
 
     function unplaceItem(id) {
-      placed[id] = null;
       var chipEl = chipById[id];
       if (!chipEl) return;
+      var changed = updatePlacement(id, null);
 
       pool.appendChild(chipEl); // auto-removes from old parent
       setDisabledForChip(id);
-      persist();
+      if (changed) persist();
     }
 
     function placeItem(id, targetCategory) {
-      placed[id] = targetCategory;
-
       var chipEl = chipById[id];
       if (!chipEl) return;
 
       var drop = dropByCategory[targetCategory];
       if (!drop) return;
 
+      var changed = updatePlacement(id, targetCategory);
       drop.appendChild(chipEl);
 
       // Ensure “×” exists once
@@ -265,26 +311,16 @@
       }
 
       setDisabledForChip(id);
-      persist();
+      // Restoring an existing layout must not repeatedly serialize it.
+      if (changed) persist();
     }
 
     function chooseClickCategory() {
       if (!groups.length) return '';
 
-      var counts = [];
-      for (var gi = 0; gi < groups.length; gi++) counts.push(0);
-
-      for (var ai = 0; ai < all.length; ai++) {
-        var placedCategory = placed[all[ai].id];
-        if (!placedCategory) continue;
-        for (var ci = 0; ci < groups.length; ci++) {
-          if (groups[ci].category === placedCategory) {
-            counts[ci] += 1;
-            break;
-          }
-        }
-      }
-
+      // Counts are maintained when a chip moves, including duplicate item
+      // IDs (the old scan counted each occurrence). Choosing a target now
+      // only scans categories, preserving the original-order tie break.
       for (var ei = 0; ei < counts.length; ei++) {
         if (counts[ei] === 0) return groups[ei].category;
       }
@@ -346,9 +382,10 @@
     var actions = el('div', { class: 'tf-actions' });
     var btnReset = el('button', { type: 'button' }, [el('span', { text: 'Reset matching' })]);
     btnReset.addEventListener('click', function () {
+      var changed = false;
       for (var k in placed) {
         if (!Object.prototype.hasOwnProperty.call(placed, k)) continue;
-        placed[k] = null;
+        changed = updatePlacement(k, null) || changed;
       }
       // Move everything back to pool (preserve existing elements)
       for (var id in chipById) {
@@ -356,7 +393,7 @@
         pool.appendChild(chipById[id]);
       }
       updateAllPoolDisabled();
-      persist();
+      if (changed) persist();
     });
     actions.appendChild(btnReset);
 
@@ -375,6 +412,7 @@
     }
 
     updateAllPoolDisabled();
+    if (repairSavedPlacement) persist();
   }
 
   global.Matching = global.Matching || {};
