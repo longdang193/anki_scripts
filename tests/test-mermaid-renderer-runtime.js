@@ -266,10 +266,13 @@ async function run() {
     });
     await setCard(
       sequenceBackBreakTagPage,
-      '<div id="back"><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">sequenceDiagram\nAlice-&gt;&gt;Bob: INSTARTc2::one&lt;br&gt;two&lt;br/&gt;three&lt;br /&gt;four::INEND\nBob-&gt;&gt;Alice: Next</code></pre></div></div>'
+      '<div id="back"><div id="cloze" data-card="TF_clozeanything2"><pre><code class="mermaid">sequenceDiagram\nAlice-&gt;&gt;Bob: INSTARTc2::one&lt;br&gt;two&lt;br/&gt;three&lt;br /&gt;four::INEND\nBob-&gt;&gt;Alice: INSTARTc2::Next::INEND</code></pre></div></div>'
     );
     await sequenceBackBreakTagPage.addScriptTag({ content: renderer });
     await sequenceBackBreakTagPage.waitForSelector(".mermaid svg");
+    assert.equal(await sequenceBackBreakTagPage.locator(".anki-mermaid-cloze-text").count(),2,
+      "a split multiline occurrence and a complete occurrence both use the safe replacement path");
+    assert.equal(await sequenceBackBreakTagPage.locator(".anki-mermaid-cloze-text").last().textContent(),"Next");
     assert.equal(
       await sequenceBackBreakTagPage.locator(".mermaid .anki-mermaid-cloze-text tspan").count(),
       4,
