@@ -114,9 +114,18 @@ lifecycle:
 
 /* Responsive adjustments */
 @media (max-width: 768px) {
+  /* A complete phrase can be wider than a phone. Keep its concealed content
+   * wrap-capable so fixed hint/wave controls stay in the actual viewport. */
+  .hidden-phrase {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .hint-button {
     position: fixed;
-    bottom: 0;
+    /* Also reset the old template inline offset when there is no player. */
+    bottom: 0 !important;
     left: 0;
     width: 100%;
     padding: 15px;
