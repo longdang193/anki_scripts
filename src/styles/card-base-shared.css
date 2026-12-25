@@ -77,10 +77,11 @@ lifecycle:
   }
 }
 
-/* Common image styles */
+/* Keep images within the card: horizontal overflow expands the mobile
+ * WebView layout viewport and can push fixed hint/player controls offscreen. */
 .card img {
   display: block;
-  max-width: 500px;
+  max-width: min(100%, 500px);
   max-height: 500px;
   height: auto;
   margin-left: auto;

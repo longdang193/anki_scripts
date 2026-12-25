@@ -4,6 +4,12 @@ This test suite helps prevent common deployment and import issues that can break
 
 ## Test Files
 
+### `test-mobile-image-hint-viewport.js`
+
+Renders the actual VOCAB `IMAGE_Q` front with deployed CSS and reveal scripts in Chromium. Covers 412px and 320px mobile viewports, wide, tall/multiple and small images, the installed legacy model stylesheet with updated shared media, desktop layout, and hint taps before and after scrolling. A large image must never expand the visible reviewer viewport.
+
+Run: `node tests/test-mobile-image-hint-viewport.js`.
+
 ### `test-import-paths.js`
 Verifies that import paths in source files and templates match the deployed filenames.
 
