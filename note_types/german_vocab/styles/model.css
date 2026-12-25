@@ -86,7 +86,7 @@ a {
 
 .card img {
   display: block;          /* Removes inline spacing, enables margin auto */
-  max-width: 500px;        /* Limit width */
+  max-width: min(100%, 500px); /* Keep the image inside the card */
   max-height: 500px;       /* Limit height */
   height: auto;            /* Maintain aspect ratio */
   margin-left: auto;       /* Center horizontally */
