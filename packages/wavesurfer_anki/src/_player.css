@@ -1,5 +1,5 @@
 :root{
-  --player-height:168px;
+  --player-height:220px; /* initial mobile estimate until measured */
   --gap:10px;
   --btn-r:10px;
 
@@ -66,6 +66,14 @@
       "play  prev";
     grid-auto-rows:auto;
     align-items:stretch;
+  }
+
+  /* Scope to the same card: CSS ignores any retained height on a card without
+   * a waveform. Important also replaces legacy speaking templates' inline
+   * 280px offset until those saved templates are updated. */
+  :is([data-langcloze-front], .sa2-card):has(~ #playerContainer) :is(.langcloze-hint-button, .hint-button) {
+    bottom:var(--player-height) !important;
+    z-index:10000 !important;
   }
 
   #controls{ display:contents; }

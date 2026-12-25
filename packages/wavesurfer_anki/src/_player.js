@@ -1045,15 +1045,37 @@ export default function initPlayer(userCfg = {}) {
 
   /* ---------- Sticky sizing ---------- */
 
-  const sizeStickyPlayer = rafThrottle(() => {
+  const rootStyle = document.documentElement.style;
+  let measuredPlayerHeight = "";
+  const measureStickyPlayer = () => {
     const el = playerContainer;
     if (!el || !isCurrentCard()) return;
-    document.documentElement.style.setProperty("--player-height", (el.offsetHeight || 0) + "px");
+    const height = el.getBoundingClientRect().height;
+    if (height <= 0) return;
+    const value = height + "px";
+    if (measuredPlayerHeight === value) return;
+    measuredPlayerHeight = value;
+    rootStyle.setProperty("--player-height", value);
+  };
+  const sizeStickyPlayer = rafThrottle(measureStickyPlayer);
+  // Measure at mount rather than waiting on audio decoding. A single scoped
+  // observer also handles text-size/rotation/layout changes of the player.
+  measureStickyPlayer();
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(measureStickyPlayer);
+    observer.observe(playerContainer, { box: "border-box" });
+    addCleanup(() => observer.disconnect());
+  } else {
+    addEventListener("resize", sizeStickyPlayer, { passive: true });
+    addCleanup(() => removeEventListener("resize", sizeStickyPlayer));
+    addEventListener("orientationchange", sizeStickyPlayer, { passive: true });
+    addCleanup(() => removeEventListener("orientationchange", sizeStickyPlayer));
+  }
+  addCleanup(() => {
+    if (measuredPlayerHeight && rootStyle.getPropertyValue("--player-height") === measuredPlayerHeight) {
+      rootStyle.removeProperty("--player-height");
+    }
   });
-  addEventListener("resize", sizeStickyPlayer, { passive: true });
-  addCleanup(() => removeEventListener("resize", sizeStickyPlayer));
-  addEventListener("orientationchange", sizeStickyPlayer, { passive: true });
-  addCleanup(() => removeEventListener("orientationchange", sizeStickyPlayer));
 
   /* ---------- Init ---------- */
 

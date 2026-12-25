@@ -61,6 +61,7 @@ These tests protect the reviewed lifecycle and DOM behavior without adding a bro
 - `test-hint-reveal-retained-dom-runtime.js` - verifies live tooltip, link and input retention and skips unchanged word pieces in Chromium.
 - `test-wavesurfer-lifecycle-contract.js` — verifies centralized player teardown and owned-media boundaries.
 - `test-wavesurfer-resource-runtime.js` - exercises real bundled WaveSurfer in Chromium (desktop/mobile); checks one initial canvas render, detached-player teardown and late work after audio replacement.
+- `test-langcloze-mobile-hint-dock.js` - exercises assembled Langcloze fronts with delayed synthetic audio, actual WaveSurfer height changes, scrolling, no-player transitions, portrait/landscape, and legacy speaking templates with long concealed phrases and their old inline 280px offset; preserves desktop flow.
 - `test-mermaid-batched-runtime.js` - exercises actual TF front/back with the bundled Mermaid runtime, verifies exact occurrence and grade identity, one SVG traversal and one label fit per foreignObject on desktop/mobile.
 - `test-cloze-anything-block-content.js` — verifies block-content rendering and malformed regex fallback.
 
