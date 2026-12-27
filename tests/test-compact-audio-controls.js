@@ -71,8 +71,18 @@ try {
         icon: getComputedStyle(el, "::before").width, glyph: getComputedStyle(el, "::before").maskImage,
         background: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color,
       }));
-      assert.deepEqual([size.width, size.height], android ? [44, 44] : [32, 32]);
-      assert.equal(size.icon, "18px");
+      const waveformPlay = await node.getAttribute("id") === "playPauseButton";
+      if (android && waveformPlay) {
+        const restart = await page.locator("#prevMarkButton").boundingBox();
+        console.log("Mobile waveform Play/Restart geometry", size.width, size.height, restart.width, restart.height);
+        assert.ok(Math.abs(size.width - restart.width) < 1, "waveform Play fills the same-width grid cell as Restart");
+        assert.ok(Math.abs(size.height - restart.height) < 1 && size.height >= 58, "waveform Play and Restart have equal touch target heights");
+        assert.equal(size.icon, "28px");
+        assert.equal(await node.evaluate(el => getComputedStyle(el).borderTopWidth), "2px");
+      } else {
+        assert.deepEqual([size.width, size.height], android ? [44, 44] : [32, 32]);
+        assert.equal(size.icon, "18px");
+      }
       assert.equal(size.glyph, first);
       assert.equal(size.background, "rgba(0, 0, 0, 0)");
       assert.equal(size.color, "rgb(245, 245, 245)");
@@ -133,6 +143,29 @@ try {
     }
     await page.close();
   }
+
+  // The card model imports shared styles independently of the waveform media
+  // link. Both link orders must keep the larger mobile Play target, including
+  // light mode and narrow phones. A missing shared stylesheet retains text.
+  const narrow = await browser.newPage({ ...devices["Pixel 7"], viewport: { width: 320, height: 640 } });
+  for (const style of [shared + wave, wave + shared, wave]) {
+    await narrow.setContent(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style>` +
+      '<body class="card"><a class="replay-button" href="#">Replay</a><div id="playerContainer"><div id="controls">' +
+      '<button id="playPauseButton" type="button">Play/Pause (k)</button><button id="prevMarkButton" type="button">Restart (h)</button></div></div></body>');
+    const sizes = await narrow.evaluate(() => {
+      const p = document.querySelector("#playPauseButton"), r = document.querySelector("#prevMarkButton");
+      return {play:p.getBoundingClientRect().toJSON(),restart:r.getBoundingClientRect().toJSON(),
+        font:getComputedStyle(p).fontSize, glyph:getComputedStyle(p,"::before").content,
+        scrollWidth:document.documentElement.scrollWidth};
+    });
+    assert.ok(Math.abs(sizes.play.width-sizes.restart.width)<1);
+    assert.ok(Math.abs(sizes.play.height-sizes.restart.height)<1);
+    assert.equal(sizes.scrollWidth,320);
+    assert.equal(sizes.font,style===wave?"22px":"0px");
+    assert.equal(sizes.glyph,style===wave?"none":'""');
+    if(style!==wave) assert.equal((await narrow.locator("a").boundingBox()).width,44);
+  }
+  await narrow.close();
 
   // Run the deployed Listening template's own player handler and hotkey.
   const listeningPage = await browser.newPage();

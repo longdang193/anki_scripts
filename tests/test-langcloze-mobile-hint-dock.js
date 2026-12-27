@@ -67,6 +67,18 @@ try {
     await page.waitForFunction(()=>window.currentWaveSurfer?.getDuration()>0,{},{timeout:5000});
     if(label!=="desktop") {
       await assertDocked("audio decoded");
+      const play=page.locator("#playPauseButton"), restart=page.locator("#prevMarkButton");
+      const playBox=await play.boundingBox(), restartBox=await restart.boundingBox();
+      assert.ok(Math.abs(playBox.width-restartBox.width)<1 && Math.abs(playBox.height-restartBox.height)<1,
+        "actual assembled template gives Play the full grid-cell touch target");
+      const glyph=await play.evaluate(el=>getComputedStyle(el,"::before").maskImage);
+      // Tap the two outer portions of the button, well outside the old 44px icon hitbox.
+      await play.tap({position:{x:8,y:playBox.height/2}});
+      await page.waitForFunction(()=>document.querySelector("#playPauseButton").dataset.playing==="true");
+      assert.notEqual(await play.evaluate(el=>getComputedStyle(el,"::before").maskImage),glyph);
+      await play.tap({position:{x:playBox.width-8,y:playBox.height/2}});
+      await page.waitForFunction(()=>document.querySelector("#playPauseButton").dataset.playing==="false");
+      assert.equal(await play.evaluate(el=>getComputedStyle(el,"::before").maskImage),glyph);
       // Simulate reviewer replacement in the same document. No stale dock offset.
       await page.evaluate(()=>{document.querySelector('#playerContainer').remove();document.querySelector('#playerSafetySpacer').remove();});
       await assertDocked("player removed");
