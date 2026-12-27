@@ -62,13 +62,33 @@ const applyBoldToNode = (node, regex) => {
   node.parentNode.replaceChild(fragment, node);
 };
 
+/** Hide internal import receipts on the reviewer, not in the actual Anki note. */
+export function renderReviewerTags(root = document) {
+  root.querySelectorAll(".gv-tag-float").forEach((element) => {
+    const tags = (element.textContent || "").trim().split(/\s+/u).filter(Boolean);
+    const visible = tags.filter(tag => !/^vocab_capture::/i.test(tag));
+    // Preserve existing tag markup when there is nothing to filter.
+    if (visible.length !== tags.length) element.textContent = visible.join(" ");
+    if (element.hidden !== (visible.length === 0)) element.hidden = visible.length === 0;
+  });
+}
+
 export function boldMatchingContext(data = {}) {
+  // Existing deployed vocabulary backs already call this shared reviewer decorator.
+  // Formatting tags here lets a media-only update fix old cards without recreating them.
+  renderReviewerTags();
   const words = buildWordsList(data);
   const regex = createWholeWordRegex(words);
   if (!regex) return;
 
   document.querySelectorAll(".hide_context").forEach((element) => {
     if (isProcessed(element, "processedBold")) return;
+    // Source-grounded emphasis from Vocabulary Capture is authoritative. Do not
+    // add other occurrences or nest new bold nodes in the exported evidence.
+    if (element.querySelector('b[data-vocab-capture="1"]')) {
+      markProcessed(element, "processedBold");
+      return;
+    }
 
     getTextNodes(element).forEach((node) => {
       const parent = node.parentNode;
