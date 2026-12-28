@@ -12,8 +12,8 @@ const root = `<section data-gv-adaptive-word data-direction="forward">
   <div data-forward><header class="gv-word-header">Test</header><div id="contextShuffled">Example</div></div>
   <template data-reverse><div id="meaning">Meaning</div></template>
   <div data-gv-play-forward-audio data-sentence-audio="1" data-word-audio="1">
-    <button data-gv-audio-group="sentence" hidden>Sentence</button>
     <button data-gv-audio-group="word" hidden>Word</button>
+    <button data-gv-audio-group="sentence" hidden>Sentence</button>
   </div>
 </section>`;
 function wav(seconds) {
@@ -67,7 +67,7 @@ try {
       await page.waitForFunction(count => completed.length === count, expected.length);
     }
     await page.keyboard.press("9");
-    expected.push("/sentence.wav", "/word.wav");
+    expected.push("/word.wav", "/sentence.wav");
     await page.waitForFunction(count => completed.length === count, expected.length);
     assert.deepEqual(await page.evaluate(() => completed), expected, "all clips must finish in order");
     const idle = await page.evaluate(() => ({ created: players.length, retainedSources: players.filter(a => a.hasAttribute("src")).length }));

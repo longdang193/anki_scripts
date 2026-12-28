@@ -103,7 +103,7 @@ try {
     }));
     await page.getByRole("link", { name: "Desktop replay" }).click();
     assert.equal(nativeClicks, 1, "the native replay target still receives the click");
-    for (const fields of [[], ["de_1_audio"], ["word_audio"], ["de_1_audio", "word_audio"]]) {
+    for (const fields of [[], ["de_1_audio"], ["word_audio"], ["word_audio", "de_1_audio"]]) {
       const row = nativeRows[0]
         .replace(/{{#(de_1_audio|word_audio)}}(.*?){{\/\1}}/g, (_match, field, body) => fields.includes(field) ? body : "")
         .replace(/{{(de_1_audio|word_audio)}}/g, (_match, field) => (

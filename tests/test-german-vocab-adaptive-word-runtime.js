@@ -41,7 +41,7 @@ function render(options = fields) {
 }
 const adaptive = render();
 const legacy = render({ ...fields, meaning: "", meaning_2: "" });
-assert.match(legacy, /\[sound:sentence\.mp3\][\s\S]*\[sound:word\.mp3\]/);
+assert.match(legacy, /\[sound:word\.mp3\][\s\S]*\[sound:sentence\.mp3\]/);
 assert.match(adaptive, /href="_gv_card-base\.css"/);
 assert.match(adaptive, /href="_gv_card-components\.css"/);
 assert.doesNotMatch(adaptive, /adaptive_word_gloss|<!-- @include|\[sound:|id="playerContainer"|type="audio/);
@@ -205,7 +205,8 @@ try {
     if (expected === "forward") {
       const replay = audioCard.locator("[data-gv-play-forward-audio]");
       await replay.waitFor();
-      for (const name of ["Play sentence", "Play word"]) {
+      assert.deepEqual(await replay.locator("button").evaluateAll(els => els.map(el => el.getAttribute("aria-label"))), ["Play word", "Play sentence"]);
+      for (const name of ["Play word", "Play sentence"]) {
         const button = replay.getByRole("button", { name });
         const style = await button.evaluate(node => ({
           text: node.textContent.trim(),
@@ -215,19 +216,19 @@ try {
         }));
         assert.deepEqual(style, { text: "", background: "rgba(0, 0, 0, 0)", tapSize: 44, iconSize: "18px" });
       }
-      assert.deepEqual(await audioPage.evaluate(() => audioSources), autoplay ? ["./sentence.mp3"] : []);
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), autoplay ? ["./word.ogg"] : []);
       if (!autoplay) await audioPage.keyboard.press("9");
       await audioPage.evaluate(() => finishTrack());
-      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg"]);
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./word.ogg", "./sentence.mp3"]);
       await replay.getByRole("button", { name: "Play word" }).click();
       await audioPage.evaluate(() => finishTrack());
-      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./sentence.mp3", "./word.ogg", "./word.ogg"]);
+      assert.deepEqual(await audioPage.evaluate(() => audioSources), ["./word.ogg", "./sentence.mp3", "./word.ogg"]);
       await replay.getByRole("button", { name: "Play sentence" }).click();
       await audioCard.evaluate(node => node.remove());
       await audioPage.waitForFunction(() => audioStops === 3);
       await audioPage.evaluate(() => finishTrack());
       assert.deepEqual(await audioPage.evaluate(() => audioSources),
-        ["./sentence.mp3", "./word.ogg", "./word.ogg", "./sentence.mp3"]);
+        ["./word.ogg", "./sentence.mp3", "./word.ogg", "./sentence.mp3"]);
     } else {
       await audioPage.keyboard.press("9");
       assert.deepEqual(await audioPage.evaluate(() => audioSources), []);

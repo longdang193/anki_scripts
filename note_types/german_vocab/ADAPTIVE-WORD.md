@@ -67,7 +67,7 @@ reapply your choices if you paste that output manually.
 
 Anki queues native front sounds before card JavaScript can choose a direction,
 including tags hidden in HTML. Adaptive WORD therefore plays the original
-sentence and word clips itself **only after choosing the forward layout**.
+word and sentence clips itself **only after choosing the forward layout**.
 Reverse stays silent, and the normal WORD back and its native audio do not
 change. Notes without a meaning keep their legacy front controls and waveform.
 
@@ -119,7 +119,7 @@ change. Notes without a meaning keep their legacy front controls and waveform.
    to bypass this search for troubleshooting. Every run builds from current
    notes; there is no local cache to invalidate. If you don't need a preview,
    run once with `--apply` to avoid reading the notes twice.
-3. Below the threshold, WORD has separate **Play sentence** and **Play word**
+3. Below the threshold, WORD has separate **Play word** and **Play sentence**
    controls when those clips exist. **9** plays both in order. With the default
    threshold of 60 days, both controls are absent in reverse at 60 or more.
    Cards with audio fields reserve one compact row before the index is read,

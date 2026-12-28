@@ -39,8 +39,8 @@ assert.match(wordFront, /\{\{de_1_audio\}\}/,
 assert.match(wordFront, /\{\{word_audio\}\}/,
   "VOCAB German WORD front must render word_audio");
 assert.ok(
-  wordFront.indexOf("{{de_1_audio}}") < wordFront.indexOf("{{word_audio}}"),
-  "VOCAB German WORD front must render de_1_audio before word_audio"
+  wordFront.indexOf("{{word_audio}}") < wordFront.indexOf("{{de_1_audio}}"),
+  "VOCAB German WORD front must render word_audio before de_1_audio"
 );
 
 const listeningFront = fs.readFileSync(

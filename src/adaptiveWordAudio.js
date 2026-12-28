@@ -157,7 +157,8 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
   if (!groups.length && isForward()) {
     groups = adaptiveAudioTracks(await localAudioIndex(true), key);
   }
-  const tracks = groups.flat();
+  // Keep the v1 on-disk index [sentence, word]; only playback order changes.
+  const tracks = groups.length ? [...groups[1], ...groups[0]] : [];
   if (!isForward() || button.dataset.audioReady) return;
   if (!tracks.length) {
     if (status) status.hidden = false;
@@ -171,7 +172,7 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
   recoveringRoots.get(root)?.();
   button.dataset.audioReady = "true";
   if (status) status.hidden = true;
-  const controls = ["sentence", "word"].flatMap((name, index) => {
+  const controls = [["word", 1], ["sentence", 0]].flatMap(([name, index]) => {
     const control = button.querySelector(`[data-gv-audio-group="${name}"]`);
     if (!control || !groups[index].length) return [];
     control.hidden = false;
