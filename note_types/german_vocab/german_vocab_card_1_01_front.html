@@ -3,6 +3,9 @@
 
 <style>
   [data-gv-adaptive-word][hidden], [data-gv-play-forward-audio][hidden], [data-gv-audio-group][hidden], [data-gv-audio-status][hidden] { display: none !important; }
+  /* Edit Field During Review wraps a sentence in a block div on Desktop.
+     Keep its number inline while reviewing, and retain the editor's block layout when focused. */
+  [data-forward] .gv-context-line > .hide_context > [data-efdrcfield]:not(:focus-within) { display: inline; }
 </style>
 <section data-gv-adaptive-word hidden>
 <div data-forward>
@@ -91,17 +94,22 @@
   import { boldMatchingContext } from "./_contextHighlighter.js";
   import { stripPronunciationAnnotations, wrapPronunciations } from "./_pronunciationTooltips.js";
   import { initHintReveal } from "./_gv_hintReveal.js";
+  import { renderNoteLinks } from "./_noteLinkRenderer.js";
 
   // This is template-managed playback, separate from Anki's native setting.
   const ADAPTIVE_WORD_AUTOPLAY = true;
   const root = document.querySelector("[data-gv-adaptive-word]");
   function initForward() {
-    const cache = root?.querySelector("[data-forward] #gv-data-cache");
+    const forward = root?.querySelector("[data-forward]");
+    const cache = forward?.querySelector("#gv-data-cache");
     if (!cache?.isConnected || cache.dataset.initialized) return;
     cache.dataset.initialized = "true";
     const readValue = (key) =>
       stripPronunciationAnnotations(cache.querySelector(`[data-key="${key}"]`)?.textContent.trim() || "").trim();
 
+    // Resolve displayed note links before highlighting or pronunciation splits text nodes.
+    // Do not touch the hidden duplicate contexts or the hint-target cache.
+    renderNoteLinks(forward, [".gv-word-header.linkRender", ".gv-phonetics.linkRender", ".gv-context-line .linkRender"]);
     boldMatchingContext({
       word: readValue("word"),
       baseForm: readValue("base"),
