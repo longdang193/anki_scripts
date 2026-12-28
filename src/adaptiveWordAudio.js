@@ -2,8 +2,11 @@ const MAX_TRACKS = 16;
 const MAX_INDEX_BYTES = 8 * 1024 * 1024;
 const INDEX_TIMEOUT_MS = 3000;
 const INDEX_RETRY_MS = 10000;
+const INDEX_MISS_RETRY_MS = 2000;
 const INDEX_TTL_MS = 30000;
-const MAX_RECOVERY_ATTEMPTS = 5;
+// The Desktop watcher checks every 30 seconds. Retry quickly at first, then
+// back off while allowing enough time for a complete watcher cycle.
+const RECOVERY_DELAYS_MS = [2000, 8000, 10000, 10000, 10000, 10000];
 const INDEX_FILE = "./_gv_adaptive_word_audio.json";
 const audioExtension = /\.(?:mp3|wav|ogg|opus|m4a|aac|flac|webm|mp4)$/i;
 let indexPromise;
@@ -55,11 +58,13 @@ async function lookupKey(root, button) {
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function fetchLocalAudioIndex() {
+async function fetchLocalAudioIndex(missingKey) {
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), INDEX_TIMEOUT_MS);
   try {
-    const response = await fetch(INDEX_FILE, { cache: "no-cache", signal: controller.signal });
+    // Anki Desktop gives media files a long HTTP cache lifetime. On a miss,
+    // bypass any browser-cache entry entirely, not just the module snapshot.
+    const response = await fetch(INDEX_FILE, { cache: missingKey ? "no-store" : "no-cache", signal: controller.signal });
     if (!response.ok || Number(response.headers.get("content-length")) > MAX_INDEX_BYTES || !response.body) {
       controller.abort();
       return null;
@@ -94,10 +99,10 @@ function localAudioIndex(missingKey = false) {
   // Share an in-flight read. Refresh successful snapshots too: notes can be
   // imported, edited, or synced without closing the reviewer.
   if (indexPending || (indexPromise &&
-      now - indexReadAt < (missingKey ? INDEX_RETRY_MS : INDEX_TTL_MS))) return indexPromise;
+      now - indexReadAt < (missingKey ? INDEX_MISS_RETRY_MS : INDEX_TTL_MS))) return indexPromise;
   if (now < retryIndexAt) return null;
   indexPending = true;
-  indexPromise = fetchLocalAudioIndex().then(index => {
+  indexPromise = fetchLocalAudioIndex(missingKey).then(index => {
     indexPending = false;
     indexReadAt = performance.now();
     if (!index) {
@@ -112,8 +117,9 @@ function localAudioIndex(missingKey = false) {
 function recoverMissingAudio(root, isForward, attempt, callback) {
   // A bounded active-question retry lets a newly synced asset populate the
   // reserved audio row. Cancel immediately on navigation/direction changes.
-  if (attempt >= MAX_RECOVERY_ATTEMPTS || !isForward() ||
-      typeof MutationObserver !== "function" || recoveringRoots.has(root)) return;
+  if (recoveringRoots.has(root)) return true;
+  if (attempt >= RECOVERY_DELAYS_MS.length || !isForward() ||
+      typeof MutationObserver !== "function") return false;
   let timer;
   const observer = new MutationObserver(() => {
     if (!isForward()) cleanup();
@@ -126,10 +132,11 @@ function recoverMissingAudio(root, isForward, attempt, callback) {
   timer = setTimeout(() => {
     cleanup();
     if (isForward()) callback(attempt + 1);
-  }, INDEX_RETRY_MS);
+  }, RECOVERY_DELAYS_MS[attempt]);
   recoveringRoots.set(root, cleanup);
   observer.observe(document.documentElement, { childList: true, subtree: true });
   observer.observe(root, { attributes: true, attributeFilter: ["data-direction"] });
+  return true;
 }
 
 export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, recoveryAttempt = 0) {
@@ -161,12 +168,15 @@ export async function initAdaptiveWordAudio(root, { autoplay = true } = {}, reco
   const tracks = groups.length ? [...groups[1], ...groups[0]] : [];
   if (!isForward() || button.dataset.audioReady) return;
   if (!tracks.length) {
-    if (status) status.hidden = false;
-    recoverMissingAudio(root, isForward, recoveryAttempt, next => {
+    const recovering = recoverMissingAudio(root, isForward, recoveryAttempt, next => {
       // Do not start surprising late autoplay after an extended blank row.
       // Newly recovered controls are immediately usable via click or key 9.
       initAdaptiveWordAudio(root, { autoplay: false }, next).catch(() => {});
     });
+    if (status) {
+      status.textContent = recovering ? "Updating audio index…" : "Audio unavailable · refresh index on Desktop";
+      status.hidden = false;
+    }
     return;
   }
   recoveringRoots.get(root)?.();

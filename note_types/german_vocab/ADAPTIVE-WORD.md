@@ -124,12 +124,14 @@ change. Notes without a meaning keep their legacy front controls and waveform.
    threshold of 60 days, both controls are absent in reverse at 60 or more.
    Cards with audio fields reserve one compact row before the index is read,
    so the example does not jump when the buttons become ready. A missing
-   index shows a brief refresh message until it can be refreshed; notes without audio
+   index shows an updating message while recovery is pending; notes without audio
    reserve no extra space. The reviewer refreshes capped successful snapshots
-   after 30 seconds, can refresh missing entries after 10 seconds, and retries
-   an unanswered lookup up to five times while that exact question is open.
-   Late recovery enables the same two playback controls without unexpected
-   delayed autoplay. Reverse questions do not request the index.
+   after 30 seconds. On a missing entry, a shared refresh can bypass the browser
+   cache after 2 seconds. Retries run after 2 seconds, then 8 seconds,
+   then four 10-second intervals while that exact question is open. Only an
+   exhausted lookup shows the Desktop refresh warning. Late recovery enables
+   the same two playback controls without
+   unexpected delayed autoplay. Reverse questions do not request the index.
    `ADAPTIVE_WORD_AUTOPLAY = false` makes forward playback manual-only;
    some mobile playback policies may require the first tap.
 4. Sync media to other devices after the watcher has updated the index.

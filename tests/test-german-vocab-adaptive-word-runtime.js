@@ -366,10 +366,12 @@ try {
     assert.equal(await slot.getByRole("button").count(), 0);
     assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), []);
     await slot.getByRole("status").waitFor();
-    assert.match(await slot.getByRole("status").textContent(), /refresh index on Desktop/);
+    assert.match(await slot.getByRole("status").textContent(), /Updating audio index/);
     refreshed = true;
-    await recoveryPage.clock.fastForward(11000);
-    await slot.getByRole("button", { name: "Play sentence" }).waitFor();
+    const recovered = recoveryPage.waitForResponse(r => r.url().endsWith("/_gv_adaptive_word_audio.json"));
+    await recoveryPage.clock.fastForward(2000);
+    await (await recovered).finished();
+    await slot.getByRole("button", { name: "Play sentence" }).waitFor({ timeout: 1000 });
     assert.equal(await slot.getByRole("button").count(), 2);
     assert.equal(await slot.getByRole("status").count(), 0);
     assert.equal(recoveryReads, 2, "one bounded reload after the missing entry");
@@ -379,6 +381,27 @@ try {
     await card.evaluate(node => node.remove());
     await recoveryPage.clock.fastForward(60000);
     assert.equal(recoveryReads, 2, "detached question must not keep refreshing");
+
+    // Permanently absent entries remain silent, show a real warning only
+    // after the full recovery budget, and never retry indefinitely.
+    refreshed = false;
+    recoveryReads = 0;
+    await recoveryPage.reload();
+    const pending = recoveryPage.getByRole("status");
+    await pending.waitFor();
+    for (const [i, delay] of [2000, 8000, 10000, 10000, 10000, 10000].entries()) {
+      assert.match(await pending.textContent(), /Updating audio index/);
+      const retry = recoveryPage.waitForResponse(r => r.url().endsWith("/_gv_adaptive_word_audio.json"));
+      await recoveryPage.clock.fastForward(delay + 100);
+      await (await retry).finished();
+      await recoveryPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(recoveryReads, i + 2, "exactly one shared refresh per recovery step");
+    }
+    await recoveryPage.getByText("Audio unavailable · refresh index on Desktop").waitFor();
+    assert.equal(await recoveryPage.getByRole("button", { name: "Play word" }).count(), 0);
+    assert.deepEqual(await recoveryPage.evaluate(() => recoveryAudio), []);
+    await recoveryPage.clock.fastForward(60000);
+    assert.equal(recoveryReads, 7, "exhausted recovery cannot poll indefinitely");
   } finally { await recoveryPage.close(); }
 
   const guardedPage = await context.newPage();

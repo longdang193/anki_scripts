@@ -19,9 +19,13 @@ Object.defineProperty(performance, "now", { value: () => clock, configurable: tr
 
 const { initAdaptiveWordAudio: init } = await import("../src/adaptiveWordAudio.js");
 let requests = 0;
-globalThis.fetch = async () => ++requests === 1
-  ? new Response("", { status: 404 })
-  : new Response(JSON.stringify({ version: 1, entries: {} }));
+const cacheModes = [];
+globalThis.fetch = async (_url, { cache }) => {
+  cacheModes.push(cache);
+  return ++requests === 1
+    ? new Response("", { status: 404 })
+    : new Response(JSON.stringify({ version: 1, entries: {} }));
+};
 await init(card({}));
 await init(card({ sentenceAudio: "1" }, true));
 assert.equal(requests, 0, "silent and native cards must skip the index");
@@ -35,9 +39,14 @@ await init(indexed());
 assert.equal(requests, 2, "one shared retry, then successful index reuse");
 // The second read was a valid but stale index missing the note. Cache misses
 // must be allowed to refresh it even though the last HTTP request succeeded.
-clock += 11000;
+clock += 1999;
 await Promise.all([init(indexed()), init(indexed())]);
-assert.equal(requests, 3, "a stale successful index can be refreshed on a cache miss");
+assert.equal(requests, 2, "recent cache misses share the same snapshot");
+clock += 1;
+await Promise.all([init(indexed()), init(indexed())]);
+assert.equal(requests, 3, "a stale successful index can be refreshed after two seconds");
+assert.deepEqual(cacheModes, ["no-cache", "no-cache", "no-store"],
+  "only the missing-key refresh bypasses the browser cache");
 await init(indexed());
 assert.equal(requests, 3, "cache misses cannot read the index on every question");
 
