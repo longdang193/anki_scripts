@@ -148,6 +148,37 @@ try {
     } finally { await mobile.close(); }
   }
 
+  // Exact user note has no show_reverse gate. Adaptive WORD must still
+  // mount the canonical reverse front at 60+ days and test its explicit nur.
+  const nurFields={word:"nur",word_inf:"",word_variants:"",meaning:"nur = only, just",de_1:"Das kostet nur fünf Euro.",en_1:"It costs only five euros.",show_reverse:""};
+  for(const android of [true,false]) {
+    const nurPage=await context.newPage();
+    await nurPage.addInitScript(android=>{
+      if(android) {
+        const ok=value=>({success:true,value});
+        globalThis.AnkiDroidJS=class { async ankiGetCardId(){return ok("nur")} async ankiGetCardType(){return ok(2)} async ankiGetCardInterval(){return ok(60)} };
+      } else {
+        globalThis.anki={mutateNextCardStates(){}};
+        globalThis.gvAdaptiveWordDesktop={read:()=>60};
+      }
+    },android);
+    await nurPage.route(base+"/**",route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(assets.has(path))return serveAsset(route,path);
+      if(path.endsWith(".css"))return route.fulfill({contentType:"text/css",body:""});
+      return route.fulfill({contentType:"text/html; charset=utf-8",body:"<!doctype html>"+render(nurFields)});
+    });
+    await nurPage.goto(base);
+    const reverse=nurPage.locator('[data-gv-adaptive-word][data-direction="reverse"]');
+    await reverse.waitFor({state:"visible"});
+    assert.equal((await reverse.locator("#meaning .blurred-rest").allTextContents()).join(""),"ur",`nur meaning on ${android?"Android":"Desktop"}`);
+    assert.equal((await reverse.locator("#contextShuffled .blurred-rest").allTextContents()).join(""),"ur",`nur context on ${android?"Android":"Desktop"}`);
+    assert.equal(await reverse.locator(".gv-meaning-translation").innerText(),nurFields.en_1);
+    await reverse.locator("#hintButton").click();
+    assert.equal((await reverse.locator("#contextShuffled .blurred-rest").allTextContents()).join(""),"r");
+    await nurPage.close();
+  }
+
   const lookup = createHash("sha256")
     .update(JSON.stringify([fields.word, fields.de_1, fields.meaning, true, true]))
     .digest("hex");

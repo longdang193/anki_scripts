@@ -814,6 +814,21 @@ export async function initHintReveal({
       )
     : new Set();
 
+  // The vocabulary reverse template supplies [word, base, variants];
+  // IMAGE_Q uses the equivalent ordered cache fields. An explicitly tested
+  // single word (or standalone hide_1) must not disappear from the exercise
+  // merely because it is excluded from automatic context concealment.
+  const primaryTarget = hasExplicitTargets ? hideTargetValues[0]
+    : hideTargets[0]?.field === "word" ? readValue("word")
+    : hideTargets.length === 1 && hideTargets[0]?.field === "hide_1" ? readValue("hide_1") : "";
+  const singleWord = /^\p{L}[\p{L}\p{M}]*$/u;
+  if (typeof primaryTarget === "string" && singleWord.test(primaryTarget.trim())) {
+    // This set belongs to this card, not the shared exclusion cache. Only
+    // named single-word candidates are removed; phrase-internal stopwords,
+    // unrelated context, and automatic masking keep their existing rules.
+    for (const token of hideTokens) if (singleWord.test(token)) excludeSet.delete(token);
+  }
+
   // Progressive mode (default)
   const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
 
