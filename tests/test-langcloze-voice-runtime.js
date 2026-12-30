@@ -142,7 +142,21 @@ try {
   assert(initialQ.length>0);
   assert.equal(modelRequests.length,0,"no local model/worker requests until Record");
   const rating=await page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
+  // The actual final-only reveal dispatches a click per matched letter.
+  // Scanning A for disabled controls on every one of those clicks is
+  // unnecessary; the complete reveal and a single burst update suffice.
+  await page.evaluate(()=>{
+    const answer=document.querySelector("[data-langcloze-answer]");
+    const query=answer.querySelector.bind(answer);
+    window.voiceMaskScans=0;
+    answer.querySelector=(selector)=>{
+      if(selector===".current-cloze .langcloze-word-part .blurred-rest")voiceMaskScans++;
+      return query(selector);
+    };
+  });
   await attempt("gemeinsam","Gartengemeinsamgrillen");
+  assert((await page.evaluate(()=>voiceMaskScans))<=8,"bulk reveal must batch controls scans");
+  await page.evaluate(()=>{delete document.querySelector("[data-langcloze-answer]").querySelector;});
   assert.match(await status().textContent(),/2 word\(s\) revealed/);
   assert.match(await status().textContent(),/Heard:/);
   assert.equal(await qHidden(),initialQ);
@@ -171,6 +185,23 @@ try {
   const waitPreview=n=>page.waitForFunction(n=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes("ATTEMPT-"+n+":"),n);
   await waitPreview(1);
   assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  // A mutation of the controller's own status text is not a host change.
+  // Microtask-only observation prevents the separate 200ms accessibility
+  // watchdog from interfering with this duplicate-scan regression.
+  const scans=await page.evaluate(async()=>{
+    const button=document.querySelector("[data-langcloze-record]");
+    const status=document.querySelector("[data-langcloze-voice-status]");
+    const before=status.textContent,rects=button.getClientRects.bind(button);
+    let count=0;
+    button.getClientRects=()=>{count++;return rects()};
+    status.textContent="Temporary live status";
+    await Promise.resolve();
+    status.textContent=before;
+    await Promise.resolve();
+    delete button.getClientRects;
+    return count;
+  });
+  assert.equal(scans,0,"own transcript mutations do not repeat accessibility scans");
   await retry().click();
   await waitButton("Stop");
   await waitPreview(2);
