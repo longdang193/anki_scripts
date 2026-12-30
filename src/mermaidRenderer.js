@@ -846,6 +846,153 @@
     svg.style.height = "auto";
   }
 
+  function isAndroidReviewer() {
+    return /Android/i.test(globalThis.navigator?.userAgent || "") ||
+      Boolean(document.querySelector("html.android, body.android"));
+  }
+
+  // Keep the *same* rendered and masked SVG inside the card root. In
+  // particular, never reconstruct a diagram from its raw answer-bearing
+  // source or clone the input/hint nodes. The browser's modal top layer
+  // separates diagram navigation from the review surface.
+  function installMobileDiagramViewer(container, svg, number, total) {
+    const dialog = document.createElement("dialog");
+    if (typeof dialog.showModal !== "function") return;
+    const rect = svg.getBoundingClientRect();
+    const width = Math.ceil(rect.width), height = Math.ceil(rect.height);
+    if (!width || !height) return;
+    const wrapper = document.createElement("div");
+    wrapper.className = "anki-mermaid-viewer";
+    function button(label, title = label) {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.textContent = label;
+      element.setAttribute("aria-label", title);
+      element.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.45em;padding:.35em .6em;min-height:44px;min-width:44px;cursor:pointer";
+      return element;
+    }
+    const open = button(total > 1 ? "View diagram " + number : "View diagram", "View diagram " + number);
+    open.setAttribute("aria-haspopup", "dialog");
+    open.setAttribute("aria-expanded", "false");
+    open.style.padding = ".2em .6em";
+    const title = "Diagram " + number;
+    dialog.setAttribute("aria-label", title);
+    dialog.style.cssText = "position:fixed;inset:0;margin:auto;box-sizing:border-box;width:96vw;height:92vh;max-width:none;max-height:none;padding:0;border:1px solid currentColor;border-radius:.5em;overflow:hidden;font:inherit;color:" +
+      (isDarkMode() ? "#eee;background:#222" : "#222;background:#fff");
+    const toolbar = document.createElement("div");
+    toolbar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border-bottom:1px solid currentColor;flex:none";
+    const close = button("Close");
+    const smaller = button("−", "Zoom out");
+    const larger = button("+", "Zoom in");
+    const fit = button("Fit", "Fit diagram to window");
+    const zoomLabel = document.createElement("output");
+    zoomLabel.setAttribute("aria-live", "polite");
+    zoomLabel.style.cssText = "font-size:.85em;min-width:3em";
+    const rootHint = container.closest("[data-langcloze-front]")?.querySelector("[data-langcloze-hint]");
+    const hint = rootHint ? button("Show hint") : null;
+    if (hint) toolbar.append(hint);
+    toolbar.append(smaller, zoomLabel, larger, fit, close);
+    const viewport = document.createElement("div");
+    viewport.className = "anki-mermaid-viewport";
+    viewport.tabIndex = 0;
+    viewport.setAttribute("aria-label", "Diagram canvas");
+    viewport.style.cssText = "overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;flex:1;min-height:0;min-width:0;text-align:left";
+    const stage = document.createElement("div");
+    stage.style.cssText = "position:relative;overflow:hidden;flex:none;margin:0";
+    // Transform the full diagram, including any absolute-positioned
+    // SVG input overlays, so their geometry stays registered at every scale.
+    Object.assign(container.style, {
+      position: "absolute", left: "0", top: "0", width: width + "px",
+      maxWidth: "none", overflow: "visible", transformOrigin: "0 0", margin: "0"
+    });
+    let zoom = 1;
+    function resize(scale) {
+      zoom = Math.min(4, Math.max(.02, scale));
+      container.style.transform = "scale(" + zoom + ")";
+      stage.style.width = Math.ceil(width * zoom) + "px";
+      stage.style.height = Math.ceil(height * zoom) + "px";
+      zoomLabel.textContent = Math.round(zoom * 100) + "%";
+      smaller.disabled = zoom <= .02;
+      larger.disabled = zoom >= 4;
+    }
+    function fitWindow() {
+      resize(Math.min(1, viewport.clientWidth / width, viewport.clientHeight / height));
+      viewport.scrollLeft = viewport.scrollTop = 0;
+    }
+    function syncHint() {
+      if (hint) hint.disabled = rootHint.disabled;
+    }
+    // CSS display:flex is only applied while open; otherwise it would
+    // override the browser's built-in dialog concealment.
+    const panel = document.createElement("div");
+    panel.style.cssText = "display:flex;flex-direction:column;height:100%;min-height:0";
+    container.before(wrapper);
+    wrapper.append(open, dialog);
+    dialog.append(panel);
+    panel.append(toolbar, viewport);
+    viewport.append(stage);
+    stage.append(container);
+    resize(1);
+    let hintObserver, visibilityObserver;
+    function openViewer() {
+      if (!dialog.isConnected || dialog.open) return;
+      dialog.showModal();
+      open.setAttribute("aria-expanded", "true");
+      fitWindow();
+      syncHint();
+      if (hint) {
+        hintObserver = new MutationObserver(syncHint);
+        hintObserver.observe(rootHint, { attributes: true, attributeFilter: ["disabled"] });
+      }
+      // Some review templates hide the existing question instead of
+      // replacing it. Close a now-inaccessible modal so it cannot leave the
+      // next review surface inert.
+      visibilityObserver = new MutationObserver(() => {
+        if (!open.isConnected || !open.getClientRects().length ||
+            getComputedStyle(open).visibility === "hidden" ||
+            wrapper.closest('[aria-hidden="true"]')) {
+          dialog.close();
+          closed();
+        }
+      });
+      for (let ancestor = wrapper; ancestor; ancestor = ancestor.parentElement) {
+        visibilityObserver.observe(ancestor, {
+          attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"],
+          childList: true
+        });
+      }
+      close.focus();
+    }
+    function closed() {
+      if (dialog.open) return;
+      visibilityObserver?.disconnect();
+      visibilityObserver = undefined;
+      hintObserver?.disconnect();
+      hintObserver = undefined;
+      open.setAttribute("aria-expanded", "false");
+      if (open.isConnected && open.getClientRects().length) open.focus();
+    }
+    open.addEventListener("click", event => { event.stopPropagation(); openViewer(); });
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", closed);
+    smaller.addEventListener("click", () => resize(zoom / 1.25));
+    larger.addEventListener("click", () => resize(zoom * 1.25));
+    fit.addEventListener("click", fitWindow);
+    hint?.addEventListener("click", () => { rootHint.click(); syncHint(); });
+    // Do not bubble swipes/panning or toolbar gestures to card controls.
+    // Label clicks still reach the card's delegated letter-hint handler.
+    for (const type of ["touchstart", "touchmove", "touchend", "touchcancel", "pointerdown", "pointerup", "pointermove", "wheel"]) {
+      dialog.addEventListener(type, event => event.stopPropagation());
+    }
+    dialog.addEventListener("click", event => {
+      if (!event.target?.closest?.(".blurred-rest, .cloze-anything-input")) event.stopPropagation();
+    });
+    dialog.addEventListener("keydown", event => {
+      // Text-entry card types retain their normal delegated input handlers.
+      if (!event.target?.closest?.(".cloze-anything-input") || event.key === "Escape") event.stopPropagation();
+    });
+  }
+
   async function renderMermaidBlocks() {
     const codeBlocks = [...document.querySelectorAll(selector)].filter(code =>
       !code.closest('[data-cloze-profile="langcloze"]:not([data-langcloze-prepared]):not([data-langcloze-ready])') &&
@@ -853,9 +1000,10 @@
     if (!codeBlocks.length) return;
 
     const darkMode = isDarkMode();
-    const isNarrowViewport = typeof window !== "undefined" &&
+    const mobileViewer = isAndroidReviewer();
+    const isNarrowViewport = mobileViewer || (typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
-      window.matchMedia("(max-width: 640px)").matches;
+      window.matchMedia("(max-width: 640px)").matches);
     let mermaid;
     try {
       mermaid = getMermaidRuntime() || await loadMermaid();
@@ -873,7 +1021,7 @@
     }
     const inputValues = readInputValuesSnapshot();
 
-    for (const codeBlock of codeBlocks) {
+    for (const [diagramIndex, codeBlock] of codeBlocks.entries()) {
       // Another card can replace this snapshot while a diagram is rendering.
       // Don't queue more work for a card that is already gone.
       if (!codeBlock.isConnected || codeBlock.dataset.mermaidRendered === "true") continue;
@@ -961,6 +1109,7 @@
       if (!svg) continue;
       sizeSvgToIntrinsicWidth(svg, isNarrowViewport);
       fitMermaidInputs(container, clozeReplacements, inputValues);
+      if (mobileViewer) installMobileDiagramViewer(container, svg, diagramIndex + 1, codeBlocks.length);
     }
   }
 

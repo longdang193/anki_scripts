@@ -131,6 +131,7 @@ try {
   const diagram=prompt("unused").replace("((c1::unused))",'<pre><code class="language-mermaid">flowchart TD\n A["((c1::Ich digitale Unterrichtsmaterialien und nutzen Schüler lernen))"]</code></pre>');
   for(const round of [0,1]){
     await show(round,2,diagram);
+    await page.locator(".anki-mermaid-viewer > button").click();
     await page.locator("#cloze .mermaid svg").waitFor();
     assert.deepEqual((await selected(page)).sort(),expected(round).sort());
   }

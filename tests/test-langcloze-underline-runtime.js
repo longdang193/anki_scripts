@@ -114,6 +114,9 @@ try {
     ["mobile", { ...devices["Pixel 7"], deviceScaleFactor: 1 }]
   ]) {
     const context = await browser.newContext(opts);
+    // These paint/geometry checks measure the legacy inline diagram path.
+    // The mobile dialog path has its own real-browser geometry/interaction tests.
+    await context.addInitScript(() => { HTMLDialogElement.prototype.showModal = undefined; });
     const page = await context.newPage();
     let html;
     let night;
