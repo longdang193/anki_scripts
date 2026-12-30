@@ -89,13 +89,14 @@ span.blurred-rest:not([data-langcloze-front] *)::after {
   background: var(--shared-letter-dot-color);
   pointer-events: none;
 }
-/* Real whitespace separates words; do not insert gaps between fragments of
- * one word split by inline formatting. Restore ordinary spacing after reveal.
- * Exclude Langcloze: Mermaid label dimensions are measured before masking. */
-[data-gv-pronunciation-conceal]:not([data-langcloze-front] *):has(span.blurred-rest),
-.sa2-expression-text:not([data-langcloze-front] *):has(span.blurred-rest),
-.clozed-content #cloze:not([data-langcloze-front] *):has(span.blurred-rest) {
-  word-spacing: .40em;
+/* Only renderers' real word-end markers may add mask spacing. Never widen
+ * real whitespace throughout the surrounding visible sentence or definition.
+ * The class/descendant check removes the gap when its mask is revealed.
+ * Older renderers without markers keep ordinary spacing; Langcloze owns its
+ * independent mask layout, including fixed-size Mermaid labels. */
+span.blurred-rest[data-dot-gap-after]:not([data-langcloze-front] *),
+span[data-dot-gap-after]:not([data-langcloze-front] *):has(span.blurred-rest) {
+  margin-inline-end: .40em;
 }
 @media (forced-colors: active) {
   span.blurred-rest:not([data-langcloze-front] *) {

@@ -183,20 +183,25 @@ export function countRevealableLetters(text, excludeSet) {
  * @param {string} fullText - The complete text to render
  * @param {number} revealedCount - Number of letters to reveal
  * @param {Set<string>|string[]} [excludeWords] - Set or array of words to never conceal (case-insensitive)
+ * @param {boolean} [dotWordGaps=false] - Mark whitespace boundaries in a multi-word fragment
  * @returns {DocumentFragment} Fragment containing rendered text
  */
-export function renderRevealableText(fullText, revealedCount, excludeWords = null) {
+export function renderRevealableText(fullText, revealedCount, excludeWords = null, dotWordGaps = false) {
   const fragment = document.createDocumentFragment();
   const excludeSet = excludeWords instanceof Set ? excludeWords : normalizeExcludeWords(excludeWords);
   let letterIndex = 0;
+  let sourceOffset = 0;
+  const wordGap = dotWordGaps ? /[^\S\r\n]+\S/uy : null;
 
   for (const [part, revealable] of revealParts(fullText, excludeSet)) {
+    sourceOffset += part.length;
     if (!revealable) {
       fragment.appendChild(document.createTextNode(part));
       continue;
     }
 
     let visible = "";
+    let lastMask;
     for (const letter of part) {
       if (letterIndex++ < revealedCount) {
         visible += letter;
@@ -211,8 +216,15 @@ export function renderRevealableText(fullText, revealedCount, excludeWords = nul
       span.classList.add('blurred-rest');
       span.textContent = letter;
       fragment.appendChild(span);
+      lastMask = span;
     }
     if (visible) fragment.appendChild(document.createTextNode(visible));
+    // Opt in only for callers rendering multiple complete words at once.
+    // Langcloze and rich-text groups use their own boundaries instead.
+    if (wordGap && lastMask) {
+      wordGap.lastIndex = sourceOffset;
+      if (wordGap.test(fullText)) lastMask.dataset.dotGapAfter = "";
+    }
   }
 
   return fragment;
@@ -428,7 +440,7 @@ export async function initBlurReveal({ container, button, step = 1, excludeWords
   
   // Initial render (all blurred)
   function render() {
-    const fragment = renderRevealableText(originalText, revealedCount, excludeSet);
+    const fragment = renderRevealableText(originalText, revealedCount, excludeSet, true);
     renderContainer.replaceChildren(fragment);
 
     // Disable button if all letters are revealed
@@ -496,6 +508,7 @@ function buildWordByWordFragment(text, excludeWords) {
       span.classList.add('exp-word');
       span.setAttribute('data-text', word);
       span.setAttribute('data-revealed', '0');
+      if (i < words.length - 1) span.dataset.dotGapAfter = "";
       span.appendChild(renderRevealableText(word, 0, excludeWords));
       fragment.appendChild(span);
     }
@@ -526,6 +539,7 @@ function buildWordByWordFragmentWithTotals(text, excludeSet) {
       span.classList.add('exp-word');
       span.setAttribute('data-text', word);
       span.setAttribute('data-revealed', '0');
+      if (i < words.length - 1) span.dataset.dotGapAfter = "";
       // Precompute and store total letters
       const totalLetters = countRevealableLetters(word, excludeSet);
       span.setAttribute('data-total-letters', totalLetters.toString());

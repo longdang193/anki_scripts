@@ -106,6 +106,17 @@ function collectProgressiveText(container) {
   return { text, textSegments, wordBoundaryOffsets };
 }
 
+// Only whitespace within one flow of text can separate two masked words.
+// A block boundary can fall in the middle of a whitespace token.
+function hasInlineWordGap(start, separator, wordBoundaryOffsets) {
+  if (!separator?.isWhitespace || /[\r\n]/.test(separator.text)) return false;
+  const end = start + separator.text.length;
+  for (let offset = start; offset <= end; offset++) {
+    if (wordBoundaryOffsets.has(offset)) return false;
+  }
+  return true;
+}
+
 function isWordBoundaryChar(char) {
   return !char || !LETTER_OR_NUMBER_RX.test(char);
 }
@@ -429,7 +440,12 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
         // Use blurReveal's renderRevealableText for concealment
         const concealedSpan = document.createElement("span");
         concealedSpan.classList.add("hint-reveal-concealed");
-        concealedSpan.appendChild(renderRevealableText(matchedWord, 0, null));
+        // Separators inside a multi-word target belong to the renderer;
+        // mark the outer wrapper only when actual following text is separated.
+        if (/^[^\S\r\n]+\S/u.test(text.slice(match.index + fullMatch.length))) {
+          concealedSpan.dataset.dotGapAfter = "";
+        }
+        concealedSpan.appendChild(renderRevealableText(matchedWord, 0, null, true));
         fragment.append(concealedSpan);
 
         lastIndex = match.index + fullMatch.length;
@@ -508,7 +524,7 @@ function initProgressiveMode(
     let streamOffset = 0;
     let segmentIndex = 0;
 
-    tokens.forEach((token) => {
+    tokens.forEach((token, tokenIndex) => {
       const tokenStart = streamOffset;
       const tokenEnd = tokenStart + token.text.length;
       streamOffset = tokenEnd;
@@ -519,6 +535,10 @@ function initProgressiveMode(
         text: token.text,
         revealed: startRevealed,
         shouldConceal: token.shouldConceal && !excludeSet.has(token.text.toLowerCase()),
+        // A formatting split is not a word boundary. Real whitespace and
+        // subsequent content must follow this token in the same text run.
+        dotGapAfter: Boolean(tokens[tokenIndex + 2] && !tokens[tokenIndex + 2].isTooltip &&
+          hasInlineWordGap(tokenEnd, tokens[tokenIndex + 1], wordBoundaryOffsets)),
         pieces: []
       };
       let hasTextPiece = false;
@@ -547,7 +567,8 @@ function initProgressiveMode(
           end: localEnd,
           text: pieceText,
           revealOffset,
-          group
+          group,
+          dotGapAfter: group.dotGapAfter && overlapEnd === tokenEnd
         };
         const nodeEdits = editsByTextNode.get(textSegment.node) || [];
         nodeEdits.push(edit);
@@ -579,6 +600,9 @@ function initProgressiveMode(
         span.dataset.segmentText = edit.text;
         span.dataset.revealed = String(startRevealed);
         span.dataset.shouldConceal = String(edit.group.shouldConceal);
+        if (edit.group.shouldConceal && edit.dotGapAfter) {
+          span.dataset.dotGapAfter = "";
+        }
 
         let total = 0;
         if (edit.group.shouldConceal) {

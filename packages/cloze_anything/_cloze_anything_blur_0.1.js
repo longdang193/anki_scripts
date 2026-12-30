@@ -361,7 +361,8 @@ limitations under the License.
         
         // Wrap each word in .exp-word span
         words.forEach((word, i) => {
-            html += `<span class="exp-word" data-text="${escAttr(word)}" data-revealed="0" data-total="${countLetters(word)}"></span>`;
+            const dotGapAfter = i < words.length - 1 ? ' data-dot-gap-after=""' : '';
+            html += `<span class="exp-word" data-text="${escAttr(word)}" data-revealed="0" data-total="${countLetters(word)}"${dotGapAfter}></span>`;
             if (i < words.length - 1) {
                 html += ' ';
             }
