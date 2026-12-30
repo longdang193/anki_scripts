@@ -451,7 +451,10 @@ def langcloze_thresholds(front, *, required):
         values.append((value, root.start() + start, root.start() + end))
     if not 0 <= values[0][0] < values[1][0] <= 9007199254740991:
         raise ValueError(error)
-    return values
+    # The stamp distinguishes a post-update custom 14/32 choice from the
+    # identical old default, which otherwise cannot be identified on setup.
+    updated = bool(re.search(r"""(?<![\w-])data-langcloze-threshold-version\s*=\s*(["'])2\1""", root[0]))
+    return values, updated
 
 
 def langcloze_rating_setting(front, *, required):
@@ -486,8 +489,12 @@ def preserve_langcloze_settings(config, templates, installed):
         if not re.fullmatch(r"langcloze_reversed_clozeanything[1-5]", name) or name not in installed:
             continue
         front = template["Front"]
-        defaults = langcloze_thresholds(front, required=True)
-        local = langcloze_thresholds(installed[name]["Front"], required=False)
+        defaults, _ = langcloze_thresholds(front, required=True)
+        local, updated = langcloze_thresholds(installed[name]["Front"], required=False) or (None, False)
+        # Migrate only the unmarked former default. All other installed
+        # values (including an intentional 14/32 on a stamped front) survive.
+        if local and not updated and tuple(value[0] for value in local) == (14, 32):
+            local = None
         edits = [(start, end, str(value))
                  for (value, _, _), (default, start, end) in zip(local or defaults, defaults)
                  if value != default]

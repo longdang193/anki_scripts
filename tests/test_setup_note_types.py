@@ -207,7 +207,7 @@ class SetupNoteTypesTests(unittest.TestCase):
         name = "langcloze_reversed_clozeanything1"
         local = canonical[name]["Front"].replace(
             'data-langcloze-first-character-from-days="14"', 'data-langcloze-first-character-from-days="7"'
-        ).replace('data-langcloze-full-from-days="32"', 'data-langcloze-full-from-days="21"').replace('data-langcloze-rating-weighted="true"', 'data-langcloze-rating-weighted="false"')
+        ).replace('data-langcloze-full-from-days="31"', 'data-langcloze-full-from-days="21"').replace('data-langcloze-rating-weighted="true"', 'data-langcloze-rating-weighted="false"')
         fake.templates[name]["Front"] = local + "\n<!-- outdated -->"
         with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
             setup_note_types.update_note_type(config)
@@ -216,11 +216,40 @@ class SetupNoteTypesTests(unittest.TestCase):
         self.assertEqual(fake.templates[name]["Front"], local)
         self.assertEqual(fake.templates["langcloze_reversed_clozeanything2"], canonical["langcloze_reversed_clozeanything2"])
 
+    def test_old_langcloze_default_migrates_all_five_and_preserves_custom_settings(self):
+        config, canonical, fake = self.langcloze_fixture()
+        for n in range(1, 6):
+            name = f"langcloze_reversed_clozeanything{n}"
+            fake.templates[name]["Front"] = canonical[name]["Front"].replace(
+                ' data-langcloze-threshold-version="2"', ""
+            ).replace('data-langcloze-full-from-days="31"', 'data-langcloze-full-from-days="32"')
+        # A non-default pair is preserved, and a stamped 14/32 is an explicit choice.
+        custom = "langcloze_reversed_clozeanything4"
+        marked = "langcloze_reversed_clozeanything5"
+        fake.templates[custom]["Front"] = fake.templates[custom]["Front"].replace(
+            'data-langcloze-first-character-from-days="14"', 'data-langcloze-first-character-from-days="7"'
+        ).replace('data-langcloze-rating-weighted="true"', 'data-langcloze-rating-weighted="false"')
+        fake.templates[marked]["Front"] = canonical[marked]["Front"].replace(
+            'data-langcloze-full-from-days="31"', 'data-langcloze-full-from-days="32"')
+        with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
+            setup_note_types.update_note_type(config)
+            setup_note_types.update_note_type(config)
+        self.assertEqual(fake.update_attempts, 1)
+        for n in range(1, 4):
+            name = f"langcloze_reversed_clozeanything{n}"
+            self.assertEqual(fake.templates[name], canonical[name])
+        self.assertEqual(fake.templates[custom]["Front"], canonical[custom]["Front"].replace(
+            'data-langcloze-first-character-from-days="14"', 'data-langcloze-first-character-from-days="7"'
+        ).replace('data-langcloze-full-from-days="31"', 'data-langcloze-full-from-days="32"'
+        ).replace('data-langcloze-rating-weighted="true"', 'data-langcloze-rating-weighted="false"'))
+        self.assertEqual(fake.templates[marked]["Front"], canonical[marked]["Front"].replace(
+            'data-langcloze-full-from-days="31"', 'data-langcloze-full-from-days="32"'))
+
     def test_legacy_langcloze_front_uses_defaults_when_thresholds_absent(self):
         config, canonical, fake = self.langcloze_fixture()
         name = "langcloze_reversed_clozeanything1"
         fake.templates[name]["Front"] = canonical[name]["Front"].replace(
-            'data-langcloze-first-character-from-days="14" data-langcloze-full-from-days="32"', ""
+            'data-langcloze-first-character-from-days="14" data-langcloze-full-from-days="31"', ""
         )
         with patch.object(setup_note_types, "invoke", side_effect=fake.invoke):
             setup_note_types.update_note_type(config)

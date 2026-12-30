@@ -138,7 +138,8 @@ try {
   const stage = () => page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
   for (const [d, expected, letters] of [
     [0,"limited","gründlichwichtigevorbereiten"],[13,"limited","gründlichwichtigevorbereiten"],
-    [14,"initial","ichründlichufieichtigerüfungorbereiten"],[31,"initial","ichründlichufieichtigerüfungorbereiten"],
+    [14,"initial","ichründlichufieichtigerüfungorbereiten"],[30,"initial","ichründlichufieichtigerüfungorbereiten"],
+    [31,"full","michgründlichaufdiewichtigePrüfungvorbereiten"],
     [32,"full","michgründlichaufdiewichtigePrüfungvorbereiten"]
   ]) {
     await mobile(1,d);
@@ -268,7 +269,7 @@ try {
   const maskedDiagramLetters = async () => diagramMasks().evaluateAll(nodes =>
     nodes.map(node => node.dataset.langclozeCharacter || node.textContent).sort().join(""));
   let viewBox;
-  for (const [d, hidden] of [[13,"DeutschBücher"], [14,"erneeutschesenücher"], [31,"erneeutschesenücher"], [32,"lerneDeutschlesenBücher"]]) {
+  for (const [d, hidden] of [[13,"DeutschBücher"], [14,"erneeutschesenücher"], [30,"erneeutschesenücher"],[31,"lerneDeutschlesenBücher"], [32,"lerneDeutschlesenBücher"]]) {
     html=diagramCard(d,diagram);
     await page.goto(base);
     const svg=page.locator("#cloze .mermaid svg");
@@ -422,7 +423,7 @@ try {
   assert.equal(await blurred().count(),0);
 
   for(let n=1;n<=5;n++) {
-    await mobile(n,32,"Ich <b>lerne</b> <i>Deutsch</i>");
+    await mobile(n,31,"Ich <b>lerne</b> <i>Deutsch</i>");
     assert.equal(await actual(),"lerneDeutsch");
     html=card(n,"Ich <b>lerne</b> <i>Deutsch</i>","back");
     await page.goto(base);
@@ -598,10 +599,10 @@ try {
     const e=document.createElement("div");e.id="prior-word";e.textContent="Deutsch";document.getElementById("host").append(e);
     await initHintReveal({content:"#prior-word",mode:"progressive",keyboardKey:"8",excludeWords:[]});
   });
-  for(const d of [13,14,31,32]){
+  for(const d of [13,14,30,31,32]){
     await desk.evaluate(({days,html})=>{anki.mutateNextCardStates(days,()=>{});_showQuestion(html);},{days:d,html:card(1,"Ich lerne Deutsch")});
     await desk.locator("[data-langcloze-front][data-langcloze-ready]").waitFor();
-    assert.equal(await desk.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),d<14?"limited":d<=31?"initial":"full");
+    assert.equal(await desk.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),d<14?"limited":d<=30?"initial":"full");
     assert.equal(await desk.locator("#cloze[data-cloze-anything-initialized]").count(),0);
     const oldKeyConsumed=await desk.evaluate(()=>!document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"l",bubbles:true,cancelable:true})));
     assert.equal(oldKeyConsumed,false);
@@ -726,7 +727,7 @@ try {
   assert.ok(await earlySvg.evaluate(node=>node===window.retainedPendingSvg));
 
   // Custom thresholds change only the concealment, never the review interval.
-  const custom=card(1,"Ich lerne Deutsch").replace('data-langcloze-first-character-from-days="14"','data-langcloze-first-character-from-days="7"').replace('data-langcloze-full-from-days="32"','data-langcloze-full-from-days="21"');
+  const custom=card(1,"Ich lerne Deutsch").replace('data-langcloze-first-character-from-days="14"','data-langcloze-first-character-from-days="7"').replace('data-langcloze-full-from-days="31"','data-langcloze-full-from-days="21"');
   for(const [d,stage,letters] of [[6,"limited","lerne"],[7,"initial","erneeutsch"],[20,"initial","erneeutsch"],[21,"full","lerneDeutsch"]]){
     await startup.evaluate(value=>{window.gvAdaptiveWordDesktop={read:()=>Promise.resolve(value)}},d);
     await startCard(custom);await ready();
@@ -736,7 +737,20 @@ try {
   await startup.evaluate(()=>{window.gvAdaptiveWordDesktop={read:()=>Promise.resolve(14)}});
   await startCard(custom.replace('data-langcloze-first-character-from-days="7"','data-langcloze-first-character-from-days="25"'));
   await ready();
-  assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),"initial","invalid thresholds use the original defaults");
+  assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),"initial","invalid thresholds use the current defaults");
+  await startup.evaluate(()=>{window.gvAdaptiveWordDesktop={read:()=>Promise.resolve(31)}});
+  const defaultFront=card(1,"Ich lerne Deutsch");
+  for (const front of [defaultFront.replace('data-langcloze-first-character-from-days="14" data-langcloze-full-from-days="31"',''),
+      defaultFront.replace('data-langcloze-full-from-days="31"','data-langcloze-full-from-days="13"'),
+      defaultFront.replace(' data-langcloze-threshold-version="2"','').replace('data-langcloze-full-from-days="31"','data-langcloze-full-from-days="32"')]) {
+    await startCard(front);await ready();
+    assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),"full");
+    assert.equal(await hiddenLetters(),"lerneDeutsch");
+  }
+  await startCard(defaultFront.replace('data-langcloze-full-from-days="31"','data-langcloze-full-from-days="32"'));
+  await ready();
+  assert.equal(await startup.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage"),"initial","stamped custom 14/32 remains a choice");
+  assert.equal(await hiddenLetters(),"erneeutsch");
   await startup.close();
   assert.deepEqual(errors,[]);
   await desktop.close();
