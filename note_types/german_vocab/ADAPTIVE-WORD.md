@@ -2,8 +2,10 @@
 
 The existing `WORD` card uses the actual `WORD_(REVERSE)` front layout when
 its current review interval is at least 60 days and the note has a meaning.
-It uses the original meaning, German example, translation, and progressive hint
-(button or key 8), not a separate gloss. This is the scheduler's interval, not
+It displays the existing `word` field first as a progressive letter mask,
+followed by the original meaning, German example and translation. The same
+Show Hint button or key 8 reveals letters across the word and context; no
+separate gloss or additional field is needed. This is the scheduler's interval, not
 days since the note was added. New, learning, relearning, and unresolved cards
 stay German-first. The card keeps its ID, review history, and FSRS schedule.
 The separate `WORD_(REVERSE)` card and all other siblings remain independent.

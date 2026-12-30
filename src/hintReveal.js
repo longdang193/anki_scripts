@@ -643,7 +643,10 @@ function initProgressiveMode(
     if (!text) return;
 
     if (!container.dataset.originalText) container.dataset.originalText = text;
-    const tokens = buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets);
+    // A dedicated answer field is itself the target, including phrase-internal
+    // stopwords. The surrounding meaning/context retains its usual policy.
+    const concealAll = container.hasAttribute("data-hint-conceal-all");
+    const tokens = buildHintRevealTokens(text, concealAll ? noExclusions : hideTokens, wordBoundaryOffsets);
     const editsByTextNode = new Map();
     let streamOffset = 0;
     let segmentIndex = 0;
@@ -660,7 +663,7 @@ function initProgressiveMode(
       const lexicalParts = token.shouldConceal && singleWordOverrides.size
         ? token.text.match(/\p{L}[\p{L}\p{M}]*/gu) : null;
       const namedWord = lexicalParts?.some(part => singleWordOverrides.has(part.toLowerCase()));
-      const groupExcludeSet = namedWord
+      const groupExcludeSet = concealAll ? noExclusions : namedWord
         ? lexicalParts.length === 1 ? noExclusions : namedWordExclusions
         : excludeSet;
       const group = {
@@ -761,6 +764,7 @@ function initProgressiveMode(
 
       textNode.parentNode.replaceChild(fragment, textNode);
     });
+    if (concealAll) container.setAttribute("data-hint-ready", "");
   });
 
   if (allWordGroups.length === 0) return;

@@ -85,6 +85,11 @@ a {
   font-size: 28px;
 }
 
+/* Do not flash the answer while the progressive hint renderer loads. */
+#reverseWord:not([data-hint-ready]) {
+  visibility: hidden;
+}
+
 .gv-section {
   font-size: 18px;
   line-height: 1.4;

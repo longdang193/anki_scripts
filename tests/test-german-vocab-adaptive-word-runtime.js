@@ -93,7 +93,8 @@ try {
       assert.equal(await card.locator("#meaning2").innerText(), "X-radiation");
       assert.equal(await card.locator(".gv-meaning-translation").first().innerText(), "X-rays can make bones visible.");
       assert.equal((await card.locator("#contextShuffled .blurred-rest").allTextContents()).join(""), "öntgenstrahlen");
-      assert.equal(await card.locator(".gv-word-header").count(), 0);
+      assert.equal(await card.locator(".gv-word-header").count(), 1);
+      assert.equal((await card.locator("#reverseWord .blurred-rest").allTextContents()).join(""), "öntgenstrahlen");
       assert.equal(await card.locator("#gv-data-cache").count(), 1);
     } else {
       assert.equal(await card.locator(".gv-word-header").innerText(), "Röntgenstrahlen");

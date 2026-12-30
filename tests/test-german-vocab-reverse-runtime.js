@@ -11,6 +11,9 @@ const assets = new Map(await Promise.all([
   ["/_pronunciationTooltips.js", "../src/pronunciationTooltips.js"],
   ["/_audioReplay.js", "../src/audioReplay.js"],
   ["/_blur-exclude-words.txt", "../src/blur-exclude-words.txt"],
+  ["/_gv_card-base.css", "../note_types/german_vocab/styles/card-base.css"],
+  ["/_gv_card-components.css", "../note_types/german_vocab/styles/card-components.css"],
+  ["/_card-base-shared.css", "../src/styles/card-base-shared.css"],
 ].map(async ([name, file]) => [name, await read(file)])));
 
 const reverseFront = await read("../note_types/german_vocab/german_vocab_card_2_reversed_01_front.html");
@@ -25,17 +28,24 @@ const fields = {
   en_1: "A non-target translation.",
 };
 
+function renderCard(source,values) {
+  while(source.includes("{{/")) {
+    const next=source.replace(/{{([#^])(\w+)}}((?:(?!{{[#^]|{{\/)[\s\S])*){{\/\2}}/g,
+      (_,mode,name,content)=>(mode==="#")===Boolean(values[name])?content:"");
+    assert.notEqual(next,source);source=next;
+  }
+  return "<!doctype html><meta charset='utf-8'>"+source.replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g,(_,name)=>values[name]??"");
+}
+
 function renderFront(initialReveal, values=fields) {
   // Resolve only the field/section syntax used by this canonical Anki front.
-  let html = reverseFront
-    .replace(/{{#(\w+)}}([\s\S]*?){{\/\1}}/g, (_match, field, content) => values[field] ? content : "")
-    .replace(/{{(\w+)}}/g, (_match, field) => values[field] ?? "");
+  let html = renderCard(reverseFront, values);
   if (initialReveal !== undefined) {
     const setting = /(\bconst INITIAL_HINT_LETTERS = )\d+(;)/;
     assert.match(html, setting, "reverse front must expose the template setting");
     html = html.replace(setting, (_match, prefix, suffix) => prefix + initialReveal + suffix);
   }
-  return '<!doctype html><meta charset="utf-8">' + html;
+  return html;
 }
 
 const browser = await chromium.launch();
@@ -44,12 +54,14 @@ try {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   let fixture;
-  await page.route("https://anki-reverse-fixture.test/**", (route) => {
+  let deferHints;
+  await page.route("https://anki-reverse-fixture.test/**", async (route) => {
     const name = new URL(route.request().url()).pathname;
     if (name === "/") return route.fulfill({ contentType: "text/html", body: fixture });
+    if (name === "/_gv_hintReveal.js" && deferHints) await deferHints;
     if (assets.has(name)) {
       return route.fulfill({
-        contentType: name.endsWith(".js") ? "text/javascript" : "text/plain",
+        contentType: name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css" : "text/plain",
         body: assets.get(name),
       });
     }
@@ -65,6 +77,8 @@ try {
     fixture = renderFront(setting);
     await page.goto("https://anki-reverse-fixture.test/");
     await page.locator("#split-target .blurred-rest").first().waitFor();
+    assert.equal(await hiddenSuffix("#reverseWord"), "aufmachen".slice(expected));
+    assert.equal(await page.locator("#reverseWord").evaluate(el => el.nextElementSibling.querySelector("#meaning") !== null), true);
     assert.equal(await hiddenSuffix("#split-target"), "aufmachen".slice(expected));
     assert.equal(await hiddenSuffix("#phrase-target"), "Ärger".slice(expected) + "haben".slice(expected));
     assert.equal(await hiddenSuffix("#short-target"), "Öl".slice(expected));
@@ -77,10 +91,33 @@ try {
     await page.keyboard.press("8");
     await page.waitForFunction((count) =>
       document.querySelector("#split-target .exp-word")?.dataset.revealed === String(count), expected + 1);
+    assert.equal(await hiddenSuffix("#reverseWord"), "aufmachen".slice(expected + 1));
     assert.equal(await hiddenSuffix("#split-target"), "aufmachen".slice(expected + 1));
     await page.locator("#hintButton").click();
+    assert.equal(await hiddenSuffix("#reverseWord"), "aufmachen".slice(expected + 2));
     assert.equal(await hiddenSuffix("#split-target"), "aufmachen".slice(expected + 2));
   }
+  // The actual CSS keeps the dedicated answer invisible until the renderer
+  // has masked it, even if the script/media request is slow.
+  let resumeHints;
+  deferHints = new Promise(resolve => { resumeHints = resolve; });
+  fixture = renderFront(undefined, {...fields, word:'<b>[Aufmachen|nid1234567890123]</b> [(aufmachen)]', word_inf:'aufmachen'});
+  await page.goto("https://anki-reverse-fixture.test/", {waitUntil:"commit"});
+  await page.waitForFunction(()=>{const el=document.querySelector("#reverseWord");return el && getComputedStyle(el).visibility==="hidden"});
+  assert.equal(await page.locator("#reverseWord [data-should-conceal]").count(),0);
+  resumeHints();
+  deferHints = undefined;
+  await page.locator("#reverseWord .blurred-rest").first().waitFor();
+  assert.equal(await hiddenSuffix("#reverseWord"),"ufmachen");
+  assert.equal(await page.locator("#reverseWord b a.noteLink").count(),1);
+  const tooltip=page.locator("#reverseWord .pronunciation-tooltip");
+  assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).visibility),"hidden");
+  for(let n=0;n<10 && await hiddenSuffix("#reverseWord");n++) await page.locator("#hintButton").click();
+  assert.equal(await hiddenSuffix("#reverseWord"),"");
+  assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).visibility),"visible");
+  fixture = renderFront(undefined,{...fields,word:""});
+  await page.goto("https://anki-reverse-fixture.test/");
+  assert.equal(await page.locator("#reverseWord").count(),0);
   // Explicit vocabulary wins over automatic exclusions only when the
   // primary tested word is one lexical word. Context and phrases keep the
   // established stopword policy, including configured multiword targets.
@@ -98,6 +135,7 @@ try {
     await page.goto("https://anki-reverse-fixture.test/");
     await page.locator("#contextShuffled .exp-word").first().waitFor();
     assert.equal(await hiddenSuffix("#contextShuffled"),expected,word+" exact context mask");
+    assert.equal(await hiddenSuffix("#reverseWord"),word.split(/\s+/).map(part=>part.slice(1)).join(""),word+" complete header mask");
     if(word==="dass" && context.includes("<b>")) {
       assert.equal(await hiddenSuffix("#contextShuffled b"),"as","excluded rich-text fragment must remain part of the one named word");
       await page.locator("#hintButton").click();
@@ -122,14 +160,6 @@ try {
   // and deliberately starts with zero letters. It must opt into the same
   // explicit single-word override without altering its initial hint policy.
   const imageFront=await read("../note_types/german_vocab/german_vocab_image_q_01_front.html");
-  function renderCard(source,values) {
-    while(source.includes("{{/")) {
-      const next=source.replace(/{{([#^])(\w+)}}((?:(?!{{[#^]|{{\/)[\s\S])*){{\/\2}}/g,
-        (_,mode,name,content)=>(mode==="#")===Boolean(values[name])?content:"");
-      assert.notEqual(next,source);source=next;
-    }
-    return "<!doctype html><meta charset='utf-8'>"+source.replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g,(_,name)=>values[name]??"");
-  }
   for(const [word,variants,de_1,expected] of [
     ["nur","doch","Das kostet nur fünf Euro, doch nicht mehr.","nurdoch"],
     ["nur arbeiten","doch","Wir wollen nur arbeiten, doch nicht warten.","arbeiten"],
