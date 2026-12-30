@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 SOURCE = Path(__file__).resolve().parents[1] / "packages/langcloze_voice/desktop_addon/__init__.py"
 
@@ -57,12 +57,14 @@ class PermissionTests(unittest.TestCase):
         self.assertTrue(self.prompt.call_args.kwargs["defaultno"])
         self.permission.grant.assert_called_once()
         self.permission.deny.assert_not_called()
+        self.permission.reset.assert_called_once()
 
     def test_denial(self):
         self.prompt.return_value = False
         self.request()
         self.permission.grant.assert_not_called()
         self.permission.deny.assert_called_once()
+        self.permission.reset.assert_called_once()
 
     def test_card_changes_during_prompt(self):
         def confirm(*_args, **_kwargs):
@@ -72,14 +74,25 @@ class PermissionTests(unittest.TestCase):
         self.request()
         self.permission.grant.assert_not_called()
         self.permission.deny.assert_called_once()
+        self.permission.reset.assert_called_once()
 
-    def test_invalid_requests_never_prompt_or_grant(self):
+    def test_invalid_or_non_audio_requests_are_ignored(self):
+        for method, val in [(self.permission.permissionType, "video"),
+                            (self.permission.isValid, False)]:
+            previous = method.return_value
+            method.return_value = val
+            self.request()
+            method.return_value = previous
+        self.prompt.assert_not_called()
+        self.permission.grant.assert_not_called()
+        self.permission.deny.assert_not_called()
+        self.permission.reset.assert_not_called()
+
+    def test_ineligible_audio_is_denied_then_reset(self):
         cases = [
-            (self.permission.permissionType, "video"),
             (self.permission.origin, url(host="other.test")),
             (self.permission.origin, url(port=12346)),
             (self.permission.origin, url(scheme="https")),
-            (self.permission.isValid, False),
         ]
         for method, val in cases:
             with self.subTest(val=val):
@@ -96,8 +109,57 @@ class PermissionTests(unittest.TestCase):
         self.request()
         self.reviewer.web.page.return_value = Mock()
         self.request()
+        self.mw.reviewer = None
+        self.request()
         self.prompt.assert_not_called()
         self.permission.grant.assert_not_called()
+        self.assertEqual(self.permission.deny.call_count, 8)
+        self.assertEqual(self.permission.reset.call_count, 8)
+
+    def test_same_webview_decisions_do_not_leak_between_cards(self):
+        # Model the actual Qt cache: the handler must resolve every audio
+        # request and forget both grants and denials before the next card.
+        def decisions():
+            return [c for c in self.permission.mock_calls
+                    if c[0] in ("grant", "deny", "reset")]
+        self.bridge.connect_permission()
+        self.reviewer.state = "answer"
+        self.request()
+        self.assertEqual(decisions(), [call.deny(), call.reset()])
+        self.reviewer.state = "question"
+        self.reviewer.card.id = 2
+        self.prompt.return_value = False
+        self.request()
+        self.prompt.return_value = True
+        self.request()
+        self.reviewer.state = "answer"
+        self.request()
+        self.assertEqual(decisions(), [call.deny(), call.reset(),
+                                      call.deny(), call.reset(),
+                                      call.grant(), call.reset(),
+                                      call.deny(), call.reset()])
+        self.assertEqual(self.prompt.call_count, 2)
+        self.page.permissionRequested.connect.assert_called_once()
+
+    def test_permission_invalidated_during_prompt(self):
+        def confirm(*_args, **_kwargs):
+            self.permission.isValid.return_value = False
+            return True
+        self.prompt.side_effect = confirm
+        self.request()
+        self.permission.grant.assert_not_called()
+        self.permission.deny.assert_not_called()
+        self.permission.reset.assert_not_called()
+
+    def test_reviewer_replaced_during_prompt(self):
+        def confirm(*_args, **_kwargs):
+            self.mw.reviewer = None
+            return True
+        self.prompt.side_effect = confirm
+        self.request()
+        self.permission.grant.assert_not_called()
+        self.permission.deny.assert_called_once()
+        self.permission.reset.assert_called_once()
 
 
 if __name__ == "__main__":

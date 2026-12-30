@@ -341,8 +341,9 @@ microphone access. The first recording can take a moment to initialize. The
 model stays in memory only within the current reviewer WebView. A temporary
 **Heard (live)** transcript updates while speaking; it may change as the
 recognizer processes more audio. It does not reveal words until Stop, when
-the final transcript replaces it. Feedback clears on a new recording or card change. No recordings, transcripts, results or model state are stored
-in the note or sent anywhere.
+the final transcript replaces it. Feedback clears on a new recording or card
+change. No recordings, transcripts, results or model state are stored in the
+note or sent anywhere.
 Recording stops at 60 seconds, on cancellation, card change or page hiding.
 The speech module never calls native review/rating actions.
 
@@ -368,8 +369,18 @@ permission requests by default. Install the optional, narrowly scoped bridge:
 
 Restart Anki. On Record, approve the native microphone consent prompt; the
 bridge never grants camera access, remote origins, other card types, or
-automatic permission without consent. On Android, allow microphone access
-for AnkiDroid in the system app permissions and finish media sync.
+automatic permission without consent. Ineligible microphone requests are
+explicitly denied, and each decision is cleared after settling so the shared
+reviewer can prompt again for the next eligible recording. On Android, allow
+microphone access for AnkiDroid in the system app permissions and finish
+media sync.
+
+Optional native permission regression (Windows, installed Qt 6.8+ Anki):
+
+    python tests/probe_langcloze_voice_qt.py
+
+It uses a temporary collection and a fake microphone, testing consecutive
+requests in the same reviewer document without touching your collection.
 Reviews use local media only; no provider, API key, service worker, remote
 request or server setup is needed. The reviewer must provide microphone
 permission and modern AudioWorklet/WebAssembly/Gzip APIs. If unsupported or

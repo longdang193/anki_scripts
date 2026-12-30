@@ -31,19 +31,36 @@ def local_origin(origin, page, mw):
             and origin.port() == url.port() == port)
 
 
+def resolve_capture(permission, allowed):
+    """Settle this request, then forget the WebView's cached decision."""
+    if allowed:
+        permission.grant()
+    else:
+        permission.deny()
+    # Although Mic permissions are non-persistent, Qt can retain a decision
+    # for the lifetime of the document. Anki reuses that document for cards.
+    # Reset *after* settling, so a later request must be assessed anew.
+    permission.reset()
+
+
 def handle_permission(permission, page):
     # Modern Qt audio capture permission is transient, not stored on disk.
     from aqt.qt import QWebEnginePermission
-    if permission.permissionType() != QWebEnginePermission.PermissionType.MediaAudioCapture:
+    if (not permission.isValid()
+            or permission.permissionType() != QWebEnginePermission.PermissionType.MediaAudioCapture):
         return
+    # Returning without a decision leaves a valid capture request pending
+    # in Qt. On the shared reviewer WebView it can block the next card too.
+    # Reject ineligible audio-only requests explicitly; leave other
+    # permission types to their respective handlers.
     mw = aqt.mw
     reviewer = getattr(mw, "reviewer", None)
     if reviewer is None or reviewer.web.page() is not page:
+        resolve_capture(permission, False)
         return
     card_id = eligible(reviewer)
     if card_id is None or not local_origin(permission.origin(), page, mw):
-        return
-    if not permission.isValid():
+        resolve_capture(permission, False)
         return
     allowed = askUser(
         "Allow microphone access for this Langcloze recording? "
@@ -52,12 +69,11 @@ def handle_permission(permission, page):
     )
     if not permission.isValid():
         return
-    if (allowed and eligible(reviewer) == card_id
-            and reviewer.web.page() is page
-            and local_origin(permission.origin(), page, mw)):
-        permission.grant()
-    else:
-        permission.deny()
+    resolve_capture(permission, allowed and aqt.mw is mw
+                    and getattr(mw, "reviewer", None) is reviewer
+                    and eligible(reviewer) == card_id
+                    and reviewer.web.page() is page
+                    and local_origin(permission.origin(), page, mw))
 
 
 def connect_permission(*_args):
