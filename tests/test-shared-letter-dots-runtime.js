@@ -121,7 +121,7 @@ try {
   assert.equal(await concealed().count(),0);
   assert.equal(await page.locator("#context").evaluate(el=>getComputedStyle(el).filter),"blur(10px)");
   await page.keyboard.press("8");
-  assert.equal(await page.locator("#context").evaluate(el=>getComputedStyle(el).filter),"none");
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector("#context")).filter==="none");
   html=html.replace('class="noun hide_context"','class="hide_context"')
     .replace('mode:"show-all"','hideTargetValues:["iiiiiii","WWWWWWW"],mode:"show-all"');
   await page.goto(base);
@@ -129,6 +129,7 @@ try {
   assert.equal(await concealed().count(),14);
   await dots("rgb(115, 119, 129)");
   await page.keyboard.press("8");
+  await concealed().first().waitFor({state:"detached"});
   assert.equal(await concealed().count(),0);
   // Old shared CSS (or a media sync in progress) keeps the original letter blur.
   await page.emulateMedia({forcedColors:"none",colorScheme:"dark"});

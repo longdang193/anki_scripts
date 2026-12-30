@@ -90,10 +90,11 @@ span.blurred-rest:not([data-langcloze-front] *)::after {
   pointer-events: none;
 }
 /* Real whitespace separates words; do not insert gaps between fragments of
- * one word split by inline formatting. Restore ordinary spacing after reveal. */
-[data-gv-pronunciation-conceal]:has(span.blurred-rest),
-.sa2-expression-text:has(span.blurred-rest),
-.clozed-content #cloze:has(span.blurred-rest) {
+ * one word split by inline formatting. Restore ordinary spacing after reveal.
+ * Exclude Langcloze: Mermaid label dimensions are measured before masking. */
+[data-gv-pronunciation-conceal]:not([data-langcloze-front] *):has(span.blurred-rest),
+.sa2-expression-text:not([data-langcloze-front] *):has(span.blurred-rest),
+.clozed-content #cloze:not([data-langcloze-front] *):has(span.blurred-rest) {
   word-spacing: .40em;
 }
 @media (forced-colors: active) {

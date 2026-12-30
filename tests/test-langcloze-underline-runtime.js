@@ -211,6 +211,42 @@ try {
     assert.deepEqual(await geometry(page), diagramGeometry, `${label}: diagram geometry retained`);
     await diagramLegacy.evaluate(el => el.remove());
     assert.ok((await paintedCoverage(page, flowWords)).every(n => n >= .95), `${label}: rendered HTML diagram cloze underline`);
+    // Shared vocabulary word spacing must never affect the measured
+    // Mermaid label geometry. Include visible context on both sides.
+    await render(32, '<pre><code class="language-mermaid">' + escape(
+      'flowchart TD\n A["Kontext ((c1::digitale Unterrichtsmaterialien sinnvoll nutzen)) bleibt"] --> B["Andere Worte"]'
+    ) + '</code></pre>', true);
+    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    const diagramSpacing = await page.locator("#cloze").evaluate(node=>getComputedStyle(node).wordSpacing);
+    assert.ok(diagramSpacing==="normal" || parseFloat(diagramSpacing)===0, label+" shared word spacing must not reach Langcloze");
+    const labelBounds = await page.locator("#cloze .mermaid foreignObject").evaluateAll(nodes=>nodes.flatMap(node=>{
+      const bounds=node.getBoundingClientRect();
+      return [...node.querySelectorAll("span.blurred-rest")].map(el=>{
+        const r=el.getBoundingClientRect();
+        const cx=r.x+r.width/2, cy=r.y+r.height/2;
+        return cx>=bounds.left-1 && cx<=bounds.right+1 && cy>=bounds.top-1 && cy<=bounds.bottom+1;
+      });
+    }));
+    assert.ok(labelBounds.length>30 && labelBounds.every(Boolean),label+" all long-label dots remain inside measured foreignObject bounds");
+    const contextBounds=await page.locator("#cloze .mermaid foreignObject").evaluateAll(nodes=>nodes.flatMap(node=>{
+      const bounds=node.getBoundingClientRect();
+      const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+      const results=[];
+      while(walker.nextNode()){
+        const text=walker.currentNode;
+        for(const word of ["Kontext","bleibt"]){
+          const start=text.textContent.indexOf(word);
+          if(start===-1) continue;
+          const range=document.createRange();
+          range.setStart(text,start);range.setEnd(text,start+word.length);
+          const r=range.getBoundingClientRect();
+          results.push(r.left>=bounds.left-1 && r.right<=bounds.right+1 && r.top>=bounds.top-1 && r.bottom<=bounds.bottom+1);
+        }
+      }
+      return results;
+    }));
+    assert.equal(contextBounds.length,2,label+" both visible context words found");
+    assert.ok(contextBounds.every(Boolean),label+" both visible context words fit the label");
     await render(14, '<pre><code class="language-mermaid">' + escape('sequenceDiagram\n Alice->>Bob: ((c1::Ich lerne Deutsch))') + '</code></pre>', false);
     await page.locator("#cloze .mermaid svg").waitFor({ state: "visible" });
     const svgLabels = page.locator("#cloze tspan.current-cloze");
