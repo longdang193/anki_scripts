@@ -83,12 +83,17 @@ try {
   // Existing masking assertions use the length-based first-round fallback;
   // the frequency and multi-review rotation are exercised separately.
   await context.addInitScript(() => { try { localStorage.clear(); } catch {} });
+  let legacyCss = false, incompleteDotsCss = false;
   let html = "";
   let holdAsset = false;
   let missingModule = false, missingReview = false;
   let missingCss = false;
   await context.route(base+"/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if(path === "/_langcloze.css" && legacyCss) return route.fulfill({contentType:"text/css",
+      body:'[data-langcloze-front] .blurred-rest { display:inline-block;filter:blur(8px); }'});
+    if(path === "/_langcloze.css" && incompleteDotsCss) return route.fulfill({contentType:"text/css",
+      body:'[data-langcloze-front] .blurred-rest { display:inline-block;color:transparent;-webkit-text-fill-color:transparent; }'});
     if(path === "/") {
       return route.fulfill({ contentType:"text/html; charset=utf-8", body:"<!doctype html><meta name='viewport' content='width=device-width, initial-scale=1'><style>"+style+"</style><body class='card nightMode'>"+html });
     }
@@ -128,7 +133,12 @@ try {
     assert.equal(await page.locator("#cloze .cloze-anything-other .blurred-rest").count(),0);
     assert.equal(await page.locator("#cloze b").count(),2);
     assert.equal(await page.locator("#cloze i").count(),1);
-    assert.equal(await blurred().first().evaluate(el=>getComputedStyle(el).filter),"blur(8px)");
+    assert.ok(await blurred().first().evaluate(el => {
+      const style = getComputedStyle(el), dot = getComputedStyle(el, "::after");
+      return style.filter === "none" && style.color === "rgba(0, 0, 0, 0)" &&
+        Math.abs(parseFloat(style.width) - parseFloat(style.fontSize) * .5) < .15 &&
+        dot.borderRadius === "50%" && parseFloat(dot.width) > 0;
+    }));
   }
   for(const [text, expected] of [
     ["Ich und sie",""],["Ich <b>lerne</b>","lerne"],["Ich lerne <i>Deutsch</i>","Deutsch"],
@@ -419,6 +429,19 @@ try {
   await page.waitForFunction(()=>document.querySelector("[data-langcloze-status]")?.textContent.includes("Langcloze could not load"));
   assert.ok(await page.locator("[data-langcloze-front]").isHidden());
   missingCss=false;
+  // A stale but working legacy stylesheet is safe during sync. A partial
+  // dot stylesheet without visible dots must instead stay in the error state.
+  legacyCss=true;
+  await mobile(1,32,"Ich lerne Deutsch");
+  assert.equal(await actual(),"lerneDeutsch");
+  assert.equal(await blurred().first().evaluate(el=>getComputedStyle(el).filter),"blur(8px)");
+  legacyCss=false;
+  incompleteDotsCss=true;
+  html=card(1,"Ich lerne Deutsch");
+  await page.goto(base);
+  await page.waitForFunction(()=>document.querySelector("[data-langcloze-status]")?.textContent.includes("Langcloze could not load"));
+  assert.ok(await page.locator("[data-langcloze-front]").isHidden());
+  incompleteDotsCss=false;
   // Desktop uses the same already-installed scheduling hook and exact question stamp.
   const desktop=await browser.newContext();
   await desktop.addInitScript(() => { try { localStorage.clear(); } catch {} });

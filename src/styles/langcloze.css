@@ -9,7 +9,7 @@
   text-underline-offset: 5px;
 }
 /* Text decorations do not cross atomic inline boxes (the preserved word
- * and blurred-letter spans). Paint the underline on the HTML cloze fragment
+ * and concealed-letter spans). Paint the underline on the HTML cloze fragment
  * itself, so every word and space stays marked without altering wrapping or
  * filtering the underline. Cloning the paint box keeps wrapped lines separate.
  * SVG tspans retain their native text-decoration styling above. */
@@ -33,12 +33,60 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-[data-langcloze-front] .blurred-rest {
+/* Only active HTML masks use a uniform letter pitch. The slightly
+ * wider gap belongs to a whole logical word, even across inline formatting. */
+[data-langcloze-front] {
+  --langcloze-dot-color: #737781;
+}
+.nightMode [data-langcloze-front],
+.night_mode [data-langcloze-front],
+.night-mode [data-langcloze-front],
+.nightmode [data-langcloze-front] {
+  --langcloze-dot-color: #a9adb5;
+}
+[data-langcloze-front] span.blurred-rest {
   display: inline-block;
-  filter: blur(8px);
+  position: relative;
+  width: .50em;
+  text-align: center;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0 transparent;
+  text-shadow: none;
+  filter: none;
   user-select: none;
   cursor: pointer;
-  transition: filter .3s ease;
+}
+[data-langcloze-front] span.blurred-rest::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  width: .16em;
+  height: .16em;
+  border-radius: 50%;
+  background: var(--langcloze-dot-color);
+  pointer-events: none;
+}
+[data-langcloze-front] .langcloze-mask-start {
+  margin-inline-start: .20em;
+  max-width: calc(100% - .4em);
+}
+[data-langcloze-front] .langcloze-mask-end {
+  margin-inline-end: .20em;
+  max-width: calc(100% - .4em);
+}
+/* Mermaid lays out its label boxes before masking. Use dots there too,
+ * but retain the measured HTML glyph widths and word spacing instead
+ * of expanding labels beyond their fixed graph geometry. */
+[data-langcloze-front] .mermaid span.blurred-rest {
+  width: auto;
+}
+[data-langcloze-front] .mermaid .langcloze-mask-start,
+[data-langcloze-front] .mermaid .langcloze-mask-end {
+  margin-inline: 0;
+  max-width: 100%;
 }
 [data-langcloze-front] .revealed-char {
   color: inherit;
@@ -89,7 +137,8 @@
 .nightMode [data-langcloze-back] svg tspan.current-cloze,
 .night_mode [data-langcloze-back] svg tspan.current-cloze { fill: #ff6b6b; }
 [data-langcloze-front] svg tspan.blurred-rest {
-  filter: blur(1.5px);
+  fill: var(--langcloze-dot-color);
+  filter: none;
   pointer-events: all;
 }
 [data-cloze-profile="langcloze"] pre[hidden] { display: none !important; }
