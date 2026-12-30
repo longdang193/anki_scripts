@@ -3,6 +3,7 @@ import { collectSpeechAnswer, revealSpokenWords } from "./_langclozeSpeechAlignm
 // Optional, local-only recognition. The downloaded model is shared only inside
 // this WebView module context; no recording or transcript is persisted.
 const MAX_DURATION_MS = 60_000, MAX_SAMPLES = 16000 * 60;
+const VISIBILITY_CHECK_MS = 200;
 let resident = null, activeController = null;
 const CANCELLED = "Speech recording cancelled";
 const aborted = () => new DOMException(CANCELLED, "AbortError");
@@ -235,9 +236,31 @@ export function initLangclozeVoice(root) {
   let attempt = null, disposed = false, phase = "idle";
   const ctl = { dispose };
   activeController = ctl;
+  // Attempt ownership is deliberately independent of the card's validity.
+  // Losing the reviewer DOM or ready flag must never prevent cleanup.
   const current = () => !disposed && activeController === ctl && root.isConnected &&
-    answer.isConnected && root.contains(answer) && !root.hidden && root.dataset.langclozeReady === "true";
-  const currentAttempt = a => current() && attempt === a && !a.abort.signal.aborted;
+    answer.isConnected && root.contains(answer) && root.contains(button) &&
+    !root.hidden && root.dataset.langclozeReady === "true";
+  const ownsAttempt = a => !!a && attempt === a && !a.abort.signal.aborted;
+  const currentAttempt = a => current() && ownsAttempt(a);
+  function visibleControl() {
+    // A button outside the viewport is still scrollable. A CSS-hidden or
+    // collapsed Stop control is not. Check actual layout and composed opacity.
+    if (document.hidden || !Array.from(button.getClientRects()).some(r => r.width > 0 && r.height > 0)) return false;
+    const style = getComputedStyle(button);
+    if (style.visibility === "hidden" || style.visibility === "collapse") return false;
+    for (let node = button; node; node = node.parentElement) {
+      const css = node === button ? style : getComputedStyle(node);
+      if (css.display === "none" || css.contentVisibility === "hidden" || parseFloat(css.opacity) === 0) return false;
+    }
+    return true;
+  }
+  function continueAttempt(a) {
+    if (!ownsAttempt(a)) return false;
+    if (!current()) { dispose(); return false; }
+    if (!visibleControl()) { cancel(); return false; }
+    return true;
+  }
   const say = text => { if (current()) status.textContent = text; };
   const labels = { idle: "Record", loading: "Cancel", listening: "Stop", checking: "Cancel" };
   function update() {
@@ -250,6 +273,7 @@ export function initLangclozeVoice(root) {
   function clearAttempt(a, discardEngine) {
     if (attempt === a) attempt = null;
     clearTimeout(a.duration);
+    clearInterval(a.visibility);
     a.accept = false;
     a.abort.abort();
     closeMic(a.mic);
@@ -259,8 +283,9 @@ export function initLangclozeVoice(root) {
     }
   }
   function fail(a, error) {
-    if (!currentAttempt(a)) return;
+    if (!ownsAttempt(a)) return;
     clearAttempt(a, true);
+    if (!current()) { dispose(); return; }
     // Do not display engine output, card text, recording or stack traces.
     let message = "Speech recognition failed. Retry or use Show Hint.";
     if (error?.name === "NotAllowedError" || error?.name === "NotFoundError") {
@@ -273,7 +298,7 @@ export function initLangclozeVoice(root) {
     changePhase("idle", message);
   }
   async function start() {
-    if (!current() || attempt || button.disabled) return;
+    if (!current() || attempt || button.disabled || !visibleControl()) return;
     if (!supported()) { say("Offline microphone recognition is unavailable on this reviewer."); return; }
     const tokens = collectSpeechAnswer(answer);
     if (!tokens || !tokens.some(token => token.letters.size)) {
@@ -286,8 +311,15 @@ export function initLangclozeVoice(root) {
     // Permission or local media may stall. Bound setup too, including a late
     // permission grant (openMic stops that stream when the attempt is aborted).
     a.duration = setTimeout(() => fail(a, Error("Speech setup timed out")), 60_000);
+    // Observe real control visibility only while an attempt owns resources.
+    // CSS/media-query/ancestor changes can occur without a DOM mutation.
+    a.visibility = setInterval(() => continueAttempt(a), VISIBILITY_CHECK_MS);
     function chunk(data) {
-      if (!currentAttempt(a) || !a.accept || !a.engine?.alive) return;
+      if (!currentAttempt(a)) {
+        if (ownsAttempt(a)) dispose();
+        return;
+      }
+      if (!a.accept || !a.engine?.alive) return;
       const remaining = MAX_SAMPLES - a.samples;
       if (!remaining) return;
       if (data.length > remaining) data = data.slice(0, remaining);
@@ -300,34 +332,38 @@ export function initLangclozeVoice(root) {
       // both are ready and the Worker has acknowledged the new session.
       const micTask = openMic(a, chunk, error => fail(a, error));
       const engineTask = getEngine(a.abort.signal).then(engine => {
-        if (!currentAttempt(a)) throw aborted();
+        if (!ownsAttempt(a)) throw aborted();
         a.engine = engine;
+        if (!continueAttempt(a)) throw aborted();
         engine.onError = error => fail(a, error);
         return engine;
       });
       const [, engine] = await Promise.all([micTask, engineTask]);
-      if (!currentAttempt(a)) return;
+      if (!continueAttempt(a)) return;
       await engine.request("start", "started", {}, [], 10_000);
-      if (!currentAttempt(a)) return;
+      if (!continueAttempt(a)) return;
       clearTimeout(a.duration);
       a.accept = true;
       changePhase("listening", "Read the entire answer phrase, including visible words.");
-      a.duration = setTimeout(() => { if (currentAttempt(a) && phase === "listening") void stop(); }, MAX_DURATION_MS);
+      // Even if reviewer validity was lost before the deadline, stop()
+      // must run for the owning attempt and release its microphone.
+      a.duration = setTimeout(() => { if (ownsAttempt(a)) void stop(); }, MAX_DURATION_MS);
     } catch (error) { fail(a, error); }
   }
   async function stop() {
     const a = attempt;
-    if (!a || !currentAttempt(a) || phase !== "listening") return;
+    if (!a || phase !== "listening" || !continueAttempt(a)) return;
     clearTimeout(a.duration);
     changePhase("checking", "Checking the completed recording...");
     try {
       await flush(a.mic);
-      if (!currentAttempt(a)) return;
+      if (!continueAttempt(a)) return;
       a.accept = false;
       closeMic(a.mic);
       const result = await a.engine.request("stop", "final", {}, [], 90_000);
-      if (!currentAttempt(a)) return;
+      if (!continueAttempt(a)) return;
       const matches = revealSpokenWords(answer, a.original, result.transcript, () => currentAttempt(a));
+      if (!continueAttempt(a)) return;
       clearAttempt(a, false);
       if (!matches) changePhase("idle", "The answer changed or speech could not be matched. Try again.");
       else if (!matches.revealed) changePhase("idle", "No new words matched. Try the full phrase again or use Show Hint.");
@@ -360,9 +396,10 @@ export function initLangclozeVoice(root) {
   function visibility() { if (document.hidden && attempt) cancel(); }
   const observer = new MutationObserver(() => {
     if (!current()) dispose();
+    else if (attempt) continueAttempt(attempt);
   });
   observer.observe(root.ownerDocument.documentElement, { subtree: true, childList: true });
-  observer.observe(root, { attributes: true, attributeFilter: ["hidden"] });
+  observer.observe(root, { attributes: true, attributeFilter: ["hidden", "data-langcloze-ready"] });
   root.addEventListener("click", update);
   button.addEventListener("click", click);
   window.addEventListener("pagehide", dispose, { once: true });

@@ -58,20 +58,38 @@ const MASK = ".current-cloze .langcloze-word-part .blurred-rest";
 const DIAGRAM = "pre > code.mermaid, pre > code.language-mermaid, .mermaid, [data-langcloze-diagram], .langcloze-diagram-status, svg";
 const SKIP = "script, style, template, input, textarea, select, button, img, audio, video, math, [hidden], [inert], .langcloze-explicit-hint, .pronunciation-tooltip";
 
+// A child cannot override an ancestor's display:none, composed zero opacity
+// or hidden content-visibility. visibility:hidden, however, *is* overridable
+// by descendants. A concealed Langcloze letter deliberately uses transparent
+// glyph color, not these properties, so its underlying word still participates.
+function suppressed(css) {
+  return css.display === "none" || css.contentVisibility === "hidden" ||
+    css.visibility === "collapse" || parseFloat(css.opacity) === 0;
+}
+const visibleText = css => css.visibility !== "hidden" && css.visibility !== "collapse";
+
 /** Read only the rendered A field, retaining its concealed letters and all
  * visible word anchors. Inline fragments are joined, block boundaries aren't.
  * No mask classes are changed until the normal Langcloze click path runs. */
 export function collectSpeechAnswer(answer) {
   if (!answer?.isConnected || answer.querySelector(DIAGRAM)) return null;
+  const answerStyle = getComputedStyle(answer);
+  for (let node = answer; node; node = node.parentElement) {
+    if (node.matches('[hidden], [inert], [aria-hidden="true"]') ||
+        suppressed(node === answer ? answerStyle : getComputedStyle(node))) return [];
+  }
   let text = "", tooLong = false;
   const masked = [];
   function append(value) {
     if (text.length + value.length > MAX_SPEECH_TEXT) { tooLong = true; return; }
     text += value;
   }
-  function visit(node, letter = null) {
+  function visit(node, letter = null, parentVisible = true) {
     if (tooLong) return;
     if (node.nodeType === 3) {
+      // visibility:hidden still occupies space. Do not join the visible text
+      // on either side of an invisible run into a fabricated word.
+      if (!parentVisible) { if (node.nodeValue.length) append(" "); return; }
       const start = text.length;
       append(node.nodeValue);
       if (letter && start < text.length) masked.push({ letter, start, end: text.length });
@@ -82,13 +100,15 @@ export function collectSpeechAnswer(answer) {
     // Explicit hint and pronunciation annotation text is not part of A's
     // spoken phrase. Unlike a hidden letter, aria-hidden UI is just skipped.
     if (node.matches(SKIP) || (!mask && node.matches('[aria-hidden="true"]'))) return;
-    if (node.style.display === "none" || node.style.visibility === "hidden") return;
+    const css = getComputedStyle(node);
+    if (suppressed(css)) return;
     const boundary = BLOCK.has(node.tagName);
     if (boundary) append(" ");
-    for (const child of node.childNodes) visit(child, mask);
+    const visible = visibleText(css);
+    for (const child of node.childNodes) visit(child, mask, visible);
     if (boundary) append(" ");
   }
-  for (const child of answer.childNodes) visit(child);
+  for (const child of answer.childNodes) visit(child, null, visibleText(answerStyle));
   const tokens = tooLong ? null : speechTokens(text);
   if (!tokens) return null;
   for (const token of tokens) token.letters = new Set();
