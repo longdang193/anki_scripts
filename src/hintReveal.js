@@ -66,6 +66,7 @@ const BLOCK_BOUNDARY_TAGS = new Set([
 
 function collectProgressiveText(container) {
   const textSegments = [];
+  const tooltips = [];
   const wordBoundaryOffsets = new Set();
   let text = "";
   let tooltipIndex = 0;
@@ -88,7 +89,9 @@ function collectProgressiveText(container) {
     }
     if (node.classList.contains("pronunciation-tooltip")) {
       const token = `__HINT_TOOLTIP_${tooltipIndex++}__`;
+      const start = text.length;
       text += token;
+      tooltips.push({ node, start, end: text.length });
       return;
     }
     if (tagName === "br") {
@@ -103,7 +106,7 @@ function collectProgressiveText(container) {
   }
 
   Array.from(container.childNodes).forEach(visit);
-  return { text, textSegments, wordBoundaryOffsets };
+  return { text, textSegments, wordBoundaryOffsets, tooltips };
 }
 
 // Only whitespace within one flow of text can separate two masked words.
@@ -231,6 +234,96 @@ export function buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets = ne
 }
 
 // ============================================================================
+// PRONUNCIATION VISIBILITY
+// ============================================================================
+
+const PRONUNCIATION_READY = "data-gv-pronunciation-ready";
+const MASKED_PRONUNCIATION_SOURCE = ".blurred-rest, .blurred, .concealed-char:not(.revealed-char)";
+const PRONUNCIATION_WORD = /^[\p{L}\p{M}]+(?:[-'’][\p{L}\p{M}]+)*$/u;
+const PRONUNCIATION_WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u;
+
+// The annotation syntax describes the word immediately before it. If that
+// word ends a matched multi-word hide target, all words of that occurrence
+// must be visible. Never guess across markup blocks, punctuation, or a marker
+// embedded in a word. An ambiguous annotation keeps the field-wide CSS guard.
+function pronunciationScope(tooltip, { text, wordBoundaryOffsets }, ranges) {
+  let end = tooltip.start;
+  while (end > 0 && /[^\S\r\n]/u.test(text[end - 1])) end--;
+  let wordStart = end;
+  while (wordStart > 0 && !wordBoundaryOffsets.has(wordStart) && !/\s/u.test(text[wordStart - 1])) wordStart--;
+  // Match just the nearest token, not an unbounded suffix regex over the field.
+  if (!PRONUNCIATION_WORD.test(text.slice(wordStart, end)) ||
+      PRONUNCIATION_WORD_CHAR.test(text.slice(tooltip.end))) return null;
+
+  const matchedRange = ranges.find(range => range.start < end && wordStart < range.end);
+  if (matchedRange && (matchedRange.start > wordStart || matchedRange.end !== end)) return null;
+  const start = matchedRange?.start ?? wordStart;
+  for (let offset = start + 1; offset <= tooltip.start; offset++) {
+    if (wordBoundaryOffsets.has(offset)) return null;
+  }
+  if (/[\r\n]/.test(text.slice(start, tooltip.start))) return null;
+
+  const pronunciation = tooltip.node.querySelector(".tooltiptext")?.textContent.trim();
+  if (!pronunciation) return null;
+  const pronunciationWords = pronunciation.split(/\s+/).length;
+  // Multi-word phonetics without a complete, matching hide phrase are
+  // ambiguous; do not expose them just because the nearest word is visible.
+  if (pronunciationWords > 1 && (!matchedRange ||
+      text.slice(start, end).split(/\s+/).length !== pronunciationWords)) return null;
+  return { start, end };
+}
+
+// Build associations only for fields with pronunciation markup. The renderer
+// leaves each word/phrase wrapper in place when replacing its letters, so
+// later hints need only inspect those associated wrappers, not the field.
+function initPronunciationScope(container, hideTokens) {
+  if (!container.matches("[data-gv-pronunciation-conceal]") ||
+      !container.querySelector(".pronunciation-tooltip")) return null;
+  const collected = collectProgressiveText(container);
+  const { text, textSegments, tooltips } = collected;
+  for (const { node } of tooltips) node.removeAttribute(PRONUNCIATION_READY);
+  // Target matching uses lowercase offsets. Avoid granting an exemption if
+  // Unicode case expansion prevents those offsets from mapping to the DOM.
+  if (text.toLowerCase().length !== text.length) return null;
+  const ranges = findHideRanges(text, hideTokens, collected.wordBoundaryOffsets);
+  const associations = [];
+  for (const tooltip of tooltips) {
+    const scope = pronunciationScope(tooltip, collected, ranges);
+    if (!scope) continue;
+    const pieces = new Set();
+    for (const segment of textSegments) {
+      if (segment.start >= scope.end) break;
+      if (segment.end <= scope.start) continue;
+      const wrapper = segment.node.parentElement?.closest(".exp-word, .hint-reveal-concealed");
+      pieces.add(wrapper && container.contains(wrapper) ? wrapper : segment.node);
+    }
+    if (pieces.size) associations.push({ node: tooltip.node, pieces: Array.from(pieces) });
+  }
+  if (!associations.length) return null;
+
+  function update() {
+    for (const { node, pieces } of associations) {
+      const visible = container.contains(node) && pieces.every(piece => {
+        if (!container.contains(piece)) return false;
+        if (piece.nodeType === Node.TEXT_NODE) {
+          return !piece.parentElement?.closest(MASKED_PRONUNCIATION_SOURCE);
+        }
+        return !piece.closest(MASKED_PRONUNCIATION_SOURCE) &&
+          !piece.querySelector(MASKED_PRONUNCIATION_SOURCE);
+      });
+      node.toggleAttribute(PRONUNCIATION_READY, visible);
+    }
+  }
+  update();
+  return {
+    update,
+    clear() {
+      for (const { node } of associations) node.removeAttribute(PRONUNCIATION_READY);
+    }
+  };
+}
+
+// ============================================================================
 // KEYBOARD SHORTCUT HANDLER
 // ============================================================================
 
@@ -314,6 +407,7 @@ export function bindHintRevealShortcut(callback, key, isActive) {
 function initShowAllMode(containers, hideTokens, keyboardKey) {
   // Track revealed state for sequential reveal
   const revealedContainers = new Set();
+  const pronunciationScopes = new Map();
 
   // Always set up keyboard shortcut for instant reveal (even if no tokens)
   let keyboardCleanup = null;
@@ -379,6 +473,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
         span.classList.remove("concealed-char");
       });
     });
+    pronunciationScopes.get(container)?.update();
   }
 
   // If no hide tokens, rely on CSS blur (Card 1 style) - nothing more to do
@@ -457,6 +552,8 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
 
       textNode.parentNode.replaceChild(fragment, textNode);
     });
+    const scope = initPronunciationScope(container, hideTokens);
+    if (scope) pronunciationScopes.set(container, scope);
   });
 
   // Add delegated click handlers to containers (single listener per container)
@@ -467,6 +564,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
       if (target && target.classList.contains("concealed-char")) {
         target.textContent = target.dataset.char;
         target.classList.add("revealed-char");
+        pronunciationScopes.get(container)?.update();
       }
     };
     container.addEventListener("click", clickHandler);
@@ -477,6 +575,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
   return function cleanup() {
     if (keyboardCleanup) keyboardCleanup();
     clickCleanups.forEach((fn) => fn());
+    pronunciationScopes.forEach(scope => scope.clear());
   };
 }
 
@@ -512,6 +611,7 @@ function initProgressiveMode(
   }
 
   const allWordGroups = [];
+  const pronunciationScopes = new Map();
   let nextGroupId = 0;
 
   containers.forEach((container) => {
@@ -631,6 +731,11 @@ function initProgressiveMode(
 
   if (allWordGroups.length === 0) return;
 
+  containers.forEach(container => {
+    const scope = initPronunciationScope(container, hideTokens);
+    if (scope) pronunciationScopes.set(container, scope);
+  });
+
   // Preserve the established behavior of resetting a manually revealed
   // character on a later global step, even if its piece's prefix is unchanged.
   const dirtyPieces = new WeakSet();
@@ -655,6 +760,7 @@ function initProgressiveMode(
       concealedChar.classList.add('revealed-char');
       const piece = concealedChar.closest('.exp-word');
       if (piece) dirtyPieces.add(piece);
+      pronunciationScopes.get(container)?.update();
     };
     container.addEventListener('click', clickHandler);
     clickCleanups.push(() => container.removeEventListener('click', clickHandler));
@@ -698,11 +804,13 @@ function initProgressiveMode(
     });
 
     if (cachedButton) cachedButton.disabled = !anyRemaining;
+    pronunciationScopes.forEach(scope => scope.update());
   }
 
   return function cleanup() {
     keyboardCleanup?.();
     clickCleanups.forEach((cleanup) => cleanup());
+    pronunciationScopes.forEach(scope => scope.clear());
   };
 }
 
@@ -733,6 +841,13 @@ export async function initHintReveal({
   if (containers.length === 0) {
     console.warn("initHintReveal: no container elements found");
     return;
+  }
+  // Reinitialization may switch reveal modes or wait for media. Remove any
+  // previous opt-ins before the new renderer can establish associations.
+  for (const container of containers) {
+    if (container.matches("[data-gv-pronunciation-conceal]")) {
+      container.querySelectorAll(`[${PRONUNCIATION_READY}]`).forEach(node => node.removeAttribute(PRONUNCIATION_READY));
+    }
   }
 
   // Card templates do not await this async initializer. Queue progressive-mode
