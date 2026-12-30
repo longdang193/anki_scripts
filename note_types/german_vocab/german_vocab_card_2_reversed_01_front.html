@@ -10,6 +10,10 @@
     <span data-key="variants" class="linkRender">{{word_variants}}</span>
   </section>
 
+  {{#word}}
+  <header id="reverseWord" class="gv-word-header linkRender" data-gv-pronunciation data-gv-pronunciation-conceal data-hint-conceal-all>{{word}}</header>
+  {{/word}}
+
   {{#meaning}}
   <section class="gv-section gv-meaning">
     <div class="gv-meaning-text" id="meaning" data-gv-pronunciation data-gv-pronunciation-conceal>{{meaning}}</div>
@@ -68,6 +72,7 @@
 
     const hideTargetValues = ["word", "base", "variants"].map(readValue);
     renderNoteLinks(reverseCard, [
+      "#reverseWord",
       "#meaning",
       "#meaning2",
       "#meaning3",
@@ -80,6 +85,7 @@
     ]);
 
     const fieldIds = [
+      "reverseWord",
       "meaning",
       "contextShuffled",
       "meaning2",

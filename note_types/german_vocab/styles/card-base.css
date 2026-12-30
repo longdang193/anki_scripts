@@ -90,6 +90,11 @@ a {
   font-size: var(--shared-card-heading, 26px);
 }
 
+/* Do not flash the answer while the progressive hint renderer loads. */
+#reverseWord:not([data-hint-ready]) {
+  visibility: hidden;
+}
+
 .gv-section {
   font-size: var(--shared-card-subtext, 18px);
   line-height: 1.4;
