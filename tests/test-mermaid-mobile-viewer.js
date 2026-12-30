@@ -40,6 +40,8 @@ try {
   await page.evaluate(()=>{
     window.savedSvg=document.querySelector(".mermaid svg");
     window.cardTouches=0;
+    window.cardClicks=0;
+    document.querySelector("main").addEventListener("click",()=>window.cardClicks++);
     document.querySelector("main").addEventListener("touchmove",()=>window.cardTouches++);
   });
   await links.first().tap();
@@ -61,6 +63,9 @@ try {
   assert.ok(await viewport.evaluate(el=>el.scrollWidth>el.clientWidth));
   await viewport.evaluate(el=>{el.scrollLeft=100;el.dispatchEvent(new Event("touchmove",{bubbles:true}))});
   assert.equal(await page.evaluate(()=>window.cardTouches),0);
+  const clicksBeforePan = await page.evaluate(()=>window.cardClicks);
+  await viewport.dispatchEvent("click");
+  assert.equal(await page.evaluate(()=>window.cardClicks),clicksBeforePan);
   assert.ok(await viewport.evaluate(el=>el.scrollLeft>0));
   await dialog.getByRole("button",{name:"Fit diagram to window"}).tap();
   assert.ok(await viewport.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));

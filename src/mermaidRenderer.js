@@ -984,7 +984,9 @@
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel", "pointerdown", "pointerup", "pointermove", "wheel"]) {
       dialog.addEventListener(type, event => event.stopPropagation());
     }
-    toolbar.addEventListener("click", event => event.stopPropagation());
+    dialog.addEventListener("click", event => {
+      if (!event.target?.closest?.(".blurred-rest, .cloze-anything-input")) event.stopPropagation();
+    });
     dialog.addEventListener("keydown", event => {
       // Text-entry card types retain their normal delegated input handlers.
       if (!event.target?.closest?.(".cloze-anything-input") || event.key === "Escape") event.stopPropagation();
