@@ -36,7 +36,10 @@ exclusions and review scheduling are not changed. Normal text can reflow
 when hidden letters turn back into natural glyph widths. Mermaid HTML
 labels keep their measured glyph widths and word spacing to avoid expanding
 fixed graph nodes; SVG labels continue to use non-answer dot glyphs,
-now without blur. Deploy the changed JS and CSS together.
+now without blur. Forced-colors mode uses the system text color for dots
+while keeping the hidden glyphs transparent. Deploy the changed JS and CSS
+together; if either arrives first during media sync, the existing blur
+remains usable until both versions are present.
 
 ## Stages
 

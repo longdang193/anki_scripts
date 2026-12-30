@@ -83,7 +83,12 @@ try {
   // Existing masking assertions use the length-based first-round fallback;
   // the frequency and multi-review rotation are exercised separately.
   await context.addInitScript(() => { try { localStorage.clear(); } catch {} });
-  let legacyCss = false, incompleteDotsCss = false;
+  let legacyCss = false, incompleteDotsCss = false, legacyRenderer = false;
+  const previousRenderer = process.env.LANGCLOZE_PREVIOUS_RENDERER
+    ? await fs.readFile(process.env.LANGCLOZE_PREVIOUS_RENDERER, "utf8") : null;
+  const previousCss = process.env.LANGCLOZE_PREVIOUS_CSS
+    ? await fs.readFile(process.env.LANGCLOZE_PREVIOUS_CSS, "utf8")
+    : '[data-langcloze-front] .blurred-rest { display:inline-block;filter:blur(8px); }';
   let html = "";
   let holdAsset = false;
   let missingModule = false, missingReview = false;
@@ -100,7 +105,8 @@ try {
   await context.route(base+"/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if(path === "/_langcloze.css" && legacyCss) return route.fulfill({contentType:"text/css",
-      body:'[data-langcloze-front] .blurred-rest { display:inline-block;filter:blur(8px); }'});
+      body:previousCss});
+    if(path === "/_langcloze.js" && legacyRenderer) return route.fulfill({contentType:"text/javascript",body:previousRenderer});
     if(path === "/_langcloze.css" && incompleteDotsCss) return route.fulfill({contentType:"text/css",
       body:'[data-langcloze-front] .blurred-rest { display:inline-block;color:transparent;-webkit-text-fill-color:transparent; }'});
     if(path === "/") {
@@ -497,6 +503,70 @@ try {
   assert.equal(await actual(),"lerneDeutsch");
   assert.equal(await blurred().first().evaluate(el=>getComputedStyle(el).filter),"blur(8px)");
   legacyCss=false;
+  // Reverse sync order: the default CSS contract remains the same as the
+  // previous renderer's filter check; dot styling requires explicit opt-in.
+  await mobile(1,32,"Ich lerne Deutsch");
+  await page.locator("[data-langcloze-front]").evaluate(el=>el.removeAttribute("data-langcloze-mask"));
+  await page.waitForFunction(()=>[...document.querySelectorAll("#cloze span.blurred-rest")].every(el=>
+    getComputedStyle(el).filter === "blur(8px)" && getComputedStyle(el,"::after").content === "none"));
+  if (previousRenderer) {
+    // Local integration verification with the exact installed previous JS.
+    legacyRenderer=true;
+    for (const days of [13,14,32]) {
+      await mobile(1,days,"Ich lerne Deutsch");
+      assert.ok(await blurred().count());
+      assert.equal(await page.locator("[data-langcloze-front]").getAttribute("data-langcloze-mask"),null);
+      assert.ok(await blurred().evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).filter==="blur(8px)")));
+      const count=await blurred().count();
+      await page.locator("[data-langcloze-hint]").click();
+      assert.ok(await blurred().count()<count);
+    }
+    for (const source of [diagram,'sequenceDiagram\n Alice->>Bob: ((c1::Ich lerne Deutsch))']) {
+      html=diagramCard(32,source);
+      await page.goto(base);
+      await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+      assert.ok(await page.locator("#cloze .mermaid .blurred-rest").evaluateAll(nodes=>
+        nodes.length>0 && nodes.every(el=>getComputedStyle(el).filter===(el.namespaceURI==="http://www.w3.org/2000/svg"?"blur(1.5px)":"blur(8px)"))));
+    }
+    legacyRenderer=false;
+  }
+  // High contrast should keep the actual answer glyphs transparent and
+  // paint a foreground-colored dot, including when toggled during review.
+  for (const colorScheme of ["light","dark"]) {
+    await page.emulateMedia({forcedColors:"active",colorScheme});
+    for (const days of [13,14,32]) {
+      await mobile(1,days,"Ich lerne <b>Deutsch</b>");
+      assert.ok(await blurred().count());
+      assert.ok(await blurred().evaluateAll(nodes=>nodes.every(el=>{
+        const style=getComputedStyle(el), dot=getComputedStyle(el,"::after");
+        return style.filter==="none" && style.forcedColorAdjust==="none" &&
+          style.color==="rgba(0, 0, 0, 0)" && style.webkitTextFillColor==="rgba(0, 0, 0, 0)" &&
+          dot.backgroundColor===getComputedStyle(document.body).color &&
+          parseFloat(dot.width)>0;
+      })));
+      const count=await blurred().count();
+      await page.locator("[data-langcloze-hint]").click();
+      assert.ok(await blurred().count()<count);
+      await page.emulateMedia({forcedColors:"none",colorScheme});
+      assert.ok(await blurred().evaluateAll(nodes=>nodes.every(el=>
+        getComputedStyle(el,"::after").backgroundColor==="rgb(169, 173, 181)")));
+      await page.emulateMedia({forcedColors:"active",colorScheme});
+    }
+    for (const source of [diagram,'sequenceDiagram\n Alice->>Bob: ((c1::Ich lerne Deutsch))']) {
+      html=diagramCard(32,source);
+      await page.goto(base);
+      await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+      assert.ok(await page.locator("#cloze .mermaid .blurred-rest").evaluateAll(nodes=>
+        nodes.length>0 && nodes.every(el=>{
+          const style=getComputedStyle(el);
+          return style.filter==="none" && (el.namespaceURI==="http://www.w3.org/2000/svg"
+            ? el.textContent==="\u2022" && style.fill!=="rgba(0, 0, 0, 0)"
+            : style.webkitTextFillColor==="rgba(0, 0, 0, 0)" &&
+              getComputedStyle(el,"::after").backgroundColor===getComputedStyle(document.body).color);
+        })));
+    }
+  }
+  await page.emulateMedia({forcedColors:"none",colorScheme:"light"});
   incompleteDotsCss=true;
   html=card(1,"Ich lerne Deutsch");
   await page.goto(base);

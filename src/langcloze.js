@@ -444,6 +444,7 @@ export async function initLangcloze(root) {
   const generation = ++langclozeGeneration;
   const isCurrent = () => root.isConnected && generation === langclozeGeneration;
   const back = root.hasAttribute("data-langcloze-back");
+  if (!back) root.dataset.langclozeMask = "dots";
   const cloze = back ? root : root.querySelector("#cloze");
   const status = back ? null : root.parentElement?.querySelector("[data-langcloze-status]");
   try {
