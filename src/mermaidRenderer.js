@@ -155,12 +155,8 @@
       .filter(Number.isInteger);
     let inputMarkerIndex = 0;
 
-    const normalizedSource = source.replace(
-      rawClozeGlobalPattern,
-      (_match, number1, content1, number2, content2, number3, content3, number4, content4) => {
-        const clozeNum = Number.parseInt(number1 ?? number2 ?? number3 ?? number4, 10);
-        const rawContent = (content1 ?? content2 ?? content3 ?? content4 ?? "").trim();
-        const content = rawContent.split("::", 2)[0].trim();
+    const replace = ({ number: clozeNum, text, hint }) => {
+        const content = text.trim();
         const currentOccurrenceIndex = context.inputMode && inputIndexes.length
           ? inputIndexes[inputMarkerIndex++]
           : occurrenceIndex++;
@@ -170,7 +166,7 @@
         if (context.langcloze && codeBlock?.hasAttribute("data-langcloze-diagram")) {
           const marker = nextMarker();
           const sourceToken = marker + encodeLangclozeLabel(content) + marker;
-          const hint = rawContent.includes("::") ? rawContent.slice(rawContent.indexOf("::") + 2).trim() : "";
+          hint = hint.trim();
           clozeReplacements.push({
             marker, sourceToken, kind: "langcloze", current: isOwnedByCard, back: context.isBack
           });
@@ -194,8 +190,20 @@
         const replacement = createBackClozeReplacement(content, nextMarker(), isOwnedByCard);
         clozeReplacements.push(replacement);
         return replacement.sourceToken;
-      }
-    );
+    };
+
+    // The shared grammar owns numbered nesting. Legacy diagram rendering
+    // remains independent when the ClozeAnything script isn't present.
+    const normalizedSource = source.includes("INSTART-c") && globalThis.ClozeAnything?.replaceClozeRanges
+      ? globalThis.ClozeAnything.replaceClozeRanges(source, context.currentClozeNum, replace)
+      : source.replace(rawClozeGlobalPattern,
+        (_match, number1, content1, number2, content2, number3, content3, number4, content4) => {
+          const number = Number.parseInt(number1 ?? number2 ?? number3 ?? number4, 10);
+          const raw = (content1 ?? content2 ?? content3 ?? content4 ?? "").trim();
+          const separator = raw.indexOf("::");
+          return replace({ number, text: separator < 0 ? raw : raw.slice(0, separator),
+            hint: separator < 0 ? "" : raw.slice(separator + 2) });
+        });
 
     return { source: normalizedSource, clozeReplacements };
   }

@@ -219,6 +219,45 @@ Use the same ClozeAnything marker forms ("((c1::...))", "|(c1::...|)",
 "INSTARTc1::...::INEND"). If the text contains literal closing double
 parentheses, the INSTART/INEND form avoids the existing short-marker ambiguity.
 
+## Numbered markers and nested clozes
+
+Use numbered markers when authoring a cloze inside another cloze:
+
+```text
+INSTART-c1::avoid INSTART-c2::duration-based::c2-INEND timers::c1-INEND
+```
+
+On reversed Langcloze card 1, the active occurrence is "avoid duration-based
+timers"; on card 2, only "duration-based" is active and "avoid" / "timers"
+remain context. On the back, the entire text is shown, with the active
+occurrence highlighted. At the early/initial/full stages the **existing**
+adaptive selection, exclusion, rating and hint rules apply to the active
+occurrence as before. Nesting the same number within itself counts only
+the outer occurrence; separate same-number siblings remain independent.
+
+Use a matching number at the end of each nested pair. Further nesting is
+allowed. The content of a numbered marker is literal, including "::"; use
+the existing flat syntax for explicit legacy hints. Old flat markers
+continue to work unchanged and may appear alongside numbered clozes.
+Do not mix old and numbered markers *inside* each other: convert the
+outer old marker to numbered syntax first. Unmatched or crossed pairs
+remain visible as literal source, not a partially interpreted cloze.
+
+The current five reversed card types still use their existing reversed
+field gates (reversed, reversed_2, ..., reversed_5); the new syntax does
+not create or delete cards, modify scheduling, or add note fields. A
+number only becomes active on its corresponding existing card type.
+The same shared parser also supports numbered markers in the modern
+ClozeAnything 0.5 profiles, including diagram labels. Older 0.4/blur
+scripts are not changed.
+
+Once the updated media is deployed and synced to your devices, the
+numbered AHK authoring shortcut can be enabled; its legacy flat shortcut
+remains available. If the Langcloze renderer arrives before its matching
+ClozeAnything parser during a partial sync, numbered question sides show
+an update-required message instead of revealing the answer. Flat-only
+cards remain usable.
+
 ## Install after review
 
 With Anki Desktop and AnkiConnect running:
