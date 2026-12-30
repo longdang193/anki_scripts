@@ -9,6 +9,7 @@ const assets = new Map(await Promise.all([
   ["/_blurReveal.js", "../src/blurReveal.js"],
   ["/_domUtils.js", "../src/domUtils.js"],
   ["/_pronunciationTooltips.js", "../src/pronunciationTooltips.js"],
+  ["/_audioReplay.js", "../src/audioReplay.js"],
   ["/_blur-exclude-words.txt", "../src/blur-exclude-words.txt"],
 ].map(async ([name, file]) => [name, await read(file)])));
 
@@ -24,11 +25,11 @@ const fields = {
   en_1: "A non-target translation.",
 };
 
-function renderFront(initialReveal) {
+function renderFront(initialReveal, values=fields) {
   // Resolve only the field/section syntax used by this canonical Anki front.
   let html = reverseFront
-    .replace(/{{#(\w+)}}([\s\S]*?){{\/\1}}/g, (_match, field, content) => fields[field] ? content : "")
-    .replace(/{{(\w+)}}/g, (_match, field) => fields[field] ?? "");
+    .replace(/{{#(\w+)}}([\s\S]*?){{\/\1}}/g, (_match, field, content) => values[field] ? content : "")
+    .replace(/{{(\w+)}}/g, (_match, field) => values[field] ?? "");
   if (initialReveal !== undefined) {
     const setting = /(\bconst INITIAL_HINT_LETTERS = )\d+(;)/;
     assert.match(html, setting, "reverse front must expose the template setting");
@@ -79,6 +80,88 @@ try {
     assert.equal(await hiddenSuffix("#split-target"), "aufmachen".slice(expected + 1));
     await page.locator("#hintButton").click();
     assert.equal(await hiddenSuffix("#split-target"), "aufmachen".slice(expected + 2));
+  }
+  // Explicit vocabulary wins over automatic exclusions only when the
+  // primary tested word is one lexical word. Context and phrases keep the
+  // established stopword policy, including configured multiword targets.
+  for (const [word,base,variants,context,meaning,expected] of [
+    ["dass","","","Ich weiß, <b>das</b>s sie kommt.","dass = that","ass"],
+    ["dass","","","Ich weiß dass/und hier noch steht.","dass = that","ass"],
+    ["nur","","","Das kostet nur fünf Euro.","nur = only, just","ur"],
+    ["auch","","doch; dass","Ich kann auch doch, dass sie es und nur sagen.","auch = also","uchochass"],
+    ["doch","auch","dass, nur","DOCH, auch; dass, Nur. Aber sie und es bleiben sichtbar.","doch = however","OCHuchassur"],
+    ["nur heute","","doch; auch","Nur heute, doch auch: sonst nichts.","nur heute = only today",""],
+    ["nur arbeiten","","doch","Wir wollen nur arbeiten, doch nicht warten.","nur arbeiten = only work","rbeiten"],
+    ["nur","","heute arbeiten","Nur heute arbeiten wir und sie auch.","nur = only","urrbeiten"],
+  ]) {
+    fixture=renderFront(undefined,{show_reverse:"1",word,word_inf:base,word_variants:variants,meaning,de_1:context,en_1:"Visible translation"});
+    await page.goto("https://anki-reverse-fixture.test/");
+    await page.locator("#contextShuffled .exp-word").first().waitFor();
+    assert.equal(await hiddenSuffix("#contextShuffled"),expected,word+" exact context mask");
+    if(word==="dass" && context.includes("<b>")) {
+      assert.equal(await hiddenSuffix("#contextShuffled b"),"as","excluded rich-text fragment must remain part of the one named word");
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#contextShuffled"),"ss","one prefix across formatting boundary");
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#contextShuffled"),"s");
+    }
+    if(word==="nur" && !variants) {
+      assert.equal(await hiddenSuffix("#meaning"),"ur");
+      await page.locator("#contextShuffled .blurred-rest").first().click();
+      assert.equal(await hiddenSuffix("#contextShuffled"),"r");
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#contextShuffled"),"r");
+      assert.equal(await hiddenSuffix("#meaning"),"r");
+      await page.keyboard.press("8");
+      await page.waitForFunction(()=>document.querySelector("#hintButton").disabled);
+      assert.equal(await hiddenSuffix("#contextShuffled"),"");
+      assert.equal(await hiddenSuffix("#meaning"),"");
+    }
+  }
+  // IMAGE_Q uses canonical cache fields rather than direct target values,
+  // and deliberately starts with zero letters. It must opt into the same
+  // explicit single-word override without altering its initial hint policy.
+  const imageFront=await read("../note_types/german_vocab/german_vocab_image_q_01_front.html");
+  function renderCard(source,values) {
+    while(source.includes("{{/")) {
+      const next=source.replace(/{{([#^])(\w+)}}((?:(?!{{[#^]|{{\/)[\s\S])*){{\/\2}}/g,
+        (_,mode,name,content)=>(mode==="#")===Boolean(values[name])?content:"");
+      assert.notEqual(next,source);source=next;
+    }
+    return "<!doctype html><meta charset='utf-8'>"+source.replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g,(_,name)=>values[name]??"");
+  }
+  for(const [word,variants,de_1,expected] of [
+    ["nur","doch","Das kostet nur fünf Euro, doch nicht mehr.","nurdoch"],
+    ["nur arbeiten","doch","Wir wollen nur arbeiten, doch nicht warten.","arbeiten"],
+  ]) {
+    fixture=renderCard(imageFront,{image_question:"Question",word,word_variants:variants,meaning:word+" = Definition",de_1,en_1:"Visible translation"});
+    await page.goto("https://anki-reverse-fixture.test/");
+    await page.locator("#contextShuffled .exp-word").first().waitFor();
+    assert.equal(await hiddenSuffix("#contextShuffled"),expected,word+" IMAGE_Q mask");
+    await page.locator("#hintButton").click();
+    assert.equal(await hiddenSuffix("#contextShuffled"),word==="nur"?"uroch":"rbeiten");
+  }
+  // The actual listening/speaking fronts use standalone hide_1. Their
+  // single-word choice wins, while a phrase and an empty field keep the
+  // existing automatic exclusions and each card's initial-letter policy.
+  for(const [file,gate,initial] of [
+    ["german_vocab_card_5_01_front.html","de_1_wave",0],
+    ["german_vocab_speaking_01_front.html","de_1_speaking",1],
+  ]) {
+    const source=await read("../note_types/german_vocab/"+file);
+    for(const [hide_1,expected] of [["nur","nur".slice(initial)],["nur arbeiten","arbeiten".slice(initial)],["",null]]) {
+      fixture=renderCard(source,{[gate]:"fixture.mp3",hide_1,de_1:"Wir wollen nur arbeiten, doch nicht warten.",en_1:"Visible translation"});
+      await page.goto("https://anki-reverse-fixture.test/");
+      await page.locator("#de-container .exp-word").first().waitFor();
+      if(expected===null) {
+        assert.equal(await hiddenSuffix('#de-container .exp-word[data-text="nur"]'),"");
+        assert.ok((await hiddenSuffix("#de-container")).length>0);
+      } else {
+        assert.equal(await hiddenSuffix("#de-container"),expected,file+" hide_1="+hide_1);
+        await page.locator("#hint-button").click();
+        assert.equal(await hiddenSuffix("#de-container"),expected.slice(1));
+      }
+    }
   }
   assert.deepEqual(pageErrors, []);
 } finally {

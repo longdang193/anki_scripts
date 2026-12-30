@@ -620,8 +620,12 @@ function initProgressiveMode(
   step,
   initialReveal,
   keyboardKey,
-  buttonSelector
+  buttonSelector,
+  singleWordOverrides
 ) {
+  const noExclusions = new Set();
+  const namedWordExclusions = singleWordOverrides.size ? new Set(excludeSet) : excludeSet;
+  for (const word of singleWordOverrides) namedWordExclusions.delete(word);
   const normalizedStep = Math.max(1, Number(step) || DEFAULT_STEP);
   let startRevealed = 0;
   if (initialReveal === 'auto') {
@@ -650,11 +654,21 @@ function initProgressiveMode(
       streamOffset = tokenEnd;
       if (token.isWhitespace || token.isTooltip) return;
 
+      // A rich-text split can turn a named single word (e.g. dass) into
+      // an independently excluded fragment (das). Count and render that
+      // same logical word without exclusions, not the surrounding context.
+      const lexicalParts = token.shouldConceal && singleWordOverrides.size
+        ? token.text.match(/\p{L}[\p{L}\p{M}]*/gu) : null;
+      const namedWord = lexicalParts?.some(part => singleWordOverrides.has(part.toLowerCase()));
+      const groupExcludeSet = namedWord
+        ? lexicalParts.length === 1 ? noExclusions : namedWordExclusions
+        : excludeSet;
       const group = {
         id: ++nextGroupId,
         text: token.text,
         revealed: startRevealed,
-        shouldConceal: token.shouldConceal && !excludeSet.has(token.text.toLowerCase()),
+        shouldConceal: token.shouldConceal && !groupExcludeSet.has(token.text.toLowerCase()),
+        excludeSet: groupExcludeSet,
         // A formatting split is not a word boundary. Real whitespace and
         // subsequent content must follow this token in the same text run.
         dotGapAfter: Boolean(tokens[tokenIndex + 2] && !tokens[tokenIndex + 2].isTooltip &&
@@ -680,7 +694,7 @@ function initProgressiveMode(
         const pieceText = textSegment.node.nodeValue.slice(localStart, localEnd);
         const revealOffset = countRevealableLetters(
           token.text.slice(0, overlapStart - tokenStart),
-          excludeSet
+          groupExcludeSet
         );
         const edit = {
           start: localStart,
@@ -697,7 +711,7 @@ function initProgressiveMode(
       }
 
       if (hasTextPiece) {
-        group.total = group.shouldConceal ? countRevealableLetters(group.text, excludeSet) : 0;
+        group.total = group.shouldConceal ? countRevealableLetters(group.text, group.excludeSet) : 0;
         allWordGroups.push(group);
       }
     });
@@ -727,11 +741,11 @@ function initProgressiveMode(
         let total = 0;
         if (edit.group.shouldConceal) {
           const wholeGroup = edit.text === edit.group.text && edit.revealOffset === 0;
-          total = wholeGroup ? edit.group.total : countRevealableLetters(edit.text, excludeSet);
+          total = wholeGroup ? edit.group.total : countRevealableLetters(edit.text, edit.group.excludeSet);
         }
         const rendered = Math.min(total, Math.max(0, startRevealed - edit.revealOffset));
         if (edit.group.shouldConceal) {
-          span.appendChild(renderRevealableText(edit.text, rendered, excludeSet));
+          span.appendChild(renderRevealableText(edit.text, rendered, edit.group.excludeSet));
         } else {
           span.textContent = edit.text;
         }
@@ -815,7 +829,7 @@ function initProgressiveMode(
         // Completed words and inline pieces whose visible prefix has not
         // advanced need no new child nodes or renderer work.
         if (piece.rendered === revealForPiece && !dirtyPieces.has(piece.span)) return;
-        piece.span.replaceChildren(renderRevealableText(piece.text, revealForPiece, excludeSet));
+        piece.span.replaceChildren(renderRevealableText(piece.text, revealForPiece, group.excludeSet));
         piece.rendered = revealForPiece;
         dirtyPieces.delete(piece.span);
       });
@@ -949,8 +963,24 @@ export async function initHintReveal({
       )
     : new Set();
 
+  // The vocabulary reverse template supplies [word, base, variants];
+  // IMAGE_Q uses the equivalent ordered cache fields. An explicitly tested
+  // single word (or standalone hide_1) must not disappear from the exercise
+  // merely because it is excluded from automatic context concealment.
+  const primaryTarget = hasExplicitTargets ? hideTargetValues[0]
+    : hideTargets[0]?.field === "word" ? readValue("word")
+    : hideTargets.length === 1 && hideTargets[0]?.field === "hide_1" ? readValue("hide_1") : "";
+  const singleWord = /^\p{L}[\p{L}\p{M}]*$/u;
+  const singleWordOverrides = new Set();
+  if (typeof primaryTarget === "string" && singleWord.test(primaryTarget.trim())) {
+    // Only named single-word candidates can override exclusions, and only
+    // in the renderer's matching groups. Phrase-internal stopwords,
+    // unrelated context and automatic masking keep their existing rules.
+    for (const token of hideTokens) if (singleWord.test(token)) singleWordOverrides.add(token);
+  }
+
   // Progressive mode (default)
-  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button);
+  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button, singleWordOverrides);
 
   if (cachedButton) {
     for (let index = 0; index < pendingKeyboardPresses.count; index++) {

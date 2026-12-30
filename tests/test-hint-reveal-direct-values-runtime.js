@@ -69,6 +69,20 @@ try {
   await checkTargets({ hideTargetValues: [] }, "");
   await checkTargets({ hideTargets: [] }, "Ichmusszugebendasssieesauchgestand", "Definitiontoadmitoracknowledgeusage");
 
+  // A single named hide_1 word also overrides the automatic stopword list,
+  // while empty/automatic targets still respect it. The caller's Set is
+  // never mutated (it may be reused by Langcloze or a later card).
+  await checkTargets({hideTargets:[{field:"hide_1"}],excludeWords:["muss","ich","dass"]},"muss");
+  await checkTargets({hideTargets:[],excludeWords:["muss","ich","dass"]},"zugebensieesauchgestand","Definitiontoadmitoracknowledgeusage");
+  await page.goto("https://anki-fixture.test/");
+  const retained=await page.evaluate(async()=>{
+    const {initHintReveal}=await import("/_gv_hintReveal.js");
+    const exclusions=new Set(["muss","dessen","ich"]);
+    await initHintReveal({content:"#context",hideTargetValues:["muss"],excludeWords:exclusions,mode:"progressive",keyboardKey:null,button:"#hintButton"});
+    return [...exclusions];
+  });
+  assert.deepEqual(retained,["muss","dessen","ich"]);
+  assert.equal((await page.locator("#context .blurred-rest").allTextContents()).join(""),"muss");
   // Dispatch and replace the owner in the same browser task, before the
   // shortcut's zero-delay timer can run. Both owners deliberately stay live.
   const ownership = await page.evaluate(async () => {
