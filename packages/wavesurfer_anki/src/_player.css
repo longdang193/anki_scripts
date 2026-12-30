@@ -1,49 +1,37 @@
+/* Keep the actual rendered waveform height in _player.js at 44px.
+ * A minimum (not fixed height) preserves old, taller canvases during media sync. */
 :root{
-  --player-height:220px; /* initial mobile estimate until measured */
-  --gap:10px;
-  --btn-r:10px;
-
-  /* base sizes (desktop/default) */
-  --btn-h:44px;
-  --btn-pad:10px 12px;
-  --big-btn-pad:16px;
-  --big-btn-fs:18px;
-  --small-btn-fs:14px;
-
-  /* mobile overrides (used below) */
-  --m-big-btn-h:58px;
-  --m-big-btn-pad:20px;
-  --m-big-btn-fs:22px;
-
-  --m-util-btn-h:36px;
-  --m-util-btn-pad:8px 10px;
-  --m-util-btn-fs:13px;
+  --player-height:137px; /* initial mobile estimate until measured */
 }
 
-/* ===== Desktop / base (unchanged look) ===== */
+/* Desktop: full-width wave, then a single compact toolbar and timestamp. */
 #playerContainer{
-  display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"wave wave" "controls timestamp";
+  align-items:center;
+  gap:4px 8px;
 }
 
-#waveform{ width:100%; }
+#waveform{ grid-area:wave; width:100%; min-width:0; min-height:44px; }
 
-#controls{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#controls{ grid-area:controls; display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; }
+#controls button{ margin:0; }
 
-#timestamp{ font-size:12px; margin-top:6px; color:#e5e7eb; }
+#timestamp{ grid-area:timestamp; font-size:12px; color:#e5e7eb; }
 
 .nightMode #timestamp,
 .night_mode #timestamp{ color:#e5e7eb; }
 
 :where(#playPauseButton,#prevMarkButton,#stopButton,#resetRegionButton,#skipBackwardButton){
-  border:0; padding:8px 12px; font-size:14px; border-radius:6px; cursor:pointer;
-  margin-top:16px;
+  border:0; padding:6px 10px; font-size:14px; border-radius:6px; cursor:pointer;
 }
 
 #playPauseButton{ background:#4CAF50; color:#fff; }
 #prevMarkButton{ background:navy; color:#fff; }
 #skipBackwardButton{ background:#888; color:#fff; }
-#stopButton{ background:#F44336; color:#fff; margin-left:8px; }
-#resetRegionButton{ background:orange; color:#111; margin-left:8px; }
+#stopButton{ background:#F44336; color:#fff; }
+#resetRegionButton{ background:orange; color:#111; }
 
 @media (hover:hover){ #stopButton:hover{ background:#D32F2F; } }
 
@@ -56,8 +44,8 @@
     position:fixed; left:0; right:0; bottom:0;
     background:rgba(33,33,33,0.9);
     border-top:1px solid rgba(255,255,255,0.12);
-    padding:10px max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-    z-index:9999; gap:var(--gap);
+    padding:5px max(6px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    z-index:9999; gap:4px;
     display:grid;
     grid-template-columns:repeat(2,1fr);
     grid-template-areas:
@@ -79,15 +67,15 @@
   #controls{ display:contents; }
 
   /* speed row (top) */
-  #speedRow{ display:flex; grid-area:speed; gap:6px; justify-content:space-between; }
+  #speedRow{ display:flex; grid-area:speed; gap:4px; justify-content:space-between; }
   #speedRow .btn-speed{
-    flex:1 1 auto; min-width:34px; padding:4px 6px; font-size:12px;
+    flex:1 1 0; min-width:0; min-height:30px; margin:0; padding:3px 4px; font-size:12px;
     background:rgba(59,130,246,0.18); color:#e5e7eb;
     border:1px solid rgba(59,130,246,0.45); border-radius:8px;
   }
 
   /* waveform */
-  #waveform{ grid-area:wave; width:100%; height:64px !important; margin:0; }
+  #waveform{ margin:0; }
   #timestamp{ display:none; }
 
   /* Both primary controls fill their mobile grid cells. Scope the Play
@@ -102,9 +90,9 @@
     inline-size:100%;
     block-size:auto;
     min-inline-size:0;
-    min-block-size:var(--m-big-btn-h);
-    padding:var(--m-big-btn-pad, var(--big-btn-pad));
-    border-radius:var(--btn-r);
+    min-block-size:44px;
+    padding:4px 6px;
+    border-radius:8px;
     background:transparent;
     color:#3B82F6;
     border:2px solid #3B82F6;
@@ -120,14 +108,14 @@
    * is missing or masks are unavailable. Its higher specificity hides the
    * label only when the shared icon is actually provided. */
   #playPauseButton, #prevMarkButton{
-    font-size:var(--m-big-btn-fs, var(--big-btn-fs));
+    font-size:16px;
   }
 
   /* Larger icon only in the waveform dock. */
   @supports (mask-image: url("")) or (-webkit-mask-image: url("")) {
     #playerContainer button#playPauseButton:not([hidden])::before{
-      inline-size:28px;
-      block-size:28px;
+      inline-size:22px;
+      block-size:22px;
     }
   }
   /* Utility controls remain available on desktop only. */
@@ -143,8 +131,18 @@
 
   #playerSafetySpacer{
     display:block;
-    height:calc(var(--player-height) + env(safe-area-inset-bottom));
+    height:var(--player-height);
     width:100%;
   }
 
+}
+
+/* On a short, wide reviewer, fit speed and playback controls on one row.
+ * Keep the full-width seek surface instead of shrinking it horizontally. */
+@media (min-width:560px) and (max-width:768px) and (max-height:420px) {
+  #playerContainer{
+    grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"wave wave wave" "speed play prev";
+  }
+  #speedRow .btn-speed{ min-height:44px; }
 }

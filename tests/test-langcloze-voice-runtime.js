@@ -364,7 +364,7 @@ try {
   // Review regression: 640x280 with a 224px waveform previously placed
   // the fixed Stop and Retry buttons entirely above the viewport. The
   // real player stylesheet keeps the hint aligned with the measured player.
-  await page.setViewportSize({width:640,height:360});
+  await page.setViewportSize({width:640,height:480});
   const shortWave=fixture(a)+`<link rel="stylesheet" href="_player.css"><div id="playerContainer" style="height:224px;box-sizing:border-box"></div>`;
   await setCard(shortWave);
   await page.evaluate(()=>document.documentElement.style.setProperty("--player-height","224px"));
@@ -398,8 +398,8 @@ try {
 
   // Dynamic height changes (no viewport resize) also switch layout back.
   await page.evaluate(()=>{
-    document.querySelector("#playerContainer").style.height="140px";
-    document.documentElement.style.setProperty("--player-height","140px");
+    document.querySelector("#playerContainer").style.height="60px";
+    document.documentElement.style.setProperty("--player-height","60px");
   });
   await page.waitForFunction(()=>!document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
   assert.equal((await accessibleDock()).hit,true);

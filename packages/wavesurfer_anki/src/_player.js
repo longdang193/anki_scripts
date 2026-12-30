@@ -653,7 +653,7 @@ export default function initPlayer(userCfg = {}) {
       media: audio,
       url: undefined,
       autoplay: false,
-      height: isNarrow ? 64 : 60,
+      height: 44,
       waveColor: "#c5c5c5",
       progressColor: "orangered",
       cursorColor: "transparent",

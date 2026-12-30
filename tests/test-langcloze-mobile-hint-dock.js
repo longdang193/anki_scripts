@@ -76,7 +76,7 @@ try {
             "compact speech controls share the hint row without covering it");
         } else assert.ok(result.bottom<=result.hintTop+1,"speech dock is above Show Hint and player");
       }
-      if(label==="short landscape" && result.hintTop<60) assert.ok(result.compact,"short landscape uses compact row");
+      if(label==="short landscape" && result.hintTop<160) assert.ok(result.compact,"short landscape uses compact row to reserve card space");
       return result;
     };
     const testGrowingTranscript=async()=>{
@@ -86,8 +86,13 @@ try {
       });
       const after=await assertVoiceDocked("long transcript");
       assert.ok(Math.abs(before.hits[0].bottom-after.hits[0].bottom)<1,"growing transcript cannot shift controls vertically");
-      const size=await page.locator("[data-langcloze-voice-status]").evaluate(el=>({full:el.scrollHeight,visible:el.clientHeight}));
+      const size=await page.locator("[data-langcloze-voice-status]").evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return {full:el.scrollHeight,visible:el.clientHeight,width:r.width,
+          hit:el.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2))};
+      });
       assert.ok(size.full>size.visible,"long transcript remains scrollable");
+      assert.ok(size.width>=48&&size.visible>0&&size.hit,"transcript remains readable and accessible");
       // The end of the card can be scrolled clear of all the docks.
       await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
       const last=await assertVoiceDocked("scrolled with transcript");
@@ -115,8 +120,53 @@ try {
     // The real wave request can finish now; hint layout must not depend on decoding.
     holdAudio=false; if(requested) releaseAudio();
     await page.waitForFunction(()=>window.currentWaveSurfer?.getDuration()>0,{},{timeout:5000});
+    // Keep the resize-observer regression above, but measure normal decoded
+    // geometry without the synthetic 35px top padding.
+    await page.locator("#playerContainer").evaluate(el=>el.style.removeProperty("padding-top"));
+    const measurePlayer=async()=>{
+      await page.waitForFunction(()=>window.currentWaveSurfer?.getWrapper()?.querySelector("canvas"));
+      return page.evaluate(()=>{
+        const rect=el=>el.getBoundingClientRect().toJSON();
+        const player=document.querySelector("#playerContainer"),wave=document.querySelector("#waveform");
+        const wrapper=window.currentWaveSurfer.getWrapper(), canvas=wrapper.querySelector("canvas");
+        const controls=[...player.querySelectorAll("button")].filter(b=>b.getClientRects().length);
+        return {player:rect(player),wave:rect(wave),wrapper:rect(wrapper),canvas:rect(canvas),
+          controls:controls.map(b=>({label:b.textContent,id:b.id,...rect(b)})),
+          timestamp:rect(document.querySelector("#timestamp"))};
+      });
+    };
+    const compact=await measurePlayer();
+    console.log(label,"decoded player geometry",JSON.stringify({
+      player:compact.player.height,wave:compact.wave.height,canvas:compact.canvas.height,
+      buttons:compact.controls.map(c=>[c.id||c.label,c.width,c.height])
+    }));
+    assert.equal(compact.wave.height,44,"compact waveform keeps its full 44px seek surface");
+    assert.ok(Math.abs(compact.canvas.height-44)<1,"compact waveform is rendered at 44px, not clipped");
+    assert.ok(Math.abs(compact.wrapper.width-compact.wave.width)<2,"waveform keeps full horizontal seek space");
+    assert.ok(compact.controls.every(c=>c.left>=compact.player.left-1&&c.right<=compact.player.right+1&&
+      (c.top>=compact.wave.bottom-1||label!=="desktop"&&c.bottom<=compact.wave.top+1)),
+      "controls must not overlap waveform");
+    const hasOverlap=(a,b)=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1;
+    assert.ok(compact.controls.every((a,i)=>compact.controls.slice(i+1).every(b=>!hasOverlap(a,b))),
+      "control hit areas cannot overlap");
     if(label!=="desktop") {
-      await assertDocked("audio decoded");await assertVoiceDocked("audio decoded");
+      await assertDocked("audio decoded");const voice=await assertVoiceDocked("audio decoded");
+      console.log(label,"total dock with long transcript",voice.viewport-voice.top);
+      if(label==="short landscape") assert.ok(voice.top>=120,"keep the exercise visible despite a long transcript");
+      const shortLandscape=label.endsWith("landscape");
+      assert.ok(compact.player.height<=(shortLandscape?108:142),"mobile dock remains compact");
+      const primary=compact.controls.filter(c=>c.id==="playPauseButton"||c.id==="prevMarkButton");
+      assert.equal(compact.controls.length,8,"six speeds and both playback controls visible");
+      assert.ok(primary.every(c=>c.width>=44&&c.height>=44));
+      const speeds=compact.controls.filter(c=>!c.id);
+      assert.ok(speeds.every(c=>c.height>=30&&c.width>=34));
+      if(shortLandscape) assert.ok(speeds.every(c=>Math.abs(c.top-primary[0].top)<1),"landscape shares one toolbar");
+
+      // Check real speed/restart actions, not merely their CSS geometry.
+      await page.locator("#speedRow button").first().tap();
+      assert.equal(await page.evaluate(()=>window.currentWaveSurfer.getMediaElement().playbackRate),0.3);
+      await page.locator("#speedRow button").last().tap();
+      assert.equal(await page.evaluate(()=>window.currentWaveSurfer.getMediaElement().playbackRate),1);
       const play=page.locator("#playPauseButton"), restart=page.locator("#prevMarkButton");
       const playBox=await play.boundingBox(), restartBox=await restart.boundingBox();
       assert.ok(Math.abs(playBox.width-restartBox.width)<1 && Math.abs(playBox.height-restartBox.height)<1,
@@ -129,10 +179,43 @@ try {
       await play.tap({position:{x:playBox.width-8,y:playBox.height/2}});
       await page.waitForFunction(()=>document.querySelector("#playPauseButton").dataset.playing==="false");
       assert.equal(await play.evaluate(el=>getComputedStyle(el,"::before").maskImage),glyph);
+      // Seeking reaches the canvas with its reduced vertical geometry.
+      await page.locator("#waveform").tap({position:{x:compact.wave.width*.55,y:22}});
+      await page.waitForFunction(()=>window.currentWaveSurfer.getCurrentTime()>.75);
+      await restart.tap();
+      await page.waitForFunction(()=>window.currentWaveSurfer.getCurrentTime()<.75);
+      if(await play.getAttribute("data-playing")==="true") await play.tap();
+
+      // Old JS can still render the previous taller canvas while new CSS
+      // arrives first in media sync. It must remain visible and measured.
+      await page.evaluate(()=>window.currentWaveSurfer.setOptions({height:64}));
+      await page.waitForFunction(()=>document.querySelector("#waveform").getBoundingClientRect().height>=64);
+      await assertDocked("old taller canvas");await assertVoiceDocked("old taller canvas");
+      await page.evaluate(()=>window.currentWaveSurfer.setOptions({height:44}));
+      await page.waitForFunction(()=>document.querySelector("#waveform").getBoundingClientRect().height===44);
+      // Resize the same actual reviewer into/out of landscape.
+      if(label==="phone"){
+        await page.setViewportSize({width:640,height:280});
+        await assertDocked("rotated landscape");
+        const rotated=await assertVoiceDocked("rotated landscape");
+        assert.ok(rotated.compact&&rotated.top>=120,"rotation preserves exercise space");
+        assert.ok((await measurePlayer()).player.height<=108);
+        await page.setViewportSize({width:412,height:839});
+        await assertDocked("rotated portrait");await assertVoiceDocked("rotated portrait");
+        assert.ok((await measurePlayer()).player.height<=142);
+      }
       // Simulate reviewer replacement in the same document. No stale dock offset.
       await page.evaluate(()=>{document.querySelector('#playerContainer').remove();document.querySelector('#playerSafetySpacer').remove();});
       await assertDocked("player removed");await assertVoiceDocked("player removed");
       await page.waitForFunction(()=>window.__ankiWaveRegistry.size===0 && !document.documentElement.style.getPropertyValue("--player-height"));
+    } else {
+      assert.ok(compact.player.height<=90,"desktop timestamp fits on the compact toolbar");
+      assert.ok(compact.timestamp.top>=compact.wave.bottom-1 && compact.timestamp.height>0);
+      assert.equal(compact.controls.length,11,"desktop utilities and all six speeds remain visible");
+      assert.ok(compact.controls.every(c=>!hasOverlap(c,compact.timestamp)));
+      assert.ok(compact.controls.some(c=>c.id==="skipBackwardButton"));
+      assert.ok(compact.controls.some(c=>c.id==="stopButton"));
+      assert.ok(compact.controls.some(c=>c.id==="resetRegionButton"));
     }
     html=card(false);await page.goto(origin);await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor();
     if(label!=="desktop") await assertDocked("no wave");else assert.equal((await measure()).position,"static");

@@ -321,8 +321,11 @@ export function initLangclozeVoice(root) {
     const available = player && getComputedStyle(player).position === "fixed"
       ? player.getBoundingClientRect().top - hintRect.height
       : hintRect.top;
-    // 44px touch target + dock border/padding and gap need ~60px.
-    root.toggleAttribute("data-langcloze-voice-compact", mobileHint && available < 60);
+    // Keep ~60px for the touch target and padding. On short, wide
+    // reviewers, the compact shared row also prevents a long transcript
+    // from consuming the entire card area recovered by the smaller player.
+    const shortWide = matchMedia("(min-width:560px) and (max-width:768px) and (max-height:420px)").matches;
+    root.toggleAttribute("data-langcloze-voice-compact", mobileHint && available < (shortWide ? 160 : 60));
   }
   function visibleControl() {
     // Old normal-flow controls may be reached by scrolling. A fixed Stop
