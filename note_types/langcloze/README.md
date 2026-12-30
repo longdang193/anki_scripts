@@ -329,7 +329,9 @@ On the five reversed Langcloze fronts, **Record** is an additional way to
 reveal concealed words. Tap it, wait for the listening prompt, read the
 **whole A phrase (including visible words)**, then tap **Stop**. Both recording
 controls stay docked above the existing mobile hint and audio controls, or
-at the lower-right of the Desktop reviewer. **Retry** discards the current
+at the lower-right of the Desktop reviewer. In a short viewport, the controls
+share the hint row. Recording cancels safely if its controls become
+inaccessible. **Retry** discards the current
 ungraded recording and starts a fresh attempt in one tap; it does not undo
 words already revealed by a completed recording or manual hints. Only words
 exactly matched by the final German transcription in every minimum-edit
