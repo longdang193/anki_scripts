@@ -62,9 +62,9 @@ prompts = []
 signals = []
 page = None
 results = []
-states = ("answer", "question", "question", "answer")
+states = ("answer", "question", "question", "answer", "question", "question")
 denied = ("NotAllowedError", "AbortError")
-expected = (denied, denied, ("granted",), denied)
+expected = (denied, denied, ("granted",), denied, ("granted",), ("granted",))
 
 def consent(*_args, **kwargs):
     assert kwargs["defaultno"]
@@ -116,6 +116,10 @@ def request(index):
     reviewer = aqt.mw.reviewer
     assert reviewer.web.page() is page
     reviewer.state = states[index]
+    # Simulate profile-close hook while retaining this test collection and
+    # page; the following request must need fresh consent.
+    if index == 5:
+        bridge.clear_session_consent()
     bridge.connect_permission()
     page.runJavaScript(f"askProbe({index});", lambda _: later(lambda: poll(index, 0)))
 
@@ -132,7 +136,7 @@ def poll(index, attempt):
             request(index + 1)
             return
         success = (all(actual in wanted for actual, wanted in zip(results, expected))
-                   and prompts == ["question", "question"]
+                   and prompts == ["question", "question", "question"]
                    and signals == [(state, "MediaAudioCapture") for state in states])
         aqt.mw.unloadCollection(lambda: os._exit(0 if success else 1))
     page.runJavaScript(f"window.permProbe?.[{index}]", receive)

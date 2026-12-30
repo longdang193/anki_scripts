@@ -104,10 +104,11 @@ self.onmessage = ({ data: m }) => {
         { env: { now: () => performance.now() / 1000 } }).exports;
       memory = x.memory;
       model = loadModel(m.model, m.vad);
-      self.postMessage({ id: m.id, type: "ready" });
-    } else if (m.type === "start" && model && !session) {
-      samples = 0;
-      words = [];
+      self.postMessage({ id: m.id, type: "ready", restart: true });
+    } else if (model && ((m.type === "start" && !session) || (m.type === "restart" && session))) {
+      // Retry discards the old session, never finalizes it. All older audio
+      // messages precede this command on the same Worker message channel.
+      dropSession();
       session = createSession();
       sessionId = m.id;
       self.postMessage({ id: m.id, type: "started" });

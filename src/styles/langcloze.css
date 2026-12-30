@@ -202,8 +202,9 @@
 [data-cloze-profile="langcloze"] pre[hidden] { display: none !important; }
 .langcloze-diagram-status { font-size: .85em; opacity: .8; }
 
-/* Speech controls are normal-flow, not another mobile dock. The existing
- * Show Hint and waveform controls keep their position and keyboard shortcuts. */
+/* The old template remains normal-flow on partial media sync. The new
+ * template reserves space for the always-visible speech dock. The dock
+ * sits above the unchanged mobile hint and measured waveform controls. */
 .langcloze-voice-row { text-align: center; margin: .75rem 0 .25rem; }
 .langcloze-voice-row[hidden] { display: none !important; }
 .langcloze-record-button {
@@ -221,3 +222,127 @@
 .night_mode .langcloze-record-button[aria-pressed="true"] { border-color: #ff8c8c; color: #ff8c8c; }
 .langcloze-record-button:disabled { opacity: .5; cursor: default; }
 [data-langcloze-voice-status] { font-size: .85em; margin-top: .25rem; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Reserve the dock's maximum height in the scrolling card. The transcript
+ * is bounded and scrollable, not an ever-growing overlay. Buttons stay on
+ * the lower edge when the recognizer changes its hypothesis. */
+[data-langcloze-front] {
+  --langcloze-voice-bottom: .5rem;
+  --langcloze-voice-preview-height: min(4.5rem, max(0px, calc(100vh - var(--langcloze-voice-bottom) - 60px)));
+  --langcloze-voice-reserve: calc(60px + var(--langcloze-voice-preview-height));
+  --langcloze-voice-surface: #fff;
+}
+@supports (height: 100dvh) {
+  [data-langcloze-front] {
+    --langcloze-voice-preview-height: min(4.5rem, max(0px, calc(100dvh - var(--langcloze-voice-bottom) - 60px)));
+  }
+}
+:is(.nightMode, .night_mode, .night-mode, .nightmode) [data-langcloze-front] {
+  --langcloze-voice-surface: #242424;
+}
+.langcloze-voice-row:has(> .langcloze-voice-dock) {
+  min-height: var(--langcloze-voice-reserve);
+  margin: 0;
+}
+.langcloze-voice-dock {
+  position: fixed;
+  inset-inline-end: max(.5rem, env(safe-area-inset-right));
+  bottom: var(--langcloze-voice-bottom);
+  z-index: 9998;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(30rem, calc(100% - 1rem));
+  padding: .25rem .4rem;
+  border: 1px solid rgba(128, 128, 128, .45);
+  border-radius: .65rem;
+  color: inherit;
+  background: var(--langcloze-voice-surface);
+}
+.langcloze-voice-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .4rem;
+}
+.langcloze-voice-actions .langcloze-record-button {
+  flex: 0 1 auto;
+  padding: 0 .8rem;
+  font-size: .9em;
+}
+.langcloze-voice-actions [hidden] { display: none !important; }
+.langcloze-voice-dock [data-langcloze-voice-status] {
+  max-height: var(--langcloze-voice-preview-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  margin: 0 0 .25rem;
+}
+.langcloze-voice-dock [data-langcloze-voice-status]:empty { display: none; }
+
+@media (max-width: 768px) {
+  [data-langcloze-front] {
+    --langcloze-voice-bottom: calc(48px + .25rem);
+  }
+  /* Ignore stale player-height values on a non-wave card, just as the
+   * existing Show Hint dock does. On wave cards use its observed height. */
+  [data-langcloze-front]:has(~ #playerContainer) {
+    --langcloze-voice-bottom: calc(var(--player-height, 220px) + 48px + .25rem);
+  }
+  /* If the measured space above Show Hint cannot fit a separate touch
+   * target, share its existing 48px row instead of moving Stop offscreen.
+   * The controller toggles this using actual viewport/player geometry. */
+  [data-langcloze-front][data-langcloze-voice-compact] {
+    --langcloze-voice-bottom: 0px;
+    --langcloze-voice-compact-width: min(60%, 18rem);
+  }
+  [data-langcloze-front][data-langcloze-voice-compact]:has(~ #playerContainer) {
+    --langcloze-voice-bottom: var(--player-height, 220px);
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-hint-button {
+    width: calc(100% - var(--langcloze-voice-compact-width));
+    right: auto;
+    padding: .25rem;
+    font-size: .85rem;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-row {
+    min-height: 0;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-dock {
+    inset-inline-end: 0;
+    width: var(--langcloze-voice-compact-width);
+    max-width: none;
+    height: 48px;
+    padding: 1px .25rem;
+    border-radius: 0;
+    z-index: 10001;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .3rem;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-actions {
+    flex: none;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-actions .langcloze-record-button {
+    font-size: .85em;
+    padding: 0 .45rem;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-dock [data-langcloze-voice-status] {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-height: 44px;
+    margin: 0;
+    font-size: .75em;
+    line-height: 1.15;
+  }
+}
+@media (min-width: 769px) {
+  /* The desktop player is in normal flow. Reserve the dock below the
+   * player, not between the question and its audio controls. */
+  [data-langcloze-front]:has(~ #playerContainer) .langcloze-voice-row:has(> .langcloze-voice-dock) {
+    min-height: 0;
+  }
+  [data-langcloze-front]:has(.langcloze-voice-row:not([hidden]) > .langcloze-voice-dock) ~ #playerContainer {
+    margin-bottom: calc(60px + 4.5rem + .5rem);
+  }
+}

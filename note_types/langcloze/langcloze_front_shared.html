@@ -30,11 +30,16 @@
   </div>
 </div>
 
-  <div class="langcloze-voice-row" data-langcloze-voice hidden>
-    <button type="button" class="langcloze-record-button" data-langcloze-record aria-pressed="false">Record</button>
-    <div data-langcloze-voice-status role="status" aria-live="polite"></div>
-  </div>
   <div class="langcloze-hint-row"><button type="button" class="langcloze-hint-button" data-langcloze-hint>Show Hint (8)</button></div>
+  <div class="langcloze-voice-row" data-langcloze-voice hidden>
+    <div class="langcloze-voice-dock">
+      <div data-langcloze-voice-status role="status" aria-live="polite"></div>
+      <div class="langcloze-voice-actions">
+        <button type="button" class="langcloze-record-button" data-langcloze-record aria-pressed="false">Record</button>
+        <button type="button" class="langcloze-record-button" data-langcloze-retry disabled hidden>Retry</button>
+      </div>
+    </div>
+  </div>
 </section>
 <link rel="stylesheet" href="_langcloze.css">
 <script type="module">

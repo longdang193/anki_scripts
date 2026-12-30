@@ -23,12 +23,12 @@ class PermissionTests(unittest.TestCase):
         }, note_type=lambda: {"name": "langcloze"})
         self.reviewer = types.SimpleNamespace(state="question", card=card, web=Mock())
         self.reviewer.web.page.return_value = self.page
-        self.mw = types.SimpleNamespace(state="review", reviewer=self.reviewer,
+        self.mw = types.SimpleNamespace(state="review", reviewer=self.reviewer, col=object(),
                                         mediaServer=types.SimpleNamespace(getPort=lambda: 12345))
         self.prompt = Mock(return_value=True)
         aqt = types.ModuleType("aqt")
         aqt.mw = self.mw
-        aqt.gui_hooks = types.SimpleNamespace(reviewer_did_show_question=[])
+        aqt.gui_hooks = types.SimpleNamespace(reviewer_did_show_question=[], profile_will_close=[])
         utils = types.ModuleType("aqt.utils")
         utils.askUser = self.prompt
         qt = types.ModuleType("aqt.qt")
@@ -55,6 +55,7 @@ class PermissionTests(unittest.TestCase):
         self.request()
         self.prompt.assert_called_once()
         self.assertTrue(self.prompt.call_args.kwargs["defaultno"])
+        self.assertIn("Anki session", self.prompt.call_args.args[0])
         self.permission.grant.assert_called_once()
         self.permission.deny.assert_not_called()
         self.permission.reset.assert_called_once()
@@ -132,14 +133,111 @@ class PermissionTests(unittest.TestCase):
         self.request()
         self.prompt.return_value = True
         self.request()
+        # A second eligible card is granted without asking again, but the
+        # cached browser decision must still be reset and every later request
+        # checked for origin and eligibility.
+        self.reviewer.card.id = 3
+        self.request()
         self.reviewer.state = "answer"
         self.request()
         self.assertEqual(decisions(), [call.deny(), call.reset(),
                                       call.deny(), call.reset(),
                                       call.grant(), call.reset(),
+                                      call.grant(), call.reset(),
                                       call.deny(), call.reset()])
         self.assertEqual(self.prompt.call_count, 2)
         self.page.permissionRequested.connect.assert_called_once()
+
+    def test_approval_is_reused_but_always_revalidates_origin_and_card(self):
+        self.request()
+        self.permission.origin.return_value = url(host="other.test")
+        self.request()
+        self.permission.origin.return_value = url()
+        self.reviewer.card.template = lambda: {"name": "other", "qfmt": "data-langcloze-record"}
+        self.request()
+        self.reviewer.card.template = lambda: {
+            "name": "langcloze_reversed_clozeanything1",
+            "qfmt": "data-langcloze-record",
+        }
+        self.reviewer.card.id = 2
+        self.request()
+        self.prompt.assert_called_once()
+        self.assertEqual(self.permission.grant.call_count, 2)
+        self.assertEqual(self.permission.deny.call_count, 2)
+        self.assertEqual(self.permission.reset.call_count, 4)
+
+    def test_collection_replacement_requires_new_consent(self):
+        self.request()
+        self.mw.col = object()
+        self.request()
+        self.assertEqual(self.prompt.call_count, 2)
+        self.assertEqual(self.permission.grant.call_count, 2)
+
+    def test_reviewer_replacement_requires_new_consent(self):
+        self.request()
+        self.mw.reviewer = types.SimpleNamespace(**vars(self.reviewer))
+        self.request()
+        self.assertEqual(self.prompt.call_count, 2)
+        self.assertEqual(self.permission.grant.call_count, 2)
+
+    def test_profile_close_clears_consent_even_if_identities_are_unchanged(self):
+        self.request()
+        hooks = self.bridge.gui_hooks.profile_will_close
+        self.assertEqual(hooks, [self.bridge.clear_session_consent])
+        hooks[0]()
+        self.request()
+        self.assertEqual(self.prompt.call_count, 2)
+        self.assertEqual(self.permission.grant.call_count, 2)
+
+    def test_missing_collection_denied_without_prompt(self):
+        self.mw.col = None
+        self.request()
+        self.prompt.assert_not_called()
+        self.permission.deny.assert_called_once()
+        self.permission.reset.assert_called_once()
+
+    def test_collection_changes_during_prompt_cannot_cache_approval(self):
+        def confirm(*_args, **_kwargs):
+            self.mw.col = object()
+            return True
+        self.prompt.side_effect = confirm
+        self.request()
+        self.prompt.side_effect = None
+        self.request()
+        self.assertEqual(self.prompt.call_count, 2)
+        self.permission.deny.assert_called_once()
+        self.permission.grant.assert_called_once()
+
+    def test_profile_closes_during_prompt_cannot_cache_approval(self):
+        def confirm(*_args, **_kwargs):
+            self.bridge.clear_session_consent()
+            return True
+        self.prompt.side_effect = confirm
+        self.request()
+        self.prompt.side_effect = None
+        self.request()
+        self.assertEqual(self.prompt.call_count, 2)
+        self.permission.deny.assert_called_once()
+        self.permission.grant.assert_called_once()
+
+    def test_reentrant_request_during_prompt_is_denied_without_second_prompt(self):
+        another = Mock()
+        another.permissionType.return_value = "audio"
+        another.origin.return_value = url()
+        another.isValid.return_value = True
+
+        def confirm(*_args, **_kwargs):
+            self.bridge.handle_permission(another, self.page)
+            return True
+
+        self.prompt.side_effect = confirm
+        self.request()
+        self.prompt.assert_called_once()
+        another.grant.assert_not_called()
+        another.deny.assert_called_once()
+        another.reset.assert_called_once()
+        self.permission.grant.assert_called_once()
+        self.permission.reset.assert_called_once()
 
     def test_permission_invalidated_during_prompt(self):
         def confirm(*_args, **_kwargs):

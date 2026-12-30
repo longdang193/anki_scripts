@@ -28,19 +28,33 @@ function substitute(source,fields){
   }
   return source.replace(/{{(?:(?:edit|text|type):)?(\w+)}}/g,(_,field)=>fields[field]??"");
 }
-function fixture(a,days=40,q="((c1::Frage bleibt))") {
+function fixture(a,days=40,q="((c1::Frage bleibt))",withRetry=true) {
+  let source=substitute(front,{Card:"langcloze_reversed_clozeanything1",reversed:"1",Q:q,A:a});
+  // Exercise old-template/new-controller sync order too.
+  if (!withRetry) source=source.replace(/<button[^>]*data-langcloze-retry[^>]*>[^<]*<\/button>/,"");
+  else if (!source.includes("data-langcloze-retry")) source=source.replace(
+    /(<button[^>]*data-langcloze-record[^>]*>Record<\/button>)/,
+    '$1<button type="button" data-langcloze-retry hidden disabled>Retry</button>');
   return '<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:"123"}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardReps(){return {success:true,value:0}} async ankiGetCardInterval(){return {success:true,value:'+days+'}}};</script>'
-    +substitute(front,{Card:"langcloze_reversed_clozeanything1",reversed:"1",Q:q,A:a});
+    +source;
 }
 const a="Wir könnten doch im ((c1::Gar<b>ten</b> gemein<i>sam</i> grillen::Tipp)). [(Lautschrift)]";
 const base="https://langcloze-voice.test";
 const fakeWorker=String.raw`
 let attempt=0, chunks=0, sessionId=0;
+const supportsRestart=true, markedRetry=false, restartDelay=0;
 self.onmessage=({data:m})=>{
-  if(m.type==="init")self.postMessage({id:m.id,type:"ready"});
-  else if(m.type==="start"){attempt++;chunks=0;sessionId=m.id;self.postMessage({id:m.id,type:"started"});}
+  if(m.type==="init")self.postMessage({id:m.id,type:"ready",restart:supportsRestart});
+  else if(m.type==="start" || m.type==="restart"){
+    const oldId=sessionId;
+    attempt++;chunks=0;sessionId=m.id;
+    setTimeout(()=>{
+      self.postMessage({id:m.id,type:"started"});
+      if(m.type==="restart") self.postMessage({id:oldId,type:"partial",transcript:"DISCARDED ATTEMPT"});
+    },m.type==="restart"?restartDelay:0);
+  }
   else if(m.type==="audio"){chunks++;
-    self.postMessage({id:sessionId,type:"partial", transcript:chunks===1?"Wir könnten":"Wir könnten doch im Garten gemeinsam grillen"});
+    self.postMessage({id:sessionId,type:"partial", transcript:(markedRetry?"ATTEMPT-"+attempt+": ":"")+(chunks===1?"Wir könnten":"Wir könnten doch im Garten gemeinsam grillen")});
     self.postMessage({id:sessionId-1,type:"partial", transcript:"STALE TRANSCRIPT"});}
   else if(m.type==="stop"){
     if(!chunks){self.postMessage({type:"error",message:"No microphone samples"});return;}
@@ -53,6 +67,7 @@ const browser=await chromium.launch({args:["--use-fake-device-for-media-stream",
 const context=await browser.newContext({...devices["Pixel 7"],permissions:["microphone"]});
 const modelRequests=[];
 let html=fixture(a), missing=false, omitModule=false, delayAssets=false, assetFailure=null, silent=false;
+let markedRetry=false, legacyWorker=false, restartDelay=0;
 await context.addInitScript(()=>{
   window.fakeMicStreams=[];
   window.permissionDelay=0;
@@ -79,7 +94,12 @@ await context.route(base+"/**",async route=>{
     if(missing && p.endsWith(".gz"))return route.fulfill({status:404}).catch(()=>{});
     if(assetFailure === "fetch" && p.endsWith(".tzf.gz")) return route.abort("failed").catch(()=>{});
     if(assetFailure === "decode" && p.endsWith(".tzf.gz")) return route.fulfill({body:"not gzip"}).catch(()=>{});
-    const body=p.endsWith("Worker.js")?(silent?fakeWorker.replace("transcript:transcripts[Math.min(attempt-1,2)]","transcript:\"\""):fakeWorker):p.endsWith(".gz")?gzipSync(Buffer.from("fixture")):Buffer.from("wasm");
+    let source=fakeWorker
+      .replace("markedRetry=false","markedRetry="+markedRetry)
+      .replace("supportsRestart=true","supportsRestart="+!legacyWorker)
+      .replace("restartDelay=0","restartDelay="+restartDelay);
+    if(silent) source=source.replace("transcript:transcripts[Math.min(attempt-1,2)]","transcript:\"\"");
+    const body=p.endsWith("Worker.js")?source:p.endsWith(".gz")?gzipSync(Buffer.from("fixture")):Buffer.from("wasm");
     return route.fulfill({contentType:p.endsWith(".js")?"text/javascript":"application/octet-stream",body}).catch(()=>{});
   }
   if(omitModule && p==="/_langclozeVoiceReveal.js")return route.fulfill({status:404});
@@ -90,6 +110,7 @@ await context.route(base+"/**",async route=>{
 try {
   const page=await context.newPage();
   const record=()=>page.locator("[data-langcloze-record]");
+  const retry=()=>page.locator("[data-langcloze-retry]");
   const status=()=>page.locator("[data-langcloze-voice-status]");
   const aHidden=async()=> (await page.locator("[data-langcloze-answer] .blurred-rest").allTextContents()).join("");
   const qHidden=async()=> (await page.locator("#cloze > section:not([data-langcloze-answer]) .blurred-rest").allTextContents()).join("");
@@ -137,6 +158,88 @@ try {
   assert.equal(await page.locator("[data-langcloze-hint]").isDisabled(),false,"Q hints unchanged");
   await page.locator("[data-langcloze-hint]").click();
   assert((await qHidden()).length<initialQ.length);
+
+  // Retry discards the unconfirmed attempt without final inference or new
+  // microphone/model initialization. Confirmed reveals from earlier Stops
+  // stay visible; the new live hypothesis belongs only to the new session.
+  markedRetry=true;
+  await setCard(fixture(a));
+  await retry().waitFor({state:"visible"});
+  assert(await retry().isDisabled(),"Retry starts disabled until an attempt exists");
+  const requestsBeforeRetry=modelRequests.length;
+  await startRecording();
+  const waitPreview=n=>page.waitForFunction(n=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes("ATTEMPT-"+n+":"),n);
+  await waitPreview(1);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  await retry().click();
+  await waitButton("Stop");
+  await waitPreview(2);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen","discarded recognition never reveals words");
+  assert(!((await status().textContent()).includes("DISCARDED ATTEMPT")));
+  assert.equal(await page.evaluate(()=>fakeMicStreams.length),1,"active Retry reuses the same stream");
+  assert.equal(modelRequests.length-requestsBeforeRetry,4,"active Retry reuses loaded model");
+  await record().click();
+  await waitButton("Record");
+  await trackStopped();
+  assert.equal(await aHidden(),"gemeinsam");
+  assert(!(await retry().isDisabled()));
+  await retry().click(); // idle Retry starts immediately, without a second click.
+  await waitButton("Stop");
+  await waitPreview(3);
+  assert.equal(await aHidden(),"gemeinsam","prior confirmed words remain visible");
+  await retry().click();
+  await waitButton("Stop");
+  await waitPreview(4);
+  assert.equal(await aHidden(),"gemeinsam","active Retry preserves prior confirmed reveals");
+  await record().click();
+  await waitButton("Record");
+  await trackStopped();
+  assert.equal(await aHidden(),"");
+  assert(await retry().isDisabled(),"no more hidden answer words");
+  assert.equal(modelRequests.length-requestsBeforeRetry,4);
+  assert.equal(await page.evaluate(()=>fakeMicStreams.length),2);
+
+  // Cancel during the asynchronous restart acknowledgement. No late result
+  // can reopen the microphone or change the concealed answer.
+  restartDelay=1000;
+  await setCard(fixture(a));
+  await startRecording();
+  await waitPreview(1);
+  await retry().click();
+  await waitButton("Cancel");
+  assert(await retry().isDisabled());
+  assert(!((await status().textContent()).includes("ATTEMPT-1:")));
+  await record().click();
+  await waitButton("Record");
+  await trackStoppedQuickly();
+  await page.waitForTimeout(1200);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  assert.match(await status().textContent(),/Recording cancelled/);
+  restartDelay=0;
+  markedRetry=false;
+
+  // New controller, old Worker: fall back to a safe one-tap new recording,
+  // rather than send an unsupported restart message or finalize old speech.
+  legacyWorker=true;
+  await setCard(fixture(a));
+  const requestsLegacy=modelRequests.length;
+  await startRecording();
+  await page.waitForFunction(()=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes("Heard (live):"));
+  await retry().click();
+  await page.waitForFunction(()=>fakeMicStreams.length===2);
+  await waitButton("Stop");
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  assert.equal(modelRequests.length-requestsLegacy,8);
+  assert(await page.evaluate(()=>fakeMicStreams[0].getTracks().every(t=>t.readyState==="ended")));
+  await record().click();
+  await waitButton("Record");
+  await trackStopped();
+  legacyWorker=false;
+
+  // Old template, new controller/Worker: missing Retry must not disable voice.
+  await setCard(fixture(a,40,"((c1::Frage bleibt))",false));
+  assert.equal(await retry().count(),0);
+  await attempt("gemeinsam","Gartengemeinsamgrillen");
 
   // Initial-letter stage and nested numbered cloze: visible prefix letters
   // are included in matching; voice reveals only the concealed suffix.
@@ -258,6 +361,77 @@ try {
   await page.setViewportSize(viewport);
   assert.equal(await record().textContent(),"Record");
 
+  // Review regression: 640x280 with a 224px waveform previously placed
+  // the fixed Stop and Retry buttons entirely above the viewport. The
+  // real player stylesheet keeps the hint aligned with the measured player.
+  await page.setViewportSize({width:640,height:360});
+  const shortWave=fixture(a)+`<link rel="stylesheet" href="_player.css"><div id="playerContainer" style="height:224px;box-sizing:border-box"></div>`;
+  await setCard(shortWave);
+  await page.evaluate(()=>document.documentElement.style.setProperty("--player-height","224px"));
+  await startRecording();
+  const accessibleDock=()=>page.evaluate(()=>{
+    const root=document.querySelector("[data-langcloze-front]");
+    const record=root.querySelector("[data-langcloze-record]");
+    const retry=root.querySelector("[data-langcloze-retry]");
+    const hint=root.querySelector("[data-langcloze-hint]");
+    const player=document.querySelector("#playerContainer");
+    const visible=b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1&&
+        document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===b;
+    };
+    const br=record.getBoundingClientRect(),hr=hint.getBoundingClientRect(),pr=player.getBoundingClientRect();
+    return {compact:root.hasAttribute("data-langcloze-voice-compact"),
+      hit:visible(record)&&visible(retry)&&visible(hint),
+      separated:br.left>=hr.right-1&&br.bottom<=pr.top+1,
+      live:fakeMicStreams.some(s=>s.getTracks().some(t=>t.readyState==="live"))};
+  });
+  assert.equal((await accessibleDock()).compact,false);
+  await page.setViewportSize({width:640,height:280});
+  await page.waitForFunction(()=>document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
+  await page.waitForTimeout(500); // multiple active-attempt watchdog checks
+  assert.deepEqual(await accessibleDock(),{compact:true,hit:true,separated:true,live:true});
+  assert.equal(await record().textContent(),"Stop");
+  await retry().click();await waitButton("Stop");
+  assert.equal(await page.evaluate(()=>fakeMicStreams.length),1);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+
+  // Dynamic height changes (no viewport resize) also switch layout back.
+  await page.evaluate(()=>{
+    document.querySelector("#playerContainer").style.height="140px";
+    document.documentElement.style.setProperty("--player-height","140px");
+  });
+  await page.waitForFunction(()=>!document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
+  assert.equal((await accessibleDock()).hit,true);
+  assert.equal((await accessibleDock()).live,true);
+
+  // No layout can fit the controls if a player occupies virtually the
+  // entire WebView. Release capture rather than leave an unreachable Stop.
+  await page.evaluate(()=>{
+    document.querySelector("#playerContainer").style.height="275px";
+    document.documentElement.style.setProperty("--player-height","275px");
+  });
+  await trackStoppedQuickly();
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  assert.equal(await record().textContent(),"Record");
+  await page.setViewportSize({width:640,height:480});
+  await page.waitForFunction(()=>!document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
+  await startRecording();
+  await record().click();await waitButton("Record");await trackStopped();
+
+  // An overlay can make a fixed Stop inaccessible even though its rectangle
+  // is inside the viewport. Do not retain capture behind that overlay.
+  await page.setViewportSize(viewport);
+  await setCard(fixture(a));await startRecording();
+  await page.evaluate(()=>{
+    const cover=document.createElement("div");
+    cover.style.cssText="position:fixed;inset:0;z-index:20000;background:transparent";
+    document.body.append(cover);
+  });
+  await trackStoppedQuickly();
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  assert.equal(await record().textContent(),"Record");
+
   // A stale final response is not applied if the still-connected front hides
   // during checking. The fake worker intentionally delays its final response.
   await setCard(fixture(a));
@@ -373,7 +547,7 @@ try {
   await setCard(fixture('((c1::Garten gemeinsam grillen))<pre><code class="mermaid">graph LR; A-->B</code></pre>'));
   await page.waitForTimeout(300);
   assert.equal(await page.locator("[data-langcloze-voice]").isVisible(),false);
-  console.log("Langcloze voice browser integration: real synthetic microphone, final-only retries, A-only matching, lazy load, hints, missing assets/module, cancel/deadline/stylesheet visibility, hidden text alignment, card flip and diagram skip passed.");
+  console.log("Langcloze voice browser integration: real synthetic microphone, one-tap Retry, mixed media versions, final-only reveals, A-only matching, lazy load, hints, missing assets/module, cancel/deadline/stylesheet visibility, hidden text alignment, card flip and diagram skip passed.");
 } finally {
   await browser.close();
 }

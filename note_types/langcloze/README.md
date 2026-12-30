@@ -327,7 +327,13 @@ enabled; check 13, 14, 31 and 32 day intervals without grading.
 
 On the five reversed Langcloze fronts, **Record** is an additional way to
 reveal concealed words. Tap it, wait for the listening prompt, read the
-**whole A phrase (including visible words)**, then tap **Stop**. Only words
+**whole A phrase (including visible words)**, then tap **Stop**. Both recording
+controls stay docked above the existing mobile hint and audio controls, or
+at the lower-right of the Desktop reviewer. In a short viewport, the controls
+share the hint row. Recording cancels safely if its controls become
+inaccessible. **Retry** discards the current
+ungraded recording and starts a fresh attempt in one tap; it does not undo
+words already revealed by a completed recording or manual hints. Only words
 exactly matched by the final German transcription in every minimum-edit
 alignment reveal. An ambiguous repetition, omission or substitution leaves
 that word concealed. Retries accumulate correctly revealed words. This is
@@ -367,11 +373,14 @@ permission requests by default. Install the optional, narrowly scoped bridge:
 
     powershell -ExecutionPolicy Bypass -File tools/install-langcloze-voice-addon.ps1
 
-Restart Anki. On Record, approve the native microphone consent prompt; the
+Restart Anki. On the first Record in the current Desktop session, approve
+the native microphone consent prompt. Explicit approval is remembered only
+in memory for that Anki profile/reviewer session and clears when the profile
+closes or switches, or Anki restarts. A denied request can be retried. The
 bridge never grants camera access, remote origins, other card types, or
-automatic permission without consent. Ineligible microphone requests are
-explicitly denied, and each decision is cleared after settling so the shared
-reviewer can prompt again for the next eligible recording. On Android, allow
+automatic permission without consent. Each valid audio request is revalidated
+and settled explicitly; Qt's cached decision is cleared after settling. On
+Android, allow
 microphone access for AnkiDroid in the system app permissions and finish
 media sync.
 
