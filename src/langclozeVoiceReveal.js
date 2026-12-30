@@ -362,6 +362,7 @@ export function initLangclozeVoice(root) {
     if (!current()) dispose();
   });
   observer.observe(root.ownerDocument.documentElement, { subtree: true, childList: true });
+  observer.observe(root, { attributes: true, attributeFilter: ["hidden"] });
   root.addEventListener("click", update);
   button.addEventListener("click", click);
   window.addEventListener("pagehide", dispose, { once: true });

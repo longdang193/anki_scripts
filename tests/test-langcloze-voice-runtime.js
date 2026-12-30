@@ -53,9 +53,13 @@ const modelRequests=[];
 let html=fixture(a), missing=false, omitModule=false, delayAssets=false;
 await context.addInitScript(()=>{
   window.fakeMicStreams=[];
+  window.permissionDelay=0;
   const request=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia=async (...args)=>{
-    const stream=await request(...args);fakeMicStreams.push(stream);return stream;
+    const delay=permissionDelay;
+    const stream=await request(...args);fakeMicStreams.push(stream);
+    if(delay) await new Promise(resolve=>setTimeout(resolve,delay));
+    return stream;
   };
 });
 await context.route(base+"/**",async route=>{
@@ -117,6 +121,14 @@ try {
   await page.locator("[data-langcloze-hint]").click();
   assert((await qHidden()).length<initialQ.length);
 
+  // Initial-letter stage and nested numbered cloze: visible prefix letters
+  // are included in matching; voice reveals only the concealed suffix.
+  const nested="Wir könnten doch im INSTART-c1::Gar<b>ten</b> INSTART-c2::gemein<i>sam</i>::c2-INEND grillen::c1-INEND.";
+  await setCard(fixture(nested,14));
+  await record().waitFor({state:"visible"});
+  assert.equal(await aHidden(),"artenemeinsamrillen");
+  await attempt("emeinsam","artenemeinsamrillen");
+
   // Partial media sync must not compromise existing hints.
   omitModule=true;
   await setCard(fixture(a));
@@ -148,6 +160,26 @@ try {
   await page.waitForTimeout(1700);
   assert.equal(await aHidden(),"Gartengemeinsamgrillen");
   delayAssets=false;
+
+  // A late permission grant after cancellation must stop its newly granted
+  // track; it must never leave the microphone active in the reviewer.
+  await setCard(fixture(a));
+  await record().waitFor({state:"visible"});
+  await page.evaluate(()=>{window.permissionDelay=1800;});
+  await record().click();
+  await waitButton("Cancel");
+  await record().click();
+  await waitButton("Record");
+  await page.waitForFunction(()=>fakeMicStreams.length>0&&fakeMicStreams.every(s=>s.getTracks().every(t=>t.readyState==="ended")));
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+
+  // A front hidden (but not yet detached) by the host also releases the mic.
+  await setCard(fixture(a));
+  await record().waitFor({state:"visible"});
+  await record().click();
+  await waitButton("Stop");
+  await page.evaluate(()=>{document.querySelector("[data-langcloze-front]").hidden=true;});
+  await trackStopped();
 
   // Card flip while microphone is open stops capture and rejects late work.
   await setCard(fixture(a));
