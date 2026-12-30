@@ -201,3 +201,23 @@
 }
 [data-cloze-profile="langcloze"] pre[hidden] { display: none !important; }
 .langcloze-diagram-status { font-size: .85em; opacity: .8; }
+
+/* Speech controls are normal-flow, not another mobile dock. The existing
+ * Show Hint and waveform controls keep their position and keyboard shortcuts. */
+.langcloze-voice-row { text-align: center; margin: .75rem 0 .25rem; }
+.langcloze-voice-row[hidden] { display: none !important; }
+.langcloze-record-button {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: .5rem 1.3rem;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  min-height: 44px;
+  cursor: pointer;
+}
+.langcloze-record-button[aria-pressed="true"] { border-color: #c33; color: #c33; }
+.nightMode .langcloze-record-button[aria-pressed="true"],
+.night_mode .langcloze-record-button[aria-pressed="true"] { border-color: #ff8c8c; color: #ff8c8c; }
+.langcloze-record-button:disabled { opacity: .5; cursor: default; }
+[data-langcloze-voice-status] { font-size: .85em; margin-top: .25rem; }

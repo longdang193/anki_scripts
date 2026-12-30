@@ -105,7 +105,13 @@
         "src/langcloze.js": "_langcloze.js",
         "src/langclozeRotation.js": "_langclozeRotation.js",
         "src/langclozeFrequencyDe.js": "_langclozeFrequencyDe.js",
-        "src/langclozeWeightedRotation.js": "_langclozeWeightedRotation.js"
+        "src/langclozeWeightedRotation.js": "_langclozeWeightedRotation.js",
+        "src/langclozeSpeechAlignment.js": "_langclozeSpeechAlignment.js",
+        "src/langclozeVoiceReveal.js": "_langclozeVoiceReveal.js",
+        "src/langclozeVoiceWorker.js": "_langclozeVoiceWorker.js",
+        "packages/langcloze_voice/NOTICE.txt": "_langcloze-voice-NOTICE.txt",
+        "packages/langcloze_voice/LICENSE-tinyasr.txt": "_langcloze-voice-LICENSE-tinyasr.txt",
+        "packages/langcloze_voice/LICENSE-silero-vad.txt": "_langcloze-voice-LICENSE-silero-vad.txt"
       },
       "styles": {
         "src/styles/langcloze.css": "_langcloze.css"

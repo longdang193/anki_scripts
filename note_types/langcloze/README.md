@@ -322,3 +322,44 @@ The Chromium fixtures use the assembled template, deployed media names,
 existing Desktop scheduling hook, and Android-style reviewer API. For a
 manual check use a disposable note or a filtered deck with rescheduling
 enabled; check 13, 14, 31 and 32 day intervals without grading.
+
+## Optional offline German speech reveal
+
+On the five reversed Langcloze fronts, **Record** is an additional way to
+reveal concealed words. Tap it, wait for the listening prompt, read the
+**whole A phrase (including visible words)**, then tap **Stop**. Only words
+exactly matched by the final German transcription in every minimum-edit
+alignment reveal. An ambiguous repetition, omission or substitution leaves
+that word concealed. Retries accumulate correctly revealed words. This is
+speech recognition, not a pronunciation score; recognition errors are possible.
+Do not play card audio while speaking. Show Hint, individual letter reveal,
+cloze rotation, rating controls and scheduling stay unchanged. No new fields
+or card types are required. Answer fields containing diagrams are excluded.
+
+This is optional; the ordinary card works without the speech assets or
+microphone access. The first recording can take a moment to initialize. The
+model stays in memory only within the current reviewer WebView; no recordings,
+transcripts, results or model state are stored in the note or sent anywhere.
+Recording stops at 60 seconds, on cancellation, card change or page hiding.
+The speech module never calls native review/rating actions.
+
+For installation, once you have chosen to enable the optional feature,
+run the following with your actual existing Anki media directory (Python 3.11+):
+
+    python tools/install_langcloze_voice.py --media "path/to/collection.media"
+
+The installer explicitly downloads and SHA-256 verifies three pinned assets
+(TinyASR single-thread WebAssembly, German/French model, Silero VAD; about 35 MB
+total) from one fixed upstream revision. An offline source directory with the
+same pinned assets may be provided using --source-dir. Re-running verifies and
+reuses existing valid files. Do not copy model files from other releases.
+The standard Langcloze media deployment includes the optional UI, Worker,
+alignment scripts and third-party license notices, but **does not download the
+model**. Deploy the changed media and setup templates together and sync the
+underscore-prefixed model assets to Android if using the feature there.
+Reviews use local media only; no provider, API key, service worker, remote
+request or server setup is needed. The reviewer must provide microphone
+permission and modern AudioWorklet/WebAssembly/Gzip APIs. If unsupported or
+missing, use the existing manual hints.
+
+Source and licensing: see [TinyASR notice and license](../../packages/langcloze_voice/NOTICE.txt).
