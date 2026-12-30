@@ -6,6 +6,37 @@ from aqt.utils import askUser
 
 TEMPLATE = re.compile(r"langcloze_reversed_clozeanything[1-5]\Z", re.I)
 
+# Consent lives only in this Python process, never in the browser or profile
+# preferences. Hold identities rather than IDs/names (which can be recycled).
+_approved_scope = None
+_profile_generation = 0
+_prompting = False
+
+
+def clear_session_consent(*_args):
+    global _approved_scope, _profile_generation
+    _approved_scope = None
+    _profile_generation += 1
+
+
+def same_scope(left, right):
+    return left is not None and right is not None and all(
+        a is b for a, b in zip(left, right)
+    )
+
+
+def current_scope():
+    global _approved_scope
+    mw = aqt.mw
+    reviewer = getattr(mw, "reviewer", None)
+    collection = getattr(mw, "col", None)
+    scope = None
+    if collection is not None and reviewer is not None:
+        scope = (mw, collection, reviewer)
+    if not same_scope(scope, _approved_scope):
+        _approved_scope = None
+    return scope
+
 
 def eligible(reviewer):
     """Only a currently displayed reversed Langcloze question can request it."""
@@ -44,6 +75,7 @@ def resolve_capture(permission, allowed):
 
 
 def handle_permission(permission, page):
+    global _approved_scope, _prompting
     # Modern Qt audio capture permission is transient, not stored on disk.
     from aqt.qt import QWebEnginePermission
     if (not permission.isValid()
@@ -53,33 +85,54 @@ def handle_permission(permission, page):
     # in Qt. On the shared reviewer WebView it can block the next card too.
     # Reject ineligible audio-only requests explicitly; leave other
     # permission types to their respective handlers.
-    mw = aqt.mw
-    reviewer = getattr(mw, "reviewer", None)
-    if reviewer is None or reviewer.web.page() is not page:
+    scope = current_scope()
+    if scope is None:
+        resolve_capture(permission, False)
+        return
+    mw, _, reviewer = scope
+    if reviewer.web.page() is not page:
         resolve_capture(permission, False)
         return
     card_id = eligible(reviewer)
     if card_id is None or not local_origin(permission.origin(), page, mw):
         resolve_capture(permission, False)
         return
-    allowed = askUser(
-        "Allow microphone access for this Langcloze recording? "
-        "Recognition runs locally and no audio or transcript is saved.",
-        parent=mw, defaultno=True, title="Langcloze microphone",
-    )
+    generation = _profile_generation
+    allowed = same_scope(scope, _approved_scope)
+    if not allowed:
+        # A modal prompt can process another WebView signal. Do not cascade
+        # prompts or approve a second request before consent is established.
+        if _prompting:
+            resolve_capture(permission, False)
+            return
+        _prompting = True
+        try:
+            allowed = askUser(
+                "Allow microphone access for Langcloze recordings during this "
+                "Anki session? Recognition runs locally and no audio or "
+                "transcript is saved. Closing or switching profiles clears "
+                "this permission.",
+                parent=mw, defaultno=True, title="Langcloze microphone",
+            )
+        finally:
+            _prompting = False
     if not permission.isValid():
         return
-    resolve_capture(permission, allowed and aqt.mw is mw
-                    and getattr(mw, "reviewer", None) is reviewer
-                    and eligible(reviewer) == card_id
-                    and reviewer.web.page() is page
-                    and local_origin(permission.origin(), page, mw))
+    allowed = (allowed and generation == _profile_generation
+               and same_scope(scope, current_scope())
+               and eligible(reviewer) == card_id
+               and reviewer.web.page() is page
+               and local_origin(permission.origin(), page, mw))
+    if allowed:
+        _approved_scope = scope
+    resolve_capture(permission, allowed)
 
 
 def connect_permission(*_args):
-    reviewer = getattr(aqt.mw, "reviewer", None)
-    if reviewer is None:
+    scope = current_scope()
+    if scope is None:
         return
+    _, _, reviewer = scope
     page = reviewer.web.page()
     if getattr(page, "_langcloze_voice_permission_connected", False):
         return
@@ -91,3 +144,4 @@ def connect_permission(*_args):
 
 
 gui_hooks.reviewer_did_show_question.append(connect_permission)
+gui_hooks.profile_will_close.append(clear_session_consent)
