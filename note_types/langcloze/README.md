@@ -31,8 +31,14 @@ individual reveal and the Show Hint button retain their existing behavior,
 and fully revealed words return to their natural spacing. The active
 yellow underline remains continuous. Dot color adapts to light/dark mode.
 
-This is a Langcloze-only presentation change. Rotation, rating weighting,
-exclusions and review scheduling are not changed. Normal text can reflow
+The same letter-dot appearance is used by existing progressive vocabulary
+and speaking masks through the shared card stylesheet. These cards keep
+their existing hint and concealment logic; no script or template changes
+are needed for their visual update. Whole-region audio/image concealment
+and ordinary type-in cloze prompts are not affected.
+
+Langcloze rotation, rating weighting, exclusions and review scheduling
+are not changed. Normal text can reflow
 when hidden letters turn back into natural glyph widths. Mermaid HTML
 labels keep their measured glyph widths and word spacing to avoid expanding
 fixed graph nodes; SVG labels continue to use non-answer dot glyphs,

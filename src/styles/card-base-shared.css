@@ -53,6 +53,57 @@ lifecycle:
   --shared-night-muted: #b0bec5;
 }
 
+/* Progressive vocabulary and speaking cards already render one span per
+ * hidden letter. Keep their existing DOM/reveal behavior and replace only
+ * the visual mask. Langcloze retains its own version-gated renderer styles
+ * so mixed-media sync cannot break its concealment guard. */
+:root {
+  --shared-letter-dot-color: #737781;
+}
+.nightMode, .night_mode, .night-mode, .nightmode {
+  --shared-letter-dot-color: #a9adb5;
+}
+span.blurred-rest:not([data-langcloze-front] *) {
+  display: inline-block;
+  position: relative;
+  width: .50em;
+  text-align: center;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0 transparent;
+  text-shadow: none;
+  filter: none;
+  transition: none;
+  user-select: none;
+  cursor: pointer;
+}
+span.blurred-rest:not([data-langcloze-front] *)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  width: .16em;
+  height: .16em;
+  border-radius: 50%;
+  background: var(--shared-letter-dot-color);
+  pointer-events: none;
+}
+/* Real whitespace separates words; do not insert gaps between fragments of
+ * one word split by inline formatting. Restore ordinary spacing after reveal.
+ * Exclude Langcloze: Mermaid label dimensions are measured before masking. */
+[data-gv-pronunciation-conceal]:not([data-langcloze-front] *):has(span.blurred-rest),
+.sa2-expression-text:not([data-langcloze-front] *):has(span.blurred-rest),
+.clozed-content #cloze:not([data-langcloze-front] *):has(span.blurred-rest) {
+  word-spacing: .40em;
+}
+@media (forced-colors: active) {
+  span.blurred-rest:not([data-langcloze-front] *) {
+    forced-color-adjust: none;
+    --shared-letter-dot-color: CanvasText;
+  }
+}
+
 /* Base card responsive styles */
 .card {
   font-size: 20px;
