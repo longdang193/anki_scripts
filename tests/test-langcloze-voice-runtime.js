@@ -35,11 +35,13 @@ function fixture(a,days=40,q="((c1::Frage bleibt))") {
 const a="Wir könnten doch im ((c1::Gar<b>ten</b> gemein<i>sam</i> grillen::Tipp)). [(Lautschrift)]";
 const base="https://langcloze-voice.test";
 const fakeWorker=String.raw`
-let attempt=0, chunks=0;
+let attempt=0, chunks=0, sessionId=0;
 self.onmessage=({data:m})=>{
   if(m.type==="init")self.postMessage({id:m.id,type:"ready"});
-  else if(m.type==="start"){attempt++;chunks=0;self.postMessage({id:m.id,type:"started"});}
-  else if(m.type==="audio"){chunks++;self.postMessage({type:"partial", transcript:"Wir könnten doch im Garten gemeinsam grillen"});}
+  else if(m.type==="start"){attempt++;chunks=0;sessionId=m.id;self.postMessage({id:m.id,type:"started"});}
+  else if(m.type==="audio"){chunks++;
+    self.postMessage({id:sessionId,type:"partial", transcript:chunks===1?"Wir könnten":"Wir könnten doch im Garten gemeinsam grillen"});
+    self.postMessage({id:sessionId-1,type:"partial", transcript:"STALE TRANSCRIPT"});}
   else if(m.type==="stop"){
     if(!chunks){self.postMessage({type:"error",message:"No microphone samples"});return;}
     const transcripts=["Wir könnten doch im Garten alleine grillen","Wir könnten doch im Garten grillen","Wir könnten doch im Garten gemeinsam grillen"];
@@ -50,7 +52,7 @@ self.onmessage=({data:m})=>{
 const browser=await chromium.launch({args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required"]});
 const context=await browser.newContext({...devices["Pixel 7"],permissions:["microphone"]});
 const modelRequests=[];
-let html=fixture(a), missing=false, omitModule=false, delayAssets=false;
+let html=fixture(a), missing=false, omitModule=false, delayAssets=false, assetFailure=null, silent=false;
 await context.addInitScript(()=>{
   window.fakeMicStreams=[];
   window.permissionDelay=0;
@@ -61,6 +63,7 @@ await context.addInitScript(()=>{
     && document.querySelector("[data-langcloze-record]")?.textContent==="Stop" ? 500 : ms, ...args);
   const request=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia=async (...args)=>{
+    if (window.micFailure) throw new DOMException('private microphone detail',window.micFailure);
     const delay=permissionDelay;
     const stream=await request(...args);fakeMicStreams.push(stream);
     if(delay) await new Promise(resolve=>setTimeout(resolve,delay));
@@ -74,7 +77,9 @@ await context.route(base+"/**",async route=>{
     modelRequests.push(p);
     if(delayAssets) await new Promise(resolve=>setTimeout(resolve,1500));
     if(missing && p.endsWith(".gz"))return route.fulfill({status:404}).catch(()=>{});
-    const body=p.endsWith("Worker.js")?fakeWorker:p.endsWith(".gz")?gzipSync(Buffer.from("fixture")):Buffer.from("wasm");
+    if(assetFailure === "fetch" && p.endsWith(".tzf.gz")) return route.abort("failed").catch(()=>{});
+    if(assetFailure === "decode" && p.endsWith(".tzf.gz")) return route.fulfill({body:"not gzip"}).catch(()=>{});
+    const body=p.endsWith("Worker.js")?(silent?fakeWorker.replace("transcript:transcripts[Math.min(attempt-1,2)]","transcript:\"\""):fakeWorker):p.endsWith(".gz")?gzipSync(Buffer.from("fixture")):Buffer.from("wasm");
     return route.fulfill({contentType:p.endsWith(".js")?"text/javascript":"application/octet-stream",body}).catch(()=>{});
   }
   if(omitModule && p==="/_langclozeVoiceReveal.js")return route.fulfill({status:404});
@@ -96,14 +101,17 @@ try {
   const attempt=async(expected,prior)=>{
     await record().click();
     await waitButton("Stop");
-    assert.equal(await status().textContent(),"Read the entire answer phrase, including visible words.");
-    await page.waitForTimeout(500);
-    // Fake worker sends an accurate partial every chunk; nothing is revealed.
+    await page.waitForFunction(()=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes("Heard (live): Wir könnten doch im Garten gemeinsam grillen"));
+    await page.waitForTimeout(200);
+    assert.match(await status().textContent(), /Heard \(live\): Wir k.nnten doch im Garten gemeinsam grillen/);
+    assert(!((await status().textContent()).includes("STALE TRANSCRIPT")));
+    // Fake worker sends an accurate partial; it is displayed but nothing is revealed.
     assert.equal(await aHidden(),prior);
     await record().click();
     await waitButton("Record");
     await trackStopped();
     assert.equal(await aHidden(),expected);
+    assert(!((await status().textContent()).includes("Heard (live):")), "final replaces the preliminary hypothesis");
   };
 
   await setCard(fixture(a));
@@ -115,9 +123,11 @@ try {
   const rating=await page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
   await attempt("gemeinsam","Gartengemeinsamgrillen");
   assert.match(await status().textContent(),/2 word\(s\) revealed/);
+  assert.match(await status().textContent(),/Heard:/);
   assert.equal(await qHidden(),initialQ);
   await attempt("gemeinsam","gemeinsam");
   assert.match(await status().textContent(),/No new words matched/);
+  assert.match(await status().textContent(),/Heard:/);
   await attempt("","gemeinsam");
   assert.match(await status().textContent(),/All answer words visible/);
   assert.equal(await qHidden(),initialQ);
@@ -154,6 +164,35 @@ try {
   await trackStopped();
   assert.equal(await aHidden(),"Gartengemeinsamgrillen");
   missing=false;
+
+  // Generic device and local media failures now say which startup stage failed.
+  for (const [failure,expected] of [
+    ["fetch","Could not read local speech assets"],
+    ["decode","Speech model could not be decoded"],
+    ["mic","Microphone could not start"],
+  ]) {
+    assetFailure = failure === "mic" ? null : failure;
+    await setCard(fixture(a));
+    await record().waitFor({state:"visible"});
+    if (failure === "mic") await page.evaluate(()=>{window.micFailure="NotReadableError";});
+    await record().click();
+    await page.waitForFunction(text=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes(text),expected);
+    await trackStopped();
+    assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+    assert.equal(await record().textContent(),"Record");
+  }
+  assetFailure=null;
+
+  silent=true;
+  await setCard(fixture(a));
+  await startRecording();
+  await page.waitForTimeout(500);
+  await record().click();
+  await waitButton("Record");
+  await trackStopped();
+  assert.match(await status().textContent(),/No speech detected/);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  silent=false;
 
   // Cancel during loading; late permission or fetch completion cannot reveal.
   delayAssets=true;

@@ -1,10 +1,11 @@
 /* Adapted from dkaraush/tinyasr web/index.html, pinned revision
  * c2e03f26442ab2e4b9e14c3919a85eede2f86d84 (Apache-2.0).
  * Modified for Langcloze: single-thread, German-only, one model, bounded live
- * session, no partial transcripts or file recognition. See third-party notices.
+ * session, live transcript preview, no file recognition. See third-party notices.
  * https://github.com/dkaraush/tinyasr/blob/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/index.html
  */
-let x, memory, model = 0, session = 0, words = [], samples = 0;
+let x, memory, model = 0, session = 0, words = [], openWords = [], tail = [], samples = 0;
+let sessionId = 0, lastPreview = "";
 const MAX_SAMPLES = 16000 * 60;
 const mem = () => new Uint8Array(memory.buffer);
 const decoder = new TextDecoder(), encoder = new TextEncoder();
@@ -49,12 +50,31 @@ function consume(pointer) {
   const events = JSON.parse(readString(pointer));
   if (!Array.isArray(events)) throw Error("Invalid speech engine event");
   for (const event of events) {
-    // Committed words may be replaced by the final full-context pass.
-    // Never use open/partial hypotheses and never send them to the card.
-    if (event.type === "commit") words.push(...event.words);
-    else if (event.type === "replace") words = event.words.slice();
+    // Match the upstream streaming display: commits replace open hypotheses;
+    // a final full-context pass can also replace committed words.
+    if (event.type === "commit" || event.type === "replace") {
+      if (event.type === "commit") words.push(...event.words);
+      else words = event.words.slice();
+      openWords = []; tail = [];
+    } else if (event.type === "partial") {
+      openWords = Array.isArray(event.open) ? event.open : [];
+      tail = Array.isArray(event.tail) ? event.tail : [];
+    }
   }
   if (words.length > 1024) throw Error("Transcription too long");
+}
+function renderWords(list) {
+  return list.map((word, i) => (i && !word.join ? " " : "") + word.text).join("");
+}
+function preview() {
+  const list = [...words, ...openWords, ...tail];
+  // Preview is advisory. Malformed or oversized hypotheses must not prevent
+  // final recognition; do not send unchanged text on every audio chunk.
+  if (list.length > 1024 || list.some(word => typeof word?.text !== "string")) return;
+  const transcript = renderWords(list);
+  if (transcript === lastPreview) return;
+  lastPreview = transcript;
+  self.postMessage({ id: sessionId, type: "partial", transcript });
 }
 function push(chunk) {
   if (!session || !(chunk instanceof Float32Array) || chunk.length > 16384 ||
@@ -66,11 +86,13 @@ function push(chunk) {
   try {
     new Float32Array(memory.buffer, pointer, chunk.length).set(chunk);
     consume(x.tinyasr_session_push(session, pointer, chunk.length));
+    preview();
   } finally { x.tinyasr_dealloc(pointer, bytes); }
 }
 function dropSession() {
   if (session) x.tinyasr_session_free(session);
-  session = 0; words = []; samples = 0;
+  session = 0; words = []; openWords = []; tail = []; samples = 0;
+  sessionId = 0; lastPreview = "";
 }
 
 self.onmessage = ({ data: m }) => {
@@ -87,6 +109,7 @@ self.onmessage = ({ data: m }) => {
       samples = 0;
       words = [];
       session = createSession();
+      sessionId = m.id;
       self.postMessage({ id: m.id, type: "started" });
     } else if (m.type === "audio" && session) {
       push(m.chunk);
@@ -95,7 +118,7 @@ self.onmessage = ({ data: m }) => {
       try {
         consume(x.tinyasr_session_finish(session));
         if (words.some(word => typeof word?.text !== "string")) throw Error("Invalid recognized words");
-        transcript = words.map((word, i) => (i && !word.join ? " " : "") + word.text).join("");
+        transcript = renderWords(words);
       } finally { dropSession(); }
       self.postMessage({ id: m.id, type: "final", transcript });
     } else {
