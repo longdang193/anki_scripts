@@ -68,6 +68,7 @@ function collectProgressiveText(container) {
   const textSegments = [];
   const tooltips = [];
   const wordBoundaryOffsets = new Set();
+  const pronunciationBoundaryOffsets = new Set();
   let text = "";
   let tooltipIndex = 0;
 
@@ -100,13 +101,16 @@ function collectProgressiveText(container) {
     }
 
     const hasBlockBoundary = BLOCK_BOUNDARY_TAGS.has(tagName);
+    const hasPronunciationBoundary = node.hasAttribute("data-pronunciation-field");
     if (hasBlockBoundary) wordBoundaryOffsets.add(text.length);
+    if (hasPronunciationBoundary) pronunciationBoundaryOffsets.add(text.length);
     Array.from(node.childNodes).forEach(visit);
     if (hasBlockBoundary) wordBoundaryOffsets.add(text.length);
+    if (hasPronunciationBoundary) pronunciationBoundaryOffsets.add(text.length);
   }
 
   Array.from(container.childNodes).forEach(visit);
-  return { text, textSegments, wordBoundaryOffsets, tooltips };
+  return { text, textSegments, wordBoundaryOffsets, pronunciationBoundaryOffsets, tooltips };
 }
 
 // Only whitespace within one flow of text can separate two masked words.
@@ -239,6 +243,7 @@ export function buildHintRevealTokens(text, hideTokens, wordBoundaryOffsets = ne
 
 const PRONUNCIATION_READY = "data-gv-pronunciation-ready";
 const MASKED_PRONUNCIATION_SOURCE = ".blurred-rest, .blurred, .concealed-char:not(.revealed-char)";
+const HIDDEN_PRONUNCIATION_SOURCE = "[hidden], [aria-hidden=true], [inert], .gv-hidden, .tf-matching-hidden, .cloze-anything-unit--hidden";
 const PRONUNCIATION_WORD = /^[\p{L}\p{M}]+(?:[-'’][\p{L}\p{M}]+)*$/u;
 const PRONUNCIATION_WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u;
 
@@ -246,11 +251,12 @@ const PRONUNCIATION_WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u;
 // word ends a matched multi-word hide target, all words of that occurrence
 // must be visible. Never guess across markup blocks, punctuation, or a marker
 // embedded in a word. An ambiguous annotation keeps the field-wide CSS guard.
-function pronunciationScope(tooltip, { text, wordBoundaryOffsets }, ranges) {
+function pronunciationScope(tooltip, { text, wordBoundaryOffsets, pronunciationBoundaryOffsets }, ranges) {
+  const isBoundary = offset => wordBoundaryOffsets.has(offset) || pronunciationBoundaryOffsets.has(offset);
   let end = tooltip.start;
   while (end > 0 && /[^\S\r\n]/u.test(text[end - 1])) end--;
   let wordStart = end;
-  while (wordStart > 0 && !wordBoundaryOffsets.has(wordStart) && !/\s/u.test(text[wordStart - 1])) wordStart--;
+  while (wordStart > 0 && !isBoundary(wordStart) && !/\s/u.test(text[wordStart - 1])) wordStart--;
   // Match just the nearest token, not an unbounded suffix regex over the field.
   if (!PRONUNCIATION_WORD.test(text.slice(wordStart, end)) ||
       PRONUNCIATION_WORD_CHAR.test(text.slice(tooltip.end))) return null;
@@ -259,7 +265,7 @@ function pronunciationScope(tooltip, { text, wordBoundaryOffsets }, ranges) {
   if (matchedRange && (matchedRange.start > wordStart || matchedRange.end !== end)) return null;
   const start = matchedRange?.start ?? wordStart;
   for (let offset = start + 1; offset <= tooltip.start; offset++) {
-    if (wordBoundaryOffsets.has(offset)) return null;
+    if (isBoundary(offset)) return null;
   }
   if (/[\r\n]/.test(text.slice(start, tooltip.start))) return null;
 
@@ -271,6 +277,19 @@ function pronunciationScope(tooltip, { text, wordBoundaryOffsets }, ranges) {
   if (pronunciationWords > 1 && (!matchedRange ||
       text.slice(start, end).split(/\s+/).length !== pronunciationWords)) return null;
   return { start, end };
+}
+
+// A hidden source is not proof of a visibly revealed word. Check this only
+// inside the field so a temporarily staged adaptive reviewer root can still
+// initialize without a delayed second pass. No layout measurement is needed.
+function hasHiddenPronunciationSource(piece, container, inspectStyle = false) {
+  const element = piece.nodeType === Node.TEXT_NODE ? piece.parentElement : piece;
+  for (let node = element; node && container.contains(node); node = node.parentElement) {
+    const style = inspectStyle ? node.ownerDocument.defaultView.getComputedStyle(node) : node.style;
+    if (node.matches(HIDDEN_PRONUNCIATION_SOURCE) || style.display === "none" ||
+        style.visibility === "hidden" || style.visibility === "collapse") return true;
+  }
+  return false;
 }
 
 // Build associations only for fields with pronunciation markup. The renderer
@@ -297,14 +316,19 @@ function initPronunciationScope(container, hideTokens) {
       const wrapper = segment.node.parentElement?.closest(".exp-word, .hint-reveal-concealed");
       pieces.add(wrapper && container.contains(wrapper) ? wrapper : segment.node);
     }
-    if (pieces.size) associations.push({ node: tooltip.node, pieces: Array.from(pieces) });
+    const sources = Array.from(pieces);
+    // Check CSS visibility once at mount; hints inspect only related masks
+    // and explicit hidden state, without forcing repeated style/layout reads.
+    if (sources.length && !sources.some(piece => hasHiddenPronunciationSource(piece, container, true))) {
+      associations.push({ node: tooltip.node, pieces: sources });
+    }
   }
   if (!associations.length) return null;
 
   function update() {
     for (const { node, pieces } of associations) {
       const visible = container.contains(node) && pieces.every(piece => {
-        if (!container.contains(piece)) return false;
+        if (!container.contains(piece) || hasHiddenPronunciationSource(piece, container)) return false;
         if (piece.nodeType === Node.TEXT_NODE) {
           return !piece.parentElement?.closest(MASKED_PRONUNCIATION_SOURCE);
         }

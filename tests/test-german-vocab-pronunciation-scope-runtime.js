@@ -92,7 +92,7 @@ try {
     await openTooltip('.gv-meaning-context');
     assert.equal(await dot('.gv-meaning-context').getAttribute(readyAttr),null,"back needs no exemption");
 
-    const fixture=`<div id="context" data-gv-pronunciation-conceal>
+    const fixture=`<style>.custom-hide{display:none}</style><div id="context" data-gv-pronunciation-conceal>
       <span id="first">auf<b>machen</b> [(auf\u00b7ma\u00b7chen)]</span>
       <span id="second">auf<i>machen</i> [(auf\u00b7ma\u00b7chen)]</span>
       <span id="phrase"><span id="phraseFirst">gro\u00dfe</span> <b id="phraseLast">Pr\u00fcfung</b> [(groh-se pruef-ung)]</span>
@@ -102,6 +102,10 @@ try {
       <span id="multi">Gastgeber [(not one word)]</span>
       <div>Wort </div><div id="block">[(annotation)]</div>
       <span id="embedded">foo[(bad)]bar</span>
+      <span id="hiddenSource"><span hidden>Gastgeber</span> [(other)]</span>
+      <span id="inlineHidden"><span style="display:none">Gastgeber</span> [(other)]</span>
+      <span id="cssHidden"><span class="custom-hide">Gastgeber</span> [(other)]</span>
+      <span id="separateFields"><span data-pronunciation-field>Gastgeber</span> <span data-pronunciation-field>[(other)]</span></span>
     </div><button id="hint" type="button">Show Hint</button>`;
     const boot = (mode,targets,exclude=[]) => `<script type="module">
       import {wrapPronunciations} from './_pronunciationTooltips.js';
@@ -113,10 +117,10 @@ try {
     async function renderFixture(markup,mode,targets,exclude=[]) {
       html=htmlFor(cssLinks+markup+boot(mode,targets,exclude),Boolean(options.hasTouch));
       await page.goto(origin);
-      await page.locator('body[data-ready]').waitFor();
+      await page.locator('body[data-ready]').waitFor({state:'attached'});
     }
     await renderFixture(fixture,'progressive',['aufmachen','gro\u00dfe Pr\u00fcfung','au\u00dfer Zweifel'],['zweifel']);
-    for (const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded']) {
+    for (const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#separateFields']) {
       await assertVisible(selector,false);
     }
     await openTooltip('#visible');
@@ -136,7 +140,7 @@ try {
     await assertVisible('#phrase');
     await revealDirect('#excludedFirst');
     await assertVisible('#excluded');
-    for (const selector of ['#ambiguous','#multi','#block','#embedded']) {
+    for (const selector of ['#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#separateFields']) {
       await assertVisible(selector,false);
       assert.equal(await dot(selector).getAttribute(readyAttr),null);
     }
@@ -151,7 +155,7 @@ try {
     await assertVisible('#visible');
     for(let n=0;n<20&&await page.locator('#context .blurred-rest').count();n++) await page.locator('#hint').click();
     assert.equal(await page.locator('#context .blurred-rest').count(),0);
-    for(const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#visible']) await assertVisible(selector);
+    for(const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#separateFields','#visible']) await assertVisible(selector);
     await page.evaluate(()=>window.cleanup?.());
     assert.equal(await page.locator("["+readyAttr+"]").count(),0,"cleanup clears opt-in state");
 
@@ -162,6 +166,15 @@ try {
     await page.keyboard.press('8');
     await page.locator('#context .blurred-rest').first().waitFor({state:'detached'});
     for(const selector of ['#hiddenWord','#hiddenPhrase','#unrelated','#unknown']) await assertVisible(selector);
+
+    // The adaptive reverse mount prepares concealed letters in a temporarily
+    // hidden root, then exposes the whole field. A visible-word pronunciation
+    // must not depend on a first hint merely because of that staging.
+    await renderFixture('<section data-gv-adaptive-word hidden>'+showAll+'</section>',
+      'progressive',['aufmachen','gro\u00dfe Pr\u00fcfung']);
+    await page.locator('[data-gv-adaptive-word]').evaluate(el=>el.hidden=false);
+    await assertVisible('#hiddenWord',false);
+    await openTooltip('#unrelated');
 
     // No target WORD-forward contexts remain on CSS whole-region reveal.
     await renderFixture('<div id="context" class="noun hide_context blurred" data-gv-pronunciation-conceal><span id="whole">Gastgeber [(gastgeber)]</span></div>','show-all',[]);
