@@ -203,46 +203,38 @@ html .card {
 }
 
 /* ── Night mode ── */
-.nightMode .play-btn,
-.night_mode .play-btn {
+:is(.nightMode, .night_mode) .play-btn {
   color: var(--shared-night-text);
 }
 
-.nightMode .speed-btn,
-.night_mode .speed-btn {
+:is(.nightMode, .night_mode) .speed-btn {
   background: #2a2a2a;
   border-color: #555;
   color: var(--shared-night-text);
 }
 
-.nightMode .speed-btn:hover,
-.night_mode .speed-btn:hover {
+:is(.nightMode, .night_mode) .speed-btn:hover {
   background: #3a3a3a;
 }
 
-.nightMode .speed-btn.active-speed,
-.night_mode .speed-btn.active-speed {
+:is(.nightMode, .night_mode) .speed-btn.active-speed {
   background: var(--ls-color-active);
   border-color: var(--ls-color-active);
   color: #fff;
 }
 
-.nightMode .switch .slider,
-.night_mode .switch .slider {
+:is(.nightMode, .night_mode) .switch .slider {
   background-color: #555;
 }
 
-.nightMode .time-display,
-.night_mode .time-display {
+:is(.nightMode, .night_mode) .time-display {
   color: var(--shared-night-muted);
 }
 
-.nightMode .instruction,
-.night_mode .instruction {
+:is(.nightMode, .night_mode) .instruction {
   color: var(--shared-night-muted);
 }
 
-.nightMode .translation,
-.night_mode .translation {
+:is(.nightMode, .night_mode) .translation {
   color: var(--shared-night-muted);
 }

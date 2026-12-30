@@ -1,72 +1,45 @@
-.bg_yellow{
+.bg_yellow,
+.nightMode .bg_yellow {
 background-color: #ffff00 !important;
 }
 
-.nightMode .bg_yellow{
-background-color: #ffff00 !important;
-}
-
-.bg_green{
+.bg_green,
+.nightMode .bg_green {
 background-color: #00ff00 !important;
 }
 
-.nightMode .bg_green{
-background-color: #00ff00 !important;
-}
-
-.bg_blue{
+.bg_blue,
+.nightMode .bg_blue {
 background-color: #00ffff !important;
 }
 
-.nightMode .bg_blue{
-background-color: #00ffff !important;
-}
-
-.bg_red{
+.bg_red,
+.nightMode .bg_red {
 background-color: #fd9796 !important;
 }
 
-.nightMode .bg_red{
-background-color: #fd9796 !important;
-}
-
-.fg_green{
+.fg_green,
+.nightMode .fg_green {
 color: #00aa00 !important;
 }
 
-.nightMode .fg_green{
-color: #00aa00 !important;
-}
-
-.fg_blue{
+.fg_blue,
+.nightMode .fg_blue {
 color: #0000ff !important;
 }
 
-.nightMode .fg_blue{
-color: #0000ff !important;
-}
-
-.fg_red{
+.fg_red,
+.nightMode .fg_red {
 color: #ff0000 !important;
 }
 
-.nightMode .fg_red{
-color: #ff0000 !important;
-}
-
-.bold_bigger{
+.bold_bigger,
+.nightMode .bold_bigger {
 font-weight: bold;font-size: 125%;
 }
 
-.nightMode .bold_bigger{
-font-weight: bold;font-size: 125%;
-}
-
-.bold_underlined{
-font-weight: bold; text-decoration: underline;
-}
-
-.nightMode .bold_underlined{
+.bold_underlined,
+.nightMode .bold_underlined {
 font-weight: bold; text-decoration: underline;
 }
 
@@ -78,19 +51,13 @@ font-weight: bold; color: red;
 font-weight: bold; color: #da0000;
 }
 
-.red_box{
+.red_box,
+.nightMode .red_box {
 border:solid; border-color:red; background-color: #ffc5c5; margin-left:40px;
 }
 
-.nightMode .red_box{
-border:solid; border-color:red; background-color: #ffc5c5; margin-left:40px;
-}
-
-.small_and_narrow{
-font-size:80% !important; line-height: 80%;
-}
-
-.nightMode .small_and_narrow{
+.small_and_narrow,
+.nightMode .small_and_narrow {
 font-size:80% !important; line-height: 80%;
 }
 

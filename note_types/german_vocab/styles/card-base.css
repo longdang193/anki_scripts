@@ -189,18 +189,15 @@ a {
 }
 
 /* Package-specific night mode styles */
-.nightMode .gv-card,
-.night_mode .gv-card {
+:is(.nightMode, .night_mode) .gv-card {
   color: var(--shared-night-text);
 }
 
-.nightMode .gv-section-title,
-.night_mode .gv-section-title {
+:is(.nightMode, .night_mode) .gv-section-title {
   color: var(--shared-night-muted);
 }
 
-.nightMode .gv-section,
-.night_mode .gv-section {
+:is(.nightMode, .night_mode) .gv-section {
   color: var(--shared-night-text);
 }
 

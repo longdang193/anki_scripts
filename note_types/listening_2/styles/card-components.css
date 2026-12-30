@@ -50,12 +50,10 @@ lifecycle:
 }
 
 /* ── Night mode ── */
-.nightMode .sentence-group.underlined span.word,
-.night_mode .sentence-group.underlined span.word {
+:is(.nightMode, .night_mode) .sentence-group.underlined span.word {
   text-decoration-color: var(--ls-color-underline, #FFD700);
 }
 
-.nightMode .sentence-group.current-sentence,
-.night_mode .sentence-group.current-sentence {
+:is(.nightMode, .night_mode) .sentence-group.current-sentence {
   border-left-color: var(--ls-color-active, #2196F3);
 }

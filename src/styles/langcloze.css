@@ -35,8 +35,7 @@
   --langcloze-nested-active: #a57400;
   --langcloze-nested-muted: #c7b984;
 }
-.nightMode [data-cloze-profile="langcloze"] .langcloze-nested-field,
-.night_mode [data-cloze-profile="langcloze"] .langcloze-nested-field,
+:is(.nightMode, .night_mode) [data-cloze-profile="langcloze"] .langcloze-nested-field,
 .night-mode [data-cloze-profile="langcloze"] .langcloze-nested-field,
 .nightmode [data-cloze-profile="langcloze"] .langcloze-nested-field {
   --langcloze-nested-active: #f3c629;
@@ -70,13 +69,12 @@
 /* Only active HTML masks use a uniform letter pitch. The slightly
  * wider gap belongs to a whole logical word, even across inline formatting. */
 [data-langcloze-front] {
-  --langcloze-dot-color: #737781;
+  --langcloze-dot-color: var(--shared-letter-dot-color, #737781);
 }
-.nightMode [data-langcloze-front],
-.night_mode [data-langcloze-front],
+:is(.nightMode, .night_mode) [data-langcloze-front],
 .night-mode [data-langcloze-front],
 .nightmode [data-langcloze-front] {
-  --langcloze-dot-color: #a9adb5;
+  --langcloze-dot-color: var(--shared-letter-dot-color, #a9adb5);
 }
 [data-langcloze-front][data-langcloze-mask="dots"] span.blurred-rest {
   display: inline-block;
@@ -132,7 +130,7 @@
   border: none;
   border-radius: 999px;
   padding: 3px 14px;
-  background: rgba(240, 173, 78, .8);
+  background: var(--review-hint-fill, rgba(240, 173, 78, .8));
   color: white;
   font-size: 14px;
   line-height: 1.2;
@@ -140,7 +138,7 @@
   min-width: 44px;
   cursor: pointer;
 }
-.langcloze-hint-button:hover:not(:disabled) { background: rgb(240, 173, 78); }
+.langcloze-hint-button:hover:not(:disabled) { background: var(--review-hint-fill-hover, rgb(240, 173, 78)); }
 .langcloze-hint-button:disabled { opacity: .5; cursor: default; }
 
 /* Keep the hint in the mobile reviewer viewport, even when the prompt scrolls.
@@ -173,8 +171,7 @@
 }
 .langcloze-mermaid-staging { position: absolute; left: -100000px; top: 0; }
 [data-langcloze-back] svg tspan.current-cloze { fill: orangered; }
-.nightMode [data-langcloze-back] svg tspan.current-cloze,
-.night_mode [data-langcloze-back] svg tspan.current-cloze { fill: #ff6b6b; }
+:is(.nightMode, .night_mode) [data-langcloze-back] svg tspan.current-cloze { fill: #ff6b6b; }
 [data-langcloze-front] svg tspan.blurred-rest {
   filter: blur(1.5px);
   pointer-events: all;
@@ -222,8 +219,7 @@
   cursor: pointer;
 }
 .langcloze-record-button[aria-pressed="true"] { border-color: #c33; color: #c33; }
-.nightMode .langcloze-record-button[aria-pressed="true"],
-.night_mode .langcloze-record-button[aria-pressed="true"] { border-color: #ff8c8c; color: #ff8c8c; }
+:is(.nightMode, .night_mode) .langcloze-record-button[aria-pressed="true"] { border-color: #ff8c8c; color: #ff8c8c; }
 .langcloze-record-button:disabled { opacity: .5; cursor: default; }
 [data-langcloze-voice-status] { font-size: .85em; margin-top: .25rem; white-space: pre-line; overflow-wrap: anywhere; }
 
