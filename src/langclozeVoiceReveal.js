@@ -9,13 +9,25 @@ const CANCELLED = "Speech recording cancelled";
 const aborted = () => new DOMException(CANCELLED, "AbortError");
 function requireActive(signal) { if (signal.aborted) throw aborted(); }
 const file = name => new URL(name, import.meta.url);
+// Keep diagnostics actionable without displaying arbitrary engine strings,
+// paths, card text, audio or transcripts.
+function staged(error, stage) {
+  const tagged = new Error(error?.message || "Speech operation failed");
+  tagged.name = error?.name || "Error";
+  tagged.voiceStage = stage;
+  return tagged;
+}
 async function readAsset(name, signal, gzip = false) {
-  const response = await fetch(file(name), { signal });
+  let response;
+  try { response = await fetch(file(name), { signal }); }
+  catch (error) { throw staged(error, "model-fetch"); }
   if (!response.ok) throw Error("Speech assets missing. Install/sync the optional German speech model.");
-  if (!gzip) return response.arrayBuffer();
-  const stream = response.body?.pipeThrough(new DecompressionStream("gzip"));
-  if (!stream) throw Error("This reviewer cannot decompress speech assets.");
-  return new Response(stream).arrayBuffer();
+  try {
+    if (!gzip) return await response.arrayBuffer();
+    const stream = response.body?.pipeThrough(new DecompressionStream("gzip"));
+    if (!stream) throw Error("This reviewer cannot decompress speech assets.");
+    return await new Response(stream).arrayBuffer();
+  } catch (error) { throw staged(error, "model-read"); }
 }
 
 class SpeechEngine {
@@ -93,7 +105,7 @@ async function getEngine(signal) {
     return engine;
   } catch (error) {
     engine?.close(error);
-    throw error;
+    throw staged(error, "engine-init");
   } finally {
     signal.removeEventListener("abort", cancel);
     URL.revokeObjectURL(url);
@@ -163,19 +175,22 @@ async function openMic(attempt, onChunk, onError) {
   const signal = attempt.abort.signal;
   // Create/resume on the user's actual tap, before any model download or
   // permission await. Use the hardware rate, not a forced 16kHz AudioContext.
-  const ctx = new AudioContext();
-  const mic = attempt.mic = { ctx };
+  let mic, stage = "audio-context";
   try {
+    const ctx = new AudioContext();
+    mic = attempt.mic = { ctx };
     const resume = ctx.resume();
     // Permission may take longer than audio-context initialization.
     // Install a rejection handler immediately; await it before listening.
     resume.catch(() => {});
+    stage = "microphone";
     const stream = await navigator.mediaDevices.getUserMedia({ audio: {
       echoCancellation: false, noiseSuppression: false, autoGainControl: false,
       channelCount: 1
     } });
     if (signal.aborted) { stopTracks(stream); throw aborted(); }
     mic.stream = stream;
+    stage = "audio-worklet";
     for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => {
       if (!mic.closed && !signal.aborted) onError(Error("Microphone disconnected"));
     }, { once: true });
@@ -195,13 +210,14 @@ async function openMic(attempt, onChunk, onError) {
     mic.source.connect(mic.node);
     mic.node.connect(mic.sink);
     mic.sink.connect(ctx.destination);
+    stage = "audio-context";
     await resume;
     requireActive(signal);
     if (ctx.state !== "running") throw Error("Microphone audio is not running");
     return mic;
   } catch (error) {
     closeMic(mic);
-    throw error;
+    throw staged(error, stage);
   }
 }
 
@@ -294,6 +310,16 @@ export function initLangclozeVoice(root) {
       message = "Offline speech model missing. Install/sync it, or use Show Hint.";
     } else if (String(error?.message).includes("timed out")) {
       message = "Speech processing timed out. Retry or use Show Hint.";
+    } else {
+      const details = {
+        "microphone": "Microphone could not start. Check app permission and whether another app is recording.",
+        "model-fetch": "Could not read local speech assets. Complete media sync and retry.",
+        "model-read": "Speech model could not be decoded. Verify/sync the model and retry.",
+        "engine-init": "Offline speech engine could not initialize. Retry or use Show Hint.",
+        "audio-worklet": "Microphone audio processor could not start. Try updating your reviewer or use Show Hint.",
+        "audio-context": "Microphone audio could not start. Retry or use Show Hint.",
+      };
+      message = details[error?.voiceStage] || message;
     }
     changePhase("idle", message);
   }
@@ -362,13 +388,25 @@ export function initLangclozeVoice(root) {
       closeMic(a.mic);
       const result = await a.engine.request("stop", "final", {}, [], 90_000);
       if (!continueAttempt(a)) return;
-      const matches = revealSpokenWords(answer, a.original, result.transcript, () => currentAttempt(a));
+      const transcript = typeof result.transcript === "string" ? result.transcript.trim() : "";
+      if (!transcript) {
+        clearAttempt(a, false);
+        changePhase("idle", a.samples
+          ? "No speech detected. Audio was received, but no words were recognized."
+          : "No microphone audio received. Check input permission and device.");
+
+        return;
+      }
+      const matches = revealSpokenWords(answer, a.original, transcript, () => currentAttempt(a));
       if (!continueAttempt(a)) return;
       clearAttempt(a, false);
-      if (!matches) changePhase("idle", "The answer changed or speech could not be matched. Try again.");
-      else if (!matches.revealed) changePhase("idle", "No new words matched. Try the full phrase again or use Show Hint.");
+      // Local, transient feedback for the completed recording, not an answer
+      // or grading signal. textContent prevents any interpreted markup.
+      const heard = "\nHeard: " + transcript;
+      if (!matches) changePhase("idle", "The answer changed or speech could not be matched. Try again." + heard);
+      else if (!matches.revealed) changePhase("idle", "No new words matched. Try the full phrase again or use Show Hint." + heard);
       else changePhase("idle", matches.revealed + " word(s) revealed." +
-        (matches.remaining ? " Read the full phrase again to reveal more." : " All answer words visible."));
+        (matches.remaining ? " Read the full phrase again to reveal more." : " All answer words visible.") + heard);
     } catch (error) { fail(a, error); }
   }
   function cancel() {

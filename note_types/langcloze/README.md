@@ -338,8 +338,10 @@ or card types are required. Answer fields containing diagrams are excluded.
 
 This is optional; the ordinary card works without the speech assets or
 microphone access. The first recording can take a moment to initialize. The
-model stays in memory only within the current reviewer WebView; no recordings,
-transcripts, results or model state are stored in the note or sent anywhere.
+model stays in memory only within the current reviewer WebView. The final
+recognized text appears temporarily after Stop, and clears on a new recording
+or card change. No recordings, transcripts, results or model state are stored
+in the note or sent anywhere.
 Recording stops at 60 seconds, on cancellation, card change or page hiding.
 The speech module never calls native review/rating actions.
 
@@ -357,6 +359,16 @@ The standard Langcloze media deployment includes the optional UI, Worker,
 alignment scripts and third-party license notices, but **does not download the
 model**. Deploy the changed media and setup templates together and sync the
 underscore-prefixed model assets to Android if using the feature there.
+
+**Anki Desktop (Qt 6.8+):** Anki's reviewer does not answer WebView microphone
+permission requests by default. Install the optional, narrowly scoped bridge:
+
+    powershell -ExecutionPolicy Bypass -File tools/install-langcloze-voice-addon.ps1
+
+Restart Anki. On Record, approve the native microphone consent prompt; the
+bridge never grants camera access, remote origins, other card types, or
+automatic permission without consent. On Android, allow microphone access
+for AnkiDroid in the system app permissions and finish media sync.
 Reviews use local media only; no provider, API key, service worker, remote
 request or server setup is needed. The reviewer must provide microphone
 permission and modern AudioWorklet/WebAssembly/Gzip APIs. If unsupported or

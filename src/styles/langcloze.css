@@ -220,4 +220,4 @@
 .nightMode .langcloze-record-button[aria-pressed="true"],
 .night_mode .langcloze-record-button[aria-pressed="true"] { border-color: #ff8c8c; color: #ff8c8c; }
 .langcloze-record-button:disabled { opacity: .5; cursor: default; }
-[data-langcloze-voice-status] { font-size: .85em; margin-top: .25rem; }
+[data-langcloze-voice-status] { font-size: .85em; margin-top: .25rem; white-space: pre-line; overflow-wrap: anywhere; }

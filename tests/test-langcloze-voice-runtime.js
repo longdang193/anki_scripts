@@ -50,7 +50,7 @@ self.onmessage=({data:m})=>{
 const browser=await chromium.launch({args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required"]});
 const context=await browser.newContext({...devices["Pixel 7"],permissions:["microphone"]});
 const modelRequests=[];
-let html=fixture(a), missing=false, omitModule=false, delayAssets=false;
+let html=fixture(a), missing=false, omitModule=false, delayAssets=false, assetFailure=null, silent=false;
 await context.addInitScript(()=>{
   window.fakeMicStreams=[];
   window.permissionDelay=0;
@@ -61,6 +61,7 @@ await context.addInitScript(()=>{
     && document.querySelector("[data-langcloze-record]")?.textContent==="Stop" ? 500 : ms, ...args);
   const request=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia=async (...args)=>{
+    if (window.micFailure) throw new DOMException('private microphone detail',window.micFailure);
     const delay=permissionDelay;
     const stream=await request(...args);fakeMicStreams.push(stream);
     if(delay) await new Promise(resolve=>setTimeout(resolve,delay));
@@ -74,7 +75,9 @@ await context.route(base+"/**",async route=>{
     modelRequests.push(p);
     if(delayAssets) await new Promise(resolve=>setTimeout(resolve,1500));
     if(missing && p.endsWith(".gz"))return route.fulfill({status:404}).catch(()=>{});
-    const body=p.endsWith("Worker.js")?fakeWorker:p.endsWith(".gz")?gzipSync(Buffer.from("fixture")):Buffer.from("wasm");
+    if(assetFailure === "fetch" && p.endsWith(".tzf.gz")) return route.abort("failed").catch(()=>{});
+    if(assetFailure === "decode" && p.endsWith(".tzf.gz")) return route.fulfill({body:"not gzip"}).catch(()=>{});
+    const body=p.endsWith("Worker.js")?(silent?fakeWorker.replace("transcript:transcripts[Math.min(attempt-1,2)]","transcript:\"\""):fakeWorker):p.endsWith(".gz")?gzipSync(Buffer.from("fixture")):Buffer.from("wasm");
     return route.fulfill({contentType:p.endsWith(".js")?"text/javascript":"application/octet-stream",body}).catch(()=>{});
   }
   if(omitModule && p==="/_langclozeVoiceReveal.js")return route.fulfill({status:404});
@@ -115,9 +118,11 @@ try {
   const rating=await page.locator("[data-langcloze-front]").getAttribute("data-langcloze-stage");
   await attempt("gemeinsam","Gartengemeinsamgrillen");
   assert.match(await status().textContent(),/2 word\(s\) revealed/);
+  assert.match(await status().textContent(),/Heard:/);
   assert.equal(await qHidden(),initialQ);
   await attempt("gemeinsam","gemeinsam");
   assert.match(await status().textContent(),/No new words matched/);
+  assert.match(await status().textContent(),/Heard:/);
   await attempt("","gemeinsam");
   assert.match(await status().textContent(),/All answer words visible/);
   assert.equal(await qHidden(),initialQ);
@@ -154,6 +159,35 @@ try {
   await trackStopped();
   assert.equal(await aHidden(),"Gartengemeinsamgrillen");
   missing=false;
+
+  // Generic device and local media failures now say which startup stage failed.
+  for (const [failure,expected] of [
+    ["fetch","Could not read local speech assets"],
+    ["decode","Speech model could not be decoded"],
+    ["mic","Microphone could not start"],
+  ]) {
+    assetFailure = failure === "mic" ? null : failure;
+    await setCard(fixture(a));
+    await record().waitFor({state:"visible"});
+    if (failure === "mic") await page.evaluate(()=>{window.micFailure="NotReadableError";});
+    await record().click();
+    await page.waitForFunction(text=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes(text),expected);
+    await trackStopped();
+    assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+    assert.equal(await record().textContent(),"Record");
+  }
+  assetFailure=null;
+
+  silent=true;
+  await setCard(fixture(a));
+  await startRecording();
+  await page.waitForTimeout(500);
+  await record().click();
+  await waitButton("Record");
+  await trackStopped();
+  assert.match(await status().textContent(),/No speech detected/);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  silent=false;
 
   // Cancel during loading; late permission or fetch completion cannot reveal.
   delayAssets=true;
