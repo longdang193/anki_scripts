@@ -92,7 +92,7 @@ try {
     await openTooltip('.gv-meaning-context');
     assert.equal(await dot('.gv-meaning-context').getAttribute(readyAttr),null,"back needs no exemption");
 
-    const fixture=`<style>.custom-hide{display:none}</style><div id="context" data-gv-pronunciation-conceal>
+    const fixture=`<style>.custom-hide{display:none}.transparent-source{opacity:0}.content-hide{content-visibility:hidden}</style><div id="context" data-gv-pronunciation-conceal>
       <span id="first">auf<b>machen</b> [(auf\u00b7ma\u00b7chen)]</span>
       <span id="second">auf<i>machen</i> [(auf\u00b7ma\u00b7chen)]</span>
       <span id="phrase"><span id="phraseFirst">gro\u00dfe</span> <b id="phraseLast">Pr\u00fcfung</b> [(groh-se pruef-ung)]</span>
@@ -105,6 +105,8 @@ try {
       <span id="hiddenSource"><span hidden>Gastgeber</span> [(other)]</span>
       <span id="inlineHidden"><span style="display:none">Gastgeber</span> [(other)]</span>
       <span id="cssHidden"><span class="custom-hide">Gastgeber</span> [(other)]</span>
+      <span id="opacityHidden"><span class="transparent-source">Gastgeber</span> [(other)]</span>
+      <span id="contentHidden"><span class="content-hide">Gastgeber</span> [(other)]</span>
       <span id="separateFields"><span data-pronunciation-field>Gastgeber</span> <span data-pronunciation-field>[(other)]</span></span>
     </div><button id="hint" type="button">Show Hint</button>`;
     const boot = (mode,targets,exclude=[]) => `<script type="module">
@@ -120,7 +122,7 @@ try {
       await page.locator('body[data-ready]').waitFor({state:'attached'});
     }
     await renderFixture(fixture,'progressive',['aufmachen','gro\u00dfe Pr\u00fcfung','au\u00dfer Zweifel'],['zweifel']);
-    for (const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#separateFields']) {
+    for (const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#opacityHidden','#contentHidden','#separateFields']) {
       await assertVisible(selector,false);
     }
     await openTooltip('#visible');
@@ -140,7 +142,7 @@ try {
     await assertVisible('#phrase');
     await revealDirect('#excludedFirst');
     await assertVisible('#excluded');
-    for (const selector of ['#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#separateFields']) {
+    for (const selector of ['#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#opacityHidden','#contentHidden','#separateFields']) {
       await assertVisible(selector,false);
       assert.equal(await dot(selector).getAttribute(readyAttr),null);
     }
@@ -153,9 +155,17 @@ try {
     await assertVisible('#visible',false);
     await page.locator('body').evaluate(el=>el.classList.remove('blurred'));
     await assertVisible('#visible');
+    // A changed source class is checked at the next hint, without observing or
+    // rescanning the entire document. The associated tooltip stays fail closed.
+    await page.locator('#visible .exp-word').first().evaluate(el=>el.classList.add('transparent-source'));
+    await page.locator('#hint').click();
+    await assertVisible('#visible',false);
+    await page.locator('#visible .exp-word').first().evaluate(el=>el.classList.remove('transparent-source'));
+    await page.locator('#hint').click();
+    await assertVisible('#visible');
     for(let n=0;n<20&&await page.locator('#context .blurred-rest').count();n++) await page.locator('#hint').click();
     assert.equal(await page.locator('#context .blurred-rest').count(),0);
-    for(const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#separateFields','#visible']) await assertVisible(selector);
+    for(const selector of ['#first','#second','#phrase','#excluded','#ambiguous','#multi','#block','#embedded','#hiddenSource','#inlineHidden','#cssHidden','#opacityHidden','#contentHidden','#separateFields','#visible']) await assertVisible(selector);
     await page.evaluate(()=>window.cleanup?.());
     assert.equal(await page.locator("["+readyAttr+"]").count(),0,"cleanup clears opt-in state");
 

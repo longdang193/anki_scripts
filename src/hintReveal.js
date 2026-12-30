@@ -281,13 +281,14 @@ function pronunciationScope(tooltip, { text, wordBoundaryOffsets, pronunciationB
 
 // A hidden source is not proof of a visibly revealed word. Check this only
 // inside the field so a temporarily staged adaptive reviewer root can still
-// initialize without a delayed second pass. No layout measurement is needed.
-function hasHiddenPronunciationSource(piece, container, inspectStyle = false) {
+// initialize without a delayed second pass. No geometry measurement is needed.
+function hasHiddenPronunciationSource(piece, container) {
   const element = piece.nodeType === Node.TEXT_NODE ? piece.parentElement : piece;
   for (let node = element; node && container.contains(node); node = node.parentElement) {
-    const style = inspectStyle ? node.ownerDocument.defaultView.getComputedStyle(node) : node.style;
-    if (node.matches(HIDDEN_PRONUNCIATION_SOURCE) || style.display === "none" ||
-        style.visibility === "hidden" || style.visibility === "collapse") return true;
+    if (node.matches(HIDDEN_PRONUNCIATION_SOURCE)) return true;
+    const style = node.ownerDocument.defaultView.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" ||
+        Number.parseFloat(style.opacity) === 0 || style.contentVisibility === "hidden") return true;
   }
   return false;
 }
@@ -316,24 +317,19 @@ function initPronunciationScope(container, hideTokens) {
       const wrapper = segment.node.parentElement?.closest(".exp-word, .hint-reveal-concealed");
       pieces.add(wrapper && container.contains(wrapper) ? wrapper : segment.node);
     }
-    const sources = Array.from(pieces);
-    // Check CSS visibility once at mount; hints inspect only related masks
-    // and explicit hidden state, without forcing repeated style/layout reads.
-    if (sources.length && !sources.some(piece => hasHiddenPronunciationSource(piece, container, true))) {
-      associations.push({ node: tooltip.node, pieces: sources });
-    }
+    if (pieces.size) associations.push({ node: tooltip.node, pieces: Array.from(pieces) });
   }
   if (!associations.length) return null;
 
   function update() {
     for (const { node, pieces } of associations) {
       const visible = container.contains(node) && pieces.every(piece => {
-        if (!container.contains(piece) || hasHiddenPronunciationSource(piece, container)) return false;
-        if (piece.nodeType === Node.TEXT_NODE) {
-          return !piece.parentElement?.closest(MASKED_PRONUNCIATION_SOURCE);
-        }
-        return !piece.closest(MASKED_PRONUNCIATION_SOURCE) &&
-          !piece.querySelector(MASKED_PRONUNCIATION_SOURCE);
+        if (!container.contains(piece)) return false;
+        const masked = piece.nodeType === Node.TEXT_NODE
+          ? piece.parentElement?.closest(MASKED_PRONUNCIATION_SOURCE)
+          : piece.closest(MASKED_PRONUNCIATION_SOURCE) || piece.querySelector(MASKED_PRONUNCIATION_SOURCE);
+        // Only associated, already-unmasked source pieces need a style check.
+        return !masked && !hasHiddenPronunciationSource(piece, container);
       });
       node.toggleAttribute(PRONUNCIATION_READY, visible);
     }
