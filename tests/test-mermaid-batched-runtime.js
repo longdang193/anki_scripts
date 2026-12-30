@@ -100,9 +100,12 @@ try {
       await page.goto(base);
       await page.waitForFunction(n=>document.querySelectorAll(".mermaid .cloze-anything-input").length===n,count*2);
       await page.evaluate(()=>globalThis.__ankiMermaidRendererState.promise);
-      const frontResult=await page.evaluate(()=>{
+      // Measure render completion before opening the mobile viewer.
+      const renderElapsed = await page.evaluate(()=>performance.now()-measure.start);
+      const openViewer = page.locator(".anki-mermaid-viewer > button");
+      if (await openViewer.count()) await openViewer.click();
+      const frontResult=await page.evaluate(elapsed=>{
         const inputs=[...document.querySelectorAll(".mermaid .cloze-anything-input")];
-        const elapsed=performance.now()-measure.start;
         const metrics={...measure,elapsed};
         return {metrics,indices:inputs.map(e=>Number(e.dataset.clozeInputIndex)),
           geometry:inputs.map(e=>{
@@ -111,7 +114,7 @@ try {
           }),
           labels:[...document.querySelectorAll(".mermaid .nodeLabel")].map(e=>e.textContent),
         };
-      });
+      },renderElapsed);
       assert.equal(new Set(frontResult.indices).size,count*2);
       assert.ok(frontResult.geometry.every(Boolean),"each typed input stays visible inside its shared label");
       assert.ok(frontResult.labels.every(text=>!/(?:Alpha|Beta|ANKI_CLOZE_)/.test(text)),"front must not expose concealed text or synthetic tokens");
