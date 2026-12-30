@@ -34,6 +34,36 @@ const hintReveal = read("src/hintReveal.js");
 assert.match(hintReveal, /document\.querySelector\("#toHideData"\)/,
   "hint reveal must read the canonical listening hide_1 owner");
 
+const germanSpeakingFront = read("note_types/german_vocab/german_vocab_speaking_01_front.html");
+const speakingScript = germanSpeakingFront
+  .match(/<script type="module">([\s\S]*?)<\/script>/)[1]
+  .replace(/^\s*import .*;\s*$/gm, "");
+const speakingWindow = new EventTarget();
+let resizeCalls = 0, hintInits = 0;
+const legacyResize = () => { resizeCalls++; };
+speakingWindow.addEventListener("resize", legacyResize);
+speakingWindow.__gvSpeakingResizeCleanup = () => speakingWindow.removeEventListener("resize", legacyResize);
+const initializeSpeaking = () => vm.runInNewContext(speakingScript, {
+  window: speakingWindow, document: { getElementById() { return {}; } },
+  wrapPronunciations() {}, initHintReveal() { hintInits++; }, initAudioReplay() {},
+});
+// The same Anki reviewer can hot-reload the old front into the new one.
+speakingWindow.dispatchEvent(new Event("resize"));
+assert.equal(resizeCalls, 1, "legacy listener was active before switching templates");
+initializeSpeaking();
+speakingWindow.dispatchEvent(new Event("resize"));
+assert.equal(resizeCalls, 1, "switching templates detaches the previous resize callback");
+assert.ok(!Object.hasOwn(speakingWindow, "__gvSpeakingResizeCleanup"), "new front leaves no cleanup closure");
+// Recover when an intermediate template assigned a closure with a missing
+// reference, then render again without reinstalling a handler.
+speakingWindow.__gvSpeakingResizeCleanup = () => { throw new ReferenceError("positionHintButtonForMobile is not defined"); };
+initializeSpeaking();
+assert.ok(!Object.hasOwn(speakingWindow, "__gvSpeakingResizeCleanup"));
+initializeSpeaking();
+speakingWindow.dispatchEvent(new Event("resize"));
+assert.equal(resizeCalls, 1);
+assert.equal(hintInits, 3, "stale cleanup must not prevent the front initialization");
+
 const germanSpeakingBack = read("note_types/german_vocab/german_vocab_speaking_02_back.html");
 assert.match(germanSpeakingBack, /\{\{#de_1_speaking\}\}/,
   "German speaking back must be enabled by the speaking field");

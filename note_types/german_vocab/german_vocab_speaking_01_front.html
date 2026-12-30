@@ -53,8 +53,13 @@
 
 initAudioReplay({ selector: ".sa2-audio-container", key: "9" });
 
-  window.__gvSpeakingResizeCleanup = () =>
-    window.removeEventListener("resize", positionHintButtonForMobile);
+  // A legacy template may have attached a resize callback in this WebView.
+  // Clear its cleanup even if a partially synced version left it broken.
+  const legacyResizeCleanup = window.__gvSpeakingResizeCleanup;
+  delete window.__gvSpeakingResizeCleanup;
+  try {
+    if (typeof legacyResizeCleanup === "function") legacyResizeCleanup();
+  } catch { /* The shared stylesheet owns positioning now. */ }
 </script>
 
 <!-- Keeps last content visible above the sticky player on mobile -->
