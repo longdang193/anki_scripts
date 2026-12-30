@@ -132,10 +132,7 @@
   // so its surrounding words remain ordinary text. Inactive standalone
   // groups retain the usual "other cloze" styling. Removal-only projection
   // lets Langcloze retain original markup even when tokens cross DOM nodes.
-  function numberedMarkerRemovals(source, current, stripAll = false) {
-    source = String(source);
-    if (!source.includes('INSTART-c')) return [];
-    const { roots } = independentClozes(source, current);
+  function numberedRemovals(roots, current, stripAll) {
     const pending = roots.map(node => ({ node, strip: stripAll }));
     const removals = [];
     while (pending.length) {
@@ -147,6 +144,52 @@
       }
     }
     return removals.sort((a, b) => a.start - b.start);
+  }
+
+  function numberedMarkerRemovals(source, current, stripAll = false) {
+    source = String(source);
+    if (!source.includes('INSTART-c')) return [];
+    return numberedRemovals(independentClozes(source, current).roots, current, stripAll);
+  }
+
+  // Keep the visual tree separate from the projected (non-overlapping) study
+  // ranges. The renderer must never create a second masked occurrence just
+  // to draw a parent's or child's boundary. Coordinates use projected text.
+  function numberedClozeLayout(source, current) {
+    source = String(source);
+    if (!source.includes('INSTART-c')) return { removals: [], boundaries: [] };
+    const { roots } = independentClozes(source, current);
+    const removals = numberedRemovals(roots, current, false);
+    const prefix = [0];
+    for (const {start, end} of removals) prefix.push(prefix.at(-1) + end - start);
+    const projectOffset = offset => {
+      let lo = 0, hi = removals.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (removals[mid].end <= offset) lo = mid + 1;
+        else hi = mid;
+      }
+      return offset - prefix[lo] - Math.max(0, offset - (removals[lo]?.start ?? offset));
+    };
+    const boundaries = [];
+    for (const root of roots) {
+      if (!root.children.length) continue;
+      const pending = [{ node: root, depth: 0, activeAncestor: false }];
+      const first = boundaries.length;
+      let levels = 1;
+      while (pending.length) {
+        const { node, depth, activeAncestor } = pending.pop();
+        const active = !activeAncestor && node.number === current;
+        levels = Math.max(levels, depth + 1);
+        boundaries.push({ start: projectOffset(node.contentStart), end: projectOffset(node.contentEnd),
+          number: node.number, depth, active });
+        for (let i = node.children.length - 1; i >= 0; i--) {
+          pending.push({ node: node.children[i], depth: depth + 1, activeAncestor: activeAncestor || active });
+        }
+      }
+      for (let i = first; i < boundaries.length; i++) boundaries[i].levels = levels;
+    }
+    return { removals, boundaries };
   }
 
   function projectNumberedClozes(source, current) {
@@ -900,6 +943,7 @@
     parseClozeRanges,
     projectNumberedClozes,
     numberedMarkerRemovals,
+    numberedClozeLayout,
     replaceClozeRanges,
     parseCardNumber,
     deriveRevealUnits,

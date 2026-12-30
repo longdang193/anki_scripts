@@ -28,6 +28,31 @@
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
 }
+/* Nested text keeps all authored boundaries, but only the active study
+ * occurrence is concealed. Paint each run with cloned background tracks so
+ * lines do not break across dots, rich inline text or wrapped words. */
+[data-cloze-profile="langcloze"] .langcloze-nested-field {
+  --langcloze-nested-active: #a57400;
+  --langcloze-nested-muted: #c7b984;
+}
+.nightMode [data-cloze-profile="langcloze"] .langcloze-nested-field,
+.night_mode [data-cloze-profile="langcloze"] .langcloze-nested-field,
+.night-mode [data-cloze-profile="langcloze"] .langcloze-nested-field,
+.nightmode [data-cloze-profile="langcloze"] .langcloze-nested-field {
+  --langcloze-nested-active: #f3c629;
+  --langcloze-nested-muted: #887849;
+}
+[data-cloze-profile="langcloze"] span.langcloze-nested-piece {
+  text-decoration: none;
+  line-height: calc(1.6em + var(--langcloze-nested-spacing,0em));
+  padding-bottom: var(--langcloze-nested-padding);
+  background-image: var(--langcloze-nested-image);
+  background-size: var(--langcloze-nested-size);
+  background-repeat: no-repeat;
+  background-position: var(--langcloze-nested-position);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 [data-langcloze-front] .langcloze-word-part {
   display: inline-block;
   max-width: 100%;
@@ -158,6 +183,14 @@
 /* Windows high contrast must not replace transparent text with an
  * opaque system foreground or force the dot background to Canvas. */
 @media (forced-colors: active) {
+  [data-cloze-profile="langcloze"] span.langcloze-nested-piece {
+    /* Preserve painted tracks with system colors, rather than allowing
+     * forced-colors to suppress the gradients entirely. */
+    forced-color-adjust: none;
+    color: CanvasText;
+    --langcloze-nested-active: CanvasText;
+    --langcloze-nested-muted: GrayText;
+  }
   [data-langcloze-front][data-langcloze-mask="dots"] span.blurred-rest {
     forced-color-adjust: none;
     --langcloze-dot-color: CanvasText;

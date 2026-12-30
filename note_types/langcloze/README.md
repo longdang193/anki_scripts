@@ -248,6 +248,15 @@ adaptive selection, exclusion, rating and hint rules apply to the active
 occurrence as before. Nesting the same number within itself counts only
 the outer occurrence; separate same-number siblings remain independent.
 
+On ordinary Langcloze text, a nested group's outer underline is lower and
+its child underlines are stacked above it. The active study occurrence uses
+the brighter line; inactive boundaries remain muted. This works over rich
+text and wrapped lines without adding extra hidden words or hint groups.
+Only nested groups use this layout (up to five visible tracks); unrelated
+flat clozes and diagram labels retain their existing styling. During a
+partial media sync, a previous numbered parser still masks safely with its
+previous single-line display until the updated parser and CSS arrive.
+
 Use a matching number at the end of each nested pair. Further nesting is
 allowed. The content of a numbered marker is literal, including "::"; use
 the existing flat syntax for explicit legacy hints. Old flat markers

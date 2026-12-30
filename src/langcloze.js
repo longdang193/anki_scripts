@@ -204,24 +204,84 @@ function appendContent(target, text, from, to, plan) {
   if (cursor < to) target.append(text.slice(cursor, to));
 }
 
-function renderPlans(text, segments, plans, back) {
-  let planIndex = 0;
+// A numbered tree can have several visible boundaries at the same text
+// position. Paint disjoint runs, not nested mask groups. At most five tracks
+// are painted (the existing five card types); deeper syntax still projects
+// correctly and an active boundary takes priority on the last track.
+const NESTED_TRACKS = 5;
+function nestedDecorationRuns(boundaries) {
+  const events = boundaries.filter(({start,end}) => start < end).flatMap(boundary => [
+    { offset: boundary.start, boundary, delta: 1 }, { offset: boundary.end, boundary, delta: -1 }
+  ]).sort((a,b) => a.offset - b.offset || a.delta - b.delta);
+  const tracks = Array.from({length:NESTED_TRACKS}, () => ({total:0,active:0}));
+  const runs = [];
+  let levels = 1;
+  for (let i=0; i<events.length;) {
+    const offset = events[i].offset;
+    while (i<events.length && events[i].offset===offset) {
+      const {boundary,delta} = events[i++];
+      const track = tracks[Math.min(boundary.depth,NESTED_TRACKS-1)];
+      track.total += delta;
+      if (boundary.active) track.active += delta;
+      if (boundary.depth===0 && delta===1) levels = Math.min(boundary.levels,NESTED_TRACKS);
+    }
+    if (i===events.length || !tracks[0].total) continue;
+    const lines = tracks.map(({total,active},depth) => total ? {depth,active:active>0} : null).filter(Boolean);
+    if (lines.length) runs.push({start:offset,end:events[i].offset,levels,lines});
+  }
+  return runs;
+}
+
+function paintNestedBoundary(piece, decoration) {
+  piece.classList.add("langcloze-nested-piece");
+  const {levels,lines} = decoration;
+  piece.dataset.langclozeTracks = lines.map(line => `${line.depth+1}${line.active?"a":"m"}`).join(" ");
+  piece.style.setProperty("--langcloze-nested-image",lines.map(({active})=> {
+    const color=active?"var(--langcloze-nested-active)":"var(--langcloze-nested-muted)";
+    return `linear-gradient(${color},${color})`;
+  }).join(","));
+  piece.style.setProperty("--langcloze-nested-size",lines.map(({active})=>`100% ${active?2:1.5}px`).join(","));
+  piece.style.setProperty("--langcloze-nested-position",lines.map(({depth})=>`left bottom ${depth*.18}em`).join(","));
+  piece.style.setProperty("--langcloze-nested-padding",`${.10+(levels-1)*.18}em`);
+}
+
+function renderPlans(text, segments, plans, back, decorations = []) {
+  let planIndex = 0, decorationIndex = 0;
   for (const { node, start, end } of segments) {
     while (planIndex < plans.length && plans[planIndex].end <= start) planIndex++;
-    if (planIndex === plans.length || plans[planIndex].start >= end) continue;
+    while (decorationIndex < decorations.length && decorations[decorationIndex].end <= start) decorationIndex++;
+    if ((planIndex === plans.length || plans[planIndex].start >= end) &&
+        (decorationIndex === decorations.length || decorations[decorationIndex].start >= end)) continue;
     const fragment = document.createDocumentFragment();
+    const svg = node.parentElement?.namespaceURI === SVG_NS;
+    const appendPiece = (from,to,plan,decoration) => {
+      if (from>=to) return;
+      if (!plan && !decoration) { fragment.append(text.slice(from,to)); return; }
+      const piece = svg ? document.createElementNS(SVG_NS, "tspan") : document.createElement("span");
+      piece.setAttribute("class", plan?.active ? "current-cloze" : "cloze-anything-other");
+      if (decoration && !svg) paintNestedBoundary(piece,decoration);
+      if (plan) appendContent(piece,text,from,to,plan);
+      else piece.append(text.slice(from,to));
+      fragment.append(piece);
+    };
+    const append = (from,to,plan) => {
+      let cursor=from;
+      while (decorationIndex<decorations.length && decorations[decorationIndex].end<=from) decorationIndex++;
+      for (let i=decorationIndex; i<decorations.length && decorations[i].start<to; i++) {
+        const decoration=decorations[i];
+        const lo=Math.max(from,decoration.start), hi=Math.min(to,decoration.end);
+        appendPiece(cursor,lo,plan);
+        appendPiece(lo,hi,plan,decoration);
+        cursor=hi;
+      }
+      appendPiece(cursor,to,plan);
+    };
     let cursor = start;
     for (let i = planIndex; i < plans.length && plans[i].start < end; i++) {
       const plan = plans[i];
-      if (plan.start > cursor) fragment.append(text.slice(cursor, plan.start));
+      if (plan.start > cursor) append(cursor,plan.start);
       const lo = Math.max(start, plan.contentStart), hi = Math.min(end, plan.contentEnd);
-      if (lo < hi) {
-        const svg = node.parentElement?.namespaceURI === SVG_NS;
-        const piece = svg ? document.createElementNS(SVG_NS, "tspan") : document.createElement("span");
-        piece.setAttribute("class", plan.active ? "current-cloze" : "cloze-anything-other");
-        appendContent(piece, text, lo, hi, plan);
-        fragment.append(piece);
-      }
+      if (lo < hi) append(lo,hi,plan);
       if (!back && plan.active && plan.hint && plan.end > start && plan.end <= end) {
         const hint = document.createElement("span");
         hint.className = "langcloze-explicit-hint";
@@ -230,7 +290,7 @@ function renderPlans(text, segments, plans, back) {
       }
       cursor = Math.min(end, plan.end);
     }
-    if (cursor < end) fragment.append(text.slice(cursor, end));
+    if (cursor < end) append(cursor,end);
     node.replaceWith(fragment);
   }
 }
@@ -245,8 +305,12 @@ function chooseLimited(words,selection) {
 function projectNumberedField(field, parser, current) {
   const collected = collectField(field);
   if (!/INSTART-c[1-9]\d*::/.test(collected.text)) return collected;
-  const removals = parser.numberedMarkerRemovals(collected.text, current);
-  if (!removals.length) return collected;
+  // An older numbered parser still supplies safe projection and masking.
+  // Only the optional stacked-decoration metadata is absent during sync.
+  const layout = parser.numberedClozeLayout?.(collected.text,current);
+  const removals = layout?.removals ?? parser.numberedMarkerRemovals(collected.text,current);
+  const decorations = nestedDecorationRuns(layout?.boundaries ?? []);
+  if (!removals.length) return {...collected, decorations};
   let index = 0;
   for (const { node, start, end } of collected.segments) {
     while (index < removals.length && removals[index].end <= start) index++;
@@ -261,13 +325,18 @@ function projectNumberedField(field, parser, current) {
     parts.push(collected.text.slice(cursor, end));
     node.nodeValue = parts.join("");
   }
-  return collectField(field);
+  return {...collectField(field), decorations};
 }
 
 function renderField(field, parser, current, stage, excludes, back, selection, fieldIndex) {
-  const { text, segments } = projectNumberedField(field, parser, current);
+  const { text, segments, decorations } = projectNumberedField(field, parser, current);
+  if (decorations?.length) {
+    const levels = decorations.reduce((max,run)=>Math.max(max,run.levels),1);
+    field.classList.add("langcloze-nested-field");
+    field.style.setProperty("--langcloze-nested-spacing",`${(levels-1)*.18}em`);
+  }
   const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back, selection, 0, `t${fieldIndex}:${range.start}`));
-  renderPlans(text, segments, plans, back);
+  renderPlans(text, segments, plans, back, decorations);
   return plans.flatMap(plan => plan.groups);
 }
 

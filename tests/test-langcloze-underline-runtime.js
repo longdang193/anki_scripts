@@ -13,12 +13,12 @@ const assets = new Map(Object.entries({
 }).map(([source, destination]) => ["/" + destination, source]));
 const { note_types: models } = JSON.parse(await read("tools/note-type-config.json"));
 const styling = await read("note_types/TF/" + models.tf_obsidian_v2.styling_file);
-const template = execFileSync(process.env.PYTHON || "python", [
-  "tools/setup_note_types.py", "langcloze", "--print-front", "langcloze_reversed_clozeanything1"
-], { encoding: "utf8" });
-function substitute(fields) {
+const templates = new Map([1,2,3].map(n=>[n,execFileSync(process.env.PYTHON || "python", [
+  "tools/setup_note_types.py", "langcloze", "--print-front", "langcloze_reversed_clozeanything"+n
+], { encoding: "utf8" })]));
+function substitute(fields,n=1) {
   const conditional = /{{([#^])(\w+)}}((?:(?!{{[#^]|{{\/)[\s\S])*){{\/\2}}/g;
-  let html = template;
+  let html = templates.get(n);
   while (html.includes("{{/")) {
     const next = html.replace(conditional, (_, mode, name, content) =>
       ((mode === "#") === Boolean(fields[name])) ? content : "");
@@ -78,6 +78,28 @@ async function paintedCoverage(page, boxes) {
     });
   }, { image: shot.toString("base64"), boxes });
 }
+async function stackedPaint(page, boxes, dark, palette=null) {
+  const shot=await page.screenshot({scale:"css",fullPage:true});
+  return page.evaluate(async ({image,boxes,dark,palette})=>{
+    const img=new Image(); img.src="data:image/png;base64,"+image; await img.decode();
+    const canvas=document.createElement("canvas");canvas.width=img.width;canvas.height=img.height;
+    const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0);
+    const pixels=ctx.getImageData(0,0,img.width,img.height).data;
+    const active=palette?.active??(dark?[243,198,41]:[165,116,0]), muted=palette?.muted??(dark?[136,120,73]:[199,185,132]);
+    function matching(x,y,color){const i=4*(y*img.width+x);return color.every((v,k)=>Math.abs(pixels[i+k]-v)<12);}
+    return boxes.map(([x,y,w,h])=>{
+      const left=Math.max(0,Math.ceil(x)+2),right=Math.min(img.width,Math.floor(x+w)-2);
+      const rows={active:[],muted:[]};
+      for(let row=Math.max(0,Math.floor(y+h)-10);row<Math.min(img.height,Math.ceil(y+h)+18);row++){
+        for(const [name,color] of [["active",active],["muted",muted]]){
+          let count=0;for(let col=left;col<right;col++)if(matching(col,row,color))count++;
+          if(count/Math.max(1,right-left)>.7)rows[name].push(row);
+        }
+      }
+      return rows;
+    });
+  },{image:shot.toString("base64"),boxes,dark,palette});
+}
 async function boxes(page, selector, allFragments = false) {
   return page.locator(selector).evaluateAll((nodes, all) => nodes.flatMap(node =>
     [...(all ? node.getClientRects() : [node.getBoundingClientRect()])]
@@ -106,10 +128,10 @@ try {
       return route.fulfill({ contentType: path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/plain",
         body: await read(assets.get(path)) });
     });
-    async function render(days, answer, dark) {
+    async function render(days, answer, dark, n=1) {
       night = dark;
       html = `<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:${days}}} async ankiGetCardReps(){return {success:true,value:0}}};</script>` +
-        substitute({Card:"langcloze_reversed_clozeanything1",Q:"Translate:",A:answer,reversed:"1"});
+        substitute({Card:"langcloze_reversed_clozeanything"+n,Q:"Translate:",A:answer,[n===1?"reversed":"reversed_"+n]:"1"},n);
       await page.goto(base);
       await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor({ state: "visible" });
       if (dark) assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), "rgb(18, 18, 18)", "real shared night mode background");
@@ -199,6 +221,68 @@ try {
     assert.equal(await page.locator("#cloze span.blurred-rest").count(),19);
     assert.ok(await page.locator("#cloze span.blurred-rest").evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node,"::after").backgroundColor==="rgb(115, 119, 129)")));
     if(process.env.LANGCLOZE_DOT_SCREENSHOTS) await page.screenshot({path:process.env.LANGCLOZE_DOT_SCREENSHOTS+"/"+label+"-dot-initial.png",fullPage:true});
+    // Actual nested field: three stacked tracks, including real wrap and rich
+    // inline formatting. The mask remains exactly the active projected range.
+    const nested="Zum Beispiel kann ein Kind mit seinen Großeltern sprechen. So versteht es auch INSTART-<i>c1</i>::seine <b>Geschichten</b> und INSTART-c2::seine INSTART-c3::<b>Fami</b><i>lie</i>::c3-INEND::c2-INEND::c1-INEND besser. ((c1::Unrelated))";
+    for (const n of [1,2,3]) {
+      await render(32,nested,true,n);
+      const pieces=page.locator("#cloze .langcloze-nested-piece");
+      assert.ok(await pieces.count()>3);
+      const labels=await pieces.evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,tracks:node.dataset.langclozeTracks,background:getComputedStyle(node).backgroundImage,position:getComputedStyle(node).backgroundPosition,decoration:getComputedStyle(node).textDecorationLine})));
+      const tracks=[`1${n===1?"a":"m"}`,`2${n===2?"a":"m"}`,`3${n===3?"a":"m"}`];
+      assert.ok(labels.some(item=>item.tracks===tracks[0] && item.text.includes("Geschichten")));
+      assert.ok(labels.some(item=>item.tracks===tracks.slice(0,2).join(" ") && item.text.includes("seine")));
+      assert.ok(labels.some(item=>item.tracks===tracks.join(" ") && item.text.includes("Fami")));
+      assert.ok(labels.every(item=>item.decoration==="none" && item.background.includes("linear-gradient")),label+" paint tracked boundaries");
+      const hidden=(await page.locator("#cloze .blurred-rest").allTextContents()).join("");
+      assert.equal(hidden,["seineGeschichtenseineFamilieUnrelated","seineFamilie","Familie"][n-1]);
+      assert.equal(await page.locator("#cloze .langcloze-nested-piece:has-text('Unrelated')").count(),0);
+      assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+      if(label==="mobile") {
+        const lines=await pieces.evaluateAll(nodes=>new Set(nodes.flatMap(node=>[...node.getClientRects()].filter(r=>r.width>1).map(r=>Math.round(r.y)))).size);
+        assert.ok(lines>=2,"mobile nested group wraps");
+      }
+      if(process.env.LANGCLOZE_DOT_SCREENSHOTS) await page.screenshot({path:process.env.LANGCLOZE_DOT_SCREENSHOTS+"/"+label+"-nested-c"+n+".png",fullPage:true});
+      const before=await page.locator("#cloze .blurred-rest").count();
+      await page.locator("[data-langcloze-hint]").click();
+      assert.ok(await page.locator("#cloze .blurred-rest").count()<before);
+      assert.equal(await pieces.count(),labels.length,"hint retains all nested boundaries");
+    }
+    // Exact user note: outer c2 starts before c3 and continues through besser.
+    const exact="Zum Beispiel kann ein Kind INSTARTc1::mit seinen Großeltern in ihrer Sprache sprechen::INEND. So INSTART-c2::versteht es auch INSTART-c3::ihre Geschichten und die Familie::c3-INEND besser::c2-INEND.";
+    await render(32,exact,true,1);
+    assert.equal(await page.locator(".langcloze-nested-piece.current-cloze").count(),0);
+    assert.ok(await page.locator("#cloze .current-cloze:not(.langcloze-nested-piece)").count());
+    assert.ok(await page.locator("#cloze .current-cloze:not(.langcloze-nested-piece) .blurred-rest").count()>0);
+    for (const n of [2,3]) {
+      const dark=n===3;
+      await render(32,exact,dark,n);
+      const outer=n===2?"1a":"1m",inner=n===2?"1a 2m":"1m 2a";
+      const outerPieces=page.locator(`[data-langcloze-tracks="${outer}"]`);
+      assert.equal((await outerPieces.allTextContents()).join(""),"versteht es auch  besser");
+      const innerPieces=page.locator(`[data-langcloze-tracks="${inner}"]`);
+      assert.equal((await innerPieces.allTextContents()).join(""),"ihre Geschichten und die Familie");
+      assert.equal(await page.locator(".langcloze-nested-piece:has-text('Großeltern')").count(),0);
+      const outerRects=await boxes(page,`[data-langcloze-tracks="${outer}"]`,true);
+      const innerRects=await boxes(page,`[data-langcloze-tracks="${inner}"]`,true);
+      const outerPaint=await stackedPaint(page,outerRects,dark),innerPaint=await stackedPaint(page,innerRects,dark);
+      assert.ok(outerPaint.length && outerPaint.every(rows=>rows[n===2?"active":"muted"].length),`${label} c${n}: lower outer line ${JSON.stringify(outerPaint)}`);
+      assert.ok(innerPaint.length && innerPaint.every(rows=>rows.active.length && rows.muted.length && (n===2?Math.max(...rows.active)>Math.max(...rows.muted):Math.max(...rows.active)<Math.max(...rows.muted))),`${label} c${n}: stacked lines ${JSON.stringify(innerPaint)}`);
+      if(process.env.LANGCLOZE_DOT_SCREENSHOTS) await page.screenshot({path:process.env.LANGCLOZE_DOT_SCREENSHOTS+"/"+label+"-exact-c"+n+".png",fullPage:true});
+    }
+    await page.emulateMedia({forcedColors:"active"});
+    await render(32,exact,false,3);
+    const forced=await page.locator('[data-langcloze-tracks="1m 2a"]').evaluateAll(nodes=>nodes.map(node=>({
+      image:getComputedStyle(node).backgroundImage,adjust:getComputedStyle(node).forcedColorAdjust
+    })));
+    assert.ok(forced.length && forced.every(item=>item.adjust==="none" && (item.image.match(/linear-gradient/g)||[]).length===2),label+" forced colors retains both tracks");
+    const colors=[...forced[0].image.matchAll(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/g)].map(match=>match.slice(1).map(Number));
+    assert.equal(colors.length,4,label+" forced system-color gradients");
+    const forcedPaint=await stackedPaint(page,await boxes(page,'[data-langcloze-tracks="1m 2a"]',true),false,{muted:colors[0],active:colors[2]});
+    assert.ok(forcedPaint.length && forcedPaint.every(rows=>rows.active.length && rows.muted.length && Math.max(...rows.active)<Math.max(...rows.muted)),label+" both forced-color tracks painted "+JSON.stringify(forcedPaint));
+    assert.ok(await page.locator("#cloze .blurred-rest").evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).color==="rgba(0, 0, 0, 0)")));
+    await page.emulateMedia({forcedColors:"none"});
     // Real Mermaid flowchart labels use HTML spans inside foreignObject;
     // SVG-only labels should keep their native decoration and safe glyphs.
     const escape = value => value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -228,6 +312,16 @@ try {
       });
     }));
     assert.ok(labelBounds.length>30 && labelBounds.every(Boolean),label+" all long-label dots remain inside measured foreignObject bounds");
+    // A nested text group in the same field must not change the inherited
+    // line-height or dimensions of unrelated fixed Mermaid label boxes.
+    const diagramOnly='<pre><code class="language-mermaid">'+escape('flowchart TD\n A["Kontext ((c1::digitale Unterrichtsmaterialien sinnvoll nutzen)) bleibt"] --> B["Andere Worte"]')+'</code></pre>';
+    const labelGeometry=()=>page.locator("#cloze .mermaid foreignObject").evaluateAll(nodes=>nodes.map(el=>{
+      const rect=el.getBoundingClientRect();return [rect.width,rect.height,getComputedStyle(el.firstElementChild).lineHeight];
+    }));
+    const ordinaryLabelGeometry=await labelGeometry();
+    await render(32,"INSTART-c1::seine INSTART-c2::Familie::c2-INEND::c1-INEND "+diagramOnly,true);
+    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    assert.deepEqual(await labelGeometry(),ordinaryLabelGeometry,label+" mixed numbered text does not change diagram label geometry");
     const contextBounds=await page.locator("#cloze .mermaid foreignObject").evaluateAll(nodes=>nodes.flatMap(node=>{
       const bounds=node.getBoundingClientRect();
       const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);

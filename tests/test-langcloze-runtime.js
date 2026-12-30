@@ -92,7 +92,7 @@ try {
   let html = "";
   let holdAsset = false;
   let missingModule = false, missingReview = false;
-  let missingCss = false, previousParser = false;
+  let missingCss = false, previousParser = false, previousLayout = false, previousNestedCss = false;
   // Simulate the prior parser's capability surface without requiring Git
   // history (CI may use a shallow checkout). It cannot parse numbered ranges.
   const oldParser = await read("packages/cloze_anything/_cloze_anything_0.5.js") + `
@@ -102,6 +102,8 @@ try {
     window.ClozeAnything.parseClozeRanges = source => parseLegacyRanges(source)
       .filter(range => !String(source).slice(range.start, range.end).startsWith("INSTART-c"));
   `;
+  const oldLayoutParser=await read("packages/cloze_anything/_cloze_anything_0.5.js")+"\ndelete window.ClozeAnything.numberedClozeLayout;";
+  const oldNestedCss=(await read("src/styles/langcloze.css")).replace(/\/\* Nested text keeps[\s\S]*?(?=\[data-langcloze-front\] \.langcloze-word-part)/,"");
   await context.route(base+"/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if(path === "/_langcloze.css" && legacyCss) return route.fulfill({contentType:"text/css",
@@ -118,6 +120,8 @@ try {
     if(path === "/_langclozeFrequencyDe.js") return route.fulfill({status:404});
     if(path === "/_langcloze.js" && missingModule || path === "/_adaptiveReview.js" && missingReview || path === "/_langcloze.css" && missingCss) return route.fulfill({status:404});
     if(previousParser && path === "/_cloze_anything_0.5.js") return route.fulfill({contentType:"text/javascript",body:oldParser});
+    if(previousLayout && path === "/_cloze_anything_0.5.js") return route.fulfill({contentType:"text/javascript",body:oldLayoutParser});
+    if(previousNestedCss && path === "/_langcloze.css") return route.fulfill({contentType:"text/css",body:oldNestedCss});
     if(!assets.has(path)) return route.fulfill({status:404});
     return route.fulfill({contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/plain", body:await read(assets.get(path))});
   });
@@ -214,6 +218,7 @@ try {
     assert.equal(await blurred().count(),0);
     assert.equal((await page.locator("#cloze .current-cloze").allTextContents()).join(""),n===1?"avoid duration-based timers":"duration-based");
     assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
+    assert.equal((await page.locator(`[data-langcloze-tracks="${n===1?"1a 2m":"1m 2a"}"]`).allTextContents()).join(""),"duration-based");
   }
   const five="INSTART-c1::outer INSTART-c2::second INSTART-c3::third INSTART-c4::fourth INSTART-c5::fifth::c5-INEND::c4-INEND::c3-INEND::c2-INEND::c1-INEND";
   for(let n=1;n<=5;n++){
@@ -225,6 +230,18 @@ try {
   assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
   console.log("Numbered nested Langcloze: five card types, stages, markup and backs passed");
 
+  // Partial sync in either order must preserve the safe existing mask. A
+  // previous numbered parser can still project correctly without paint info.
+  previousLayout=true;
+  await mobile(2,32,"unused","",2,{A:nested});
+  assert.equal(await actual(),"durationbased");
+  assert.equal(await page.locator(".langcloze-nested-piece").count(),0);
+  previousLayout=false;
+  previousNestedCss=true;
+  await mobile(2,32,"unused","",2,{A:nested});
+  assert.equal(await actual(),"durationbased");
+  assert.ok(await blurred().evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).color==="rgba(0, 0, 0, 0)" || getComputedStyle(node).filter.includes("blur"))));
+  previousNestedCss=false;
   previousParser=true;
   for (const A of ["INSTART-<i>c1</i>::secret::c1-INEND", '<pre><code class="language-mermaid">flowchart TD; A[INSTART-c1::secret::c1-INEND]</code></pre>']) {
     html=card(1,"unused","front",{A});

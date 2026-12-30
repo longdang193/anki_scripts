@@ -52,10 +52,23 @@ assert.deepEqual(active(crossed,3), []);
 const target = projected(nested,2);
 assert.match(p.renderInputQuestion(target,p.parseClozeOccurrences(target),2,{showBefore:"all",showAfter:"all"},{}),/^avoid <span class="cloze-anything-input-slot">.*<\/span> timers$/);
 assert.equal(p.getAnswerOccurrenceIndexes(mixed,mixed,2).length,2);
+// Decoration coordinates refer to the unchanged projected study text.
+for (const n of [1,2,3]) {
+  const layout=p.numberedClozeLayout(nested,n), projectedText=projected(nested,n);
+  assert.deepEqual(JSON.parse(JSON.stringify(layout.removals)),JSON.parse(JSON.stringify(p.numberedMarkerRemovals(nested,n))));
+  assert.deepEqual(Array.from(layout.boundaries,b=>[b.number,b.depth,b.levels,b.active,p.renderPlainClozeText(projectedText.slice(b.start,b.end))]),
+    [[1,0,2,n===1,"avoid duration-based timers"],[2,1,2,n===2,"duration-based"]]);
+}
+assert.equal(p.numberedClozeLayout(broken,2).boundaries.length,0);
+assert.equal(p.numberedClozeLayout(wrap(1,"single"),1).boundaries.length,0);
+assert.deepEqual(Array.from(p.numberedClozeLayout(wrap(1,"same "+wrap(1,"number")),1).boundaries,b=>b.active),[true,false]);
 // Deeply nested data uses an iterative stack, not recursive descent.
 let depth=8000, opens="", closes="";
 for(let i=1;i<=depth;i++) opens+="INSTART-c"+i+"::";
 for(let i=depth;i>=1;i--) closes+="::c"+i+"-INEND";
 assert.deepEqual(active(opens+"payload"+closes,depth),["payload"]);
 assert.deepEqual(active(opens+"payload"+closes,1),["payload"]);
+const deepLayout=p.numberedClozeLayout(opens+"payload"+closes,depth);
+assert.equal(deepLayout.boundaries.length,depth);
+assert.equal(deepLayout.boundaries.at(-1).active,true);
 console.log("Numbered cloze grammar, projection, legacy compatibility, malformed recovery and deep nesting passed");
