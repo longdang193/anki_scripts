@@ -29,7 +29,7 @@ wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wa
 const origin="https://wave-hint.test";
 const browser=await chromium.launch();
 try {
-  for(const [label, opts] of [["phone", devices["Pixel 7"]], ["narrow landscape", {...devices["Pixel 7"], viewport:{width:640,height:360}, screen:{width:640,height:360}}], ["desktop",{viewport:{width:1280,height:850}}]]) {
+  for(const [label, opts] of [["phone", devices["Pixel 7"]], ["small phone", {...devices["Pixel 7"], viewport:{width:320,height:640}, screen:{width:320,height:640}}], ["narrow landscape", {...devices["Pixel 7"], viewport:{width:640,height:360}, screen:{width:640,height:360}}], ["desktop",{viewport:{width:1280,height:850}}]]) {
     const context=await browser.newContext(opts); const page=await context.newPage();
     let html, activeStyle=modelCss, releaseAudio, requested=false, holdAudio=true;
     let markRequested; const requestStarted=new Promise(r=>markRequested=r);
