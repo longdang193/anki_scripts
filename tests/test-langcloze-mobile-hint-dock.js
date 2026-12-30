@@ -49,24 +49,66 @@ try {
       await page.waitForFunction(()=>{const b=document.querySelector('[data-langcloze-hint], #hint-button'),p=document.querySelector('#playerContainer');if(!b)return false;const r=b.getBoundingClientRect(),target=p?.getBoundingClientRect().top??document.documentElement.clientHeight;return getComputedStyle(b).position==='fixed'&&r.top>=0&&Math.abs(r.bottom-target)<2&&document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===b;},null,{timeout:3500});
       const m=await measure();console.log(label,msg,JSON.stringify(m));assert.ok(m.hit);assert.ok(m.scrollWidth<=m.width+1,"no horizontal viewport overflow");assert.ok(Math.abs(m.playerBottom-m.viewport)<2,"dock must stay in visible reviewer viewport");
     };
+    const assertVoiceDocked=async msg=>{
+      await page.locator("[data-langcloze-record]").waitFor({state:"visible"});
+      await page.locator("[data-langcloze-retry]").waitFor({state:"visible"});
+      const result=await page.evaluate(()=>{
+        const dock=document.querySelector(".langcloze-voice-dock"), hint=document.querySelector("[data-langcloze-hint]");
+        const buttons=[...dock.querySelectorAll("button")], rect=dock.getBoundingClientRect();
+        const hits=buttons.map(b=>{const r=b.getBoundingClientRect();return {
+          left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height,
+          hit:document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===b
+        };});
+        return {position:getComputedStyle(dock).position,top:rect.top,bottom:rect.bottom,
+          right:rect.right,viewport:document.documentElement.clientHeight,width:document.documentElement.clientWidth,
+          hintTop:hint.getBoundingClientRect().top,hintFixed:getComputedStyle(hint).position==="fixed",hits};
+      });
+      console.log(label,msg,"speech dock",JSON.stringify(result));
+      assert.equal(result.position,"fixed");
+      assert.ok(result.top>=-1 && result.bottom<=result.viewport+1);
+      assert.ok(result.width-result.right<24,"dock near right edge");
+      assert.ok(result.hits.every(b=>b.height>=44&&b.hit&&b.left>=0&&b.right<=result.width+1&&b.top>=0&&b.bottom<=result.viewport+1));
+      if(result.hintFixed)assert.ok(result.bottom<=result.hintTop+1,"speech dock is above Show Hint and player");
+      return result;
+    };
+    const testGrowingTranscript=async()=>{
+      const before=await assertVoiceDocked("before transcript");
+      await page.locator("[data-langcloze-voice-status]").evaluate(el=>{
+        el.textContent="Heard (live): "+"Ich lerne deutsche Grammatik und spreche Deutsch. ".repeat(20);
+      });
+      const after=await assertVoiceDocked("long transcript");
+      assert.ok(Math.abs(before.hits[0].bottom-after.hits[0].bottom)<1,"growing transcript cannot shift controls vertically");
+      const size=await page.locator("[data-langcloze-voice-status]").evaluate(el=>({full:el.scrollHeight,visible:el.clientHeight}));
+      assert.ok(size.full>size.visible,"long transcript remains scrollable");
+      // The end of the card can be scrolled clear of all the docks.
+      await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+      const last=await assertVoiceDocked("scrolled with transcript");
+      const contentBottom=await page.locator("#cloze").evaluate(el=>el.getBoundingClientRect().bottom);
+      assert.ok(contentBottom<=last.top+1,"prompt can scroll above speech dock");
+    };
+
     html=card(true);await page.goto(origin);await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor();
     await page.waitForFunction(()=>Boolean(window.currentWaveSurfer));
     await requestStarted;
     console.log(label, "initial", JSON.stringify(await measure()));
     if(label!=="desktop") {
       await assertDocked("before audio decode");
+      await testGrowingTranscript();
       assert.ok(await measure().then(m=>m.full>m.viewport));
       await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await assertDocked("scrolled to bottom");
       assert.ok(await page.evaluate(()=>document.querySelector("#cloze").getBoundingClientRect().bottom<=document.querySelector("[data-langcloze-hint]").getBoundingClientRect().top+1),"last exercise stays above both docked controls");
       const hidden=await page.locator("#cloze .blurred-rest").count();await page.locator("[data-langcloze-hint]").tap();assert.ok(await page.locator("#cloze .blurred-rest").count()<hidden);
       // Resize the same real player without a window/orientation event (e.g. font settings).
-      await page.locator("#playerContainer").evaluate(el=>el.style.paddingTop="35px");await assertDocked("player grew");
-    } else assert.equal((await measure()).position,"static");
+      await page.locator("#playerContainer").evaluate(el=>el.style.paddingTop="35px");await assertDocked("player grew");await assertVoiceDocked("player grew");
+    } else {
+      assert.equal((await measure()).position,"static");
+      await testGrowingTranscript();
+    }
     // The real wave request can finish now; hint layout must not depend on decoding.
     holdAudio=false; if(requested) releaseAudio();
     await page.waitForFunction(()=>window.currentWaveSurfer?.getDuration()>0,{},{timeout:5000});
     if(label!=="desktop") {
-      await assertDocked("audio decoded");
+      await assertDocked("audio decoded");await assertVoiceDocked("audio decoded");
       const play=page.locator("#playPauseButton"), restart=page.locator("#prevMarkButton");
       const playBox=await play.boundingBox(), restartBox=await restart.boundingBox();
       assert.ok(Math.abs(playBox.width-restartBox.width)<1 && Math.abs(playBox.height-restartBox.height)<1,
@@ -81,11 +123,12 @@ try {
       assert.equal(await play.evaluate(el=>getComputedStyle(el,"::before").maskImage),glyph);
       // Simulate reviewer replacement in the same document. No stale dock offset.
       await page.evaluate(()=>{document.querySelector('#playerContainer').remove();document.querySelector('#playerSafetySpacer').remove();});
-      await assertDocked("player removed");
+      await assertDocked("player removed");await assertVoiceDocked("player removed");
       await page.waitForFunction(()=>window.__ankiWaveRegistry.size===0 && !document.documentElement.style.getPropertyValue("--player-height"));
     }
     html=card(false);await page.goto(origin);await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor();
     if(label!=="desktop") await assertDocked("no wave");else assert.equal((await measure()).position,"static");
+    await testGrowingTranscript();
     if(label === "phone") {
       for(const wave of [true,false]) {
         activeStyle="";html=speakingCard(wave);await page.goto(origin);
@@ -103,4 +146,4 @@ try {
     await context.close();
   }
 } finally {await browser.close();}
-console.log("Langcloze mobile hint docks above the actual player and remains tappable");
+console.log("Langcloze speech controls remain visible and tappable above the actual mobile hint/player and on desktop");
