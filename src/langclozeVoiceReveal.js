@@ -39,6 +39,10 @@ class SpeechEngine {
     worker.onmessage = ({ data }) => {
       if (!this.alive) return;
       if (data.type === "error") { this.fail(Error(data.message || "Speech engine error")); return; }
+      if (data.type === "partial") {
+        this.onPartial?.(data);
+        return;
+      }
       const pending = this.pending;
       if (pending && data.id === pending.id && data.type === pending.expected) {
         this.pending = null;
@@ -76,6 +80,7 @@ class SpeechEngine {
     this.worker.terminate();
     if (resident === this) resident = null;
     this.onError = null;
+    this.onPartial = null;
     if (this.pending) {
       clearTimeout(this.pending.timer);
       this.pending.reject(error);
@@ -295,6 +300,7 @@ export function initLangclozeVoice(root) {
     closeMic(a.mic);
     if (a.engine) {
       a.engine.onError = null;
+      a.engine.onPartial = null;
       if (discardEngine) a.engine.close();
     }
   }
@@ -366,11 +372,22 @@ export function initLangclozeVoice(root) {
       });
       const [, engine] = await Promise.all([micTask, engineTask]);
       if (!continueAttempt(a)) return;
-      await engine.request("start", "started", {}, [], 10_000);
+      const started = await engine.request("start", "started", {}, [], 10_000);
       if (!continueAttempt(a)) return;
       clearTimeout(a.duration);
       a.accept = true;
-      changePhase("listening", "Read the entire answer phrase, including visible words.");
+      const listening = "Read the entire answer phrase, including visible words.";
+      changePhase("listening", listening);
+      // The changing hypothesis is feedback only, never input to reveal.
+      // Scope messages to this session and ignore them after Stop/cancel.
+      engine.onPartial = data => {
+        if (phase !== "listening" || data.id !== started.id ||
+            typeof data.transcript !== "string" || !continueAttempt(a)) return;
+        const transcript = data.transcript.trim();
+        if (transcript === a.preview) return;
+        a.preview = transcript;
+        say(listening + (transcript ? "\nHeard (live): " + transcript : ""));
+      };
       // Even if reviewer validity was lost before the deadline, stop()
       // must run for the owning attempt and release its microphone.
       a.duration = setTimeout(() => { if (ownsAttempt(a)) void stop(); }, MAX_DURATION_MS);
@@ -380,7 +397,8 @@ export function initLangclozeVoice(root) {
     const a = attempt;
     if (!a || phase !== "listening" || !continueAttempt(a)) return;
     clearTimeout(a.duration);
-    changePhase("checking", "Checking the completed recording...");
+    changePhase("checking", "Checking the completed recording..." +
+      (a.preview ? "\nHeard (live): " + a.preview : ""));
     try {
       await flush(a.mic);
       if (!continueAttempt(a)) return;

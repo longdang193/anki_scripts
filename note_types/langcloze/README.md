@@ -338,9 +338,10 @@ or card types are required. Answer fields containing diagrams are excluded.
 
 This is optional; the ordinary card works without the speech assets or
 microphone access. The first recording can take a moment to initialize. The
-model stays in memory only within the current reviewer WebView. The final
-recognized text appears temporarily after Stop, and clears on a new recording
-or card change. No recordings, transcripts, results or model state are stored
+model stays in memory only within the current reviewer WebView. A temporary
+**Heard (live)** transcript updates while speaking; it may change as the
+recognizer processes more audio. It does not reveal words until Stop, when
+the final transcript replaces it. Feedback clears on a new recording or card change. No recordings, transcripts, results or model state are stored
 in the note or sent anywhere.
 Recording stops at 60 seconds, on cancellation, card change or page hiding.
 The speech module never calls native review/rating actions.

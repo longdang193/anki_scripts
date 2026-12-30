@@ -35,11 +35,13 @@ function fixture(a,days=40,q="((c1::Frage bleibt))") {
 const a="Wir könnten doch im ((c1::Gar<b>ten</b> gemein<i>sam</i> grillen::Tipp)). [(Lautschrift)]";
 const base="https://langcloze-voice.test";
 const fakeWorker=String.raw`
-let attempt=0, chunks=0;
+let attempt=0, chunks=0, sessionId=0;
 self.onmessage=({data:m})=>{
   if(m.type==="init")self.postMessage({id:m.id,type:"ready"});
-  else if(m.type==="start"){attempt++;chunks=0;self.postMessage({id:m.id,type:"started"});}
-  else if(m.type==="audio"){chunks++;self.postMessage({type:"partial", transcript:"Wir könnten doch im Garten gemeinsam grillen"});}
+  else if(m.type==="start"){attempt++;chunks=0;sessionId=m.id;self.postMessage({id:m.id,type:"started"});}
+  else if(m.type==="audio"){chunks++;
+    self.postMessage({id:sessionId,type:"partial", transcript:chunks===1?"Wir könnten":"Wir könnten doch im Garten gemeinsam grillen"});
+    self.postMessage({id:sessionId-1,type:"partial", transcript:"STALE TRANSCRIPT"});}
   else if(m.type==="stop"){
     if(!chunks){self.postMessage({type:"error",message:"No microphone samples"});return;}
     const transcripts=["Wir könnten doch im Garten alleine grillen","Wir könnten doch im Garten grillen","Wir könnten doch im Garten gemeinsam grillen"];
@@ -99,14 +101,17 @@ try {
   const attempt=async(expected,prior)=>{
     await record().click();
     await waitButton("Stop");
-    assert.equal(await status().textContent(),"Read the entire answer phrase, including visible words.");
-    await page.waitForTimeout(500);
-    // Fake worker sends an accurate partial every chunk; nothing is revealed.
+    await page.waitForFunction(()=>document.querySelector("[data-langcloze-voice-status]")?.textContent.includes("Heard (live): Wir könnten doch im Garten gemeinsam grillen"));
+    await page.waitForTimeout(200);
+    assert.match(await status().textContent(), /Heard \(live\): Wir k.nnten doch im Garten gemeinsam grillen/);
+    assert(!((await status().textContent()).includes("STALE TRANSCRIPT")));
+    // Fake worker sends an accurate partial; it is displayed but nothing is revealed.
     assert.equal(await aHidden(),prior);
     await record().click();
     await waitButton("Record");
     await trackStopped();
     assert.equal(await aHidden(),expected);
+    assert(!((await status().textContent()).includes("Heard (live):")), "final replaces the preliminary hypothesis");
   };
 
   await setCard(fixture(a));
