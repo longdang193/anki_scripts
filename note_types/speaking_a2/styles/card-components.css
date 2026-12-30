@@ -57,7 +57,7 @@ lifecycle:
   box-sizing: border-box;
   border: none;
   border-radius: 999px;
-  background: rgba(240, 173, 78, 0.8);
+  background: var(--review-hint-fill, rgba(240, 173, 78, .8));
   color: #fff;
   font-size: 14px;
   line-height: 1.2;
@@ -68,7 +68,7 @@ lifecycle:
 
 .hint-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: rgba(240, 173, 78, 1);
+  background: var(--review-hint-fill-hover, rgb(240, 173, 78));
 }
 
 .hint-button:disabled {
@@ -84,35 +84,29 @@ lifecycle:
 }
 
 /* Night mode variants */
-.nightMode .blurred-rest,
-.night_mode .blurred-rest {
+:is(.nightMode, .night_mode) .blurred-rest {
   filter: blur(8px);
 }
 
-.nightMode .exp-word,
-.night_mode .exp-word {
-  color: #ffb38a;
+:is(.nightMode, .night_mode) .exp-word {
+  color: var(--shared-color-revealed-night, #ffb38a);
 }
 
-.nightMode .hidden-phrase,
-.night_mode .hidden-phrase {
+:is(.nightMode, .night_mode) .hidden-phrase {
   font-weight: bold;
 }
 
 /* Night mode tooltip styles are handled in _tooltip-shared.css */
 
-.nightMode .hint-button,
-.night_mode .hint-button {
-  background: rgba(240, 173, 78, 0.9);
+:is(.nightMode, .night_mode) .hint-button {
+  background: var(--review-hint-fill-night, rgba(240, 173, 78, .9));
 }
 
-.nightMode .hint-button:hover:not(:disabled),
-.night_mode .hint-button:hover:not(:disabled) {
-  background: rgba(240, 173, 78, 1);
+:is(.nightMode, .night_mode) .hint-button:hover:not(:disabled) {
+  background: var(--review-hint-fill-hover, rgb(240, 173, 78));
 }
 
-.nightMode .sa2-separator,
-.night_mode .sa2-separator {
+:is(.nightMode, .night_mode) .sa2-separator {
   border-top-color: rgba(255, 255, 255, 0.2);
 }
 

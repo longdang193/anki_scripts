@@ -147,48 +147,40 @@ pre {
    ============================================ */
 
 /* Canonical Anki dark-mode hooks: support both `.nightMode` and `.night_mode` */
-body.nightMode .card,
-body.night_mode .card {
+body:is(.nightMode, .night_mode) .card {
   color: #e6e6e6;
   background-color: #1a1a1a;
 }
 
-body.nightMode .tags,
-body.night_mode .tags {
+body:is(.nightMode, .night_mode) .tags {
   color: #e6e6e6;
 }
 
-body.nightMode .current-cloze,
-body.night_mode .current-cloze {
+body:is(.nightMode, .night_mode) .current-cloze {
   color: #ff6b6b;
 }
 
-body.nightMode .cloze,
-body.night_mode .cloze {
+body:is(.nightMode, .night_mode) .cloze {
   text-decoration-color: rgba(255, 204, 0, 0.6);
 }
 
-body.nightMode .card input.ftb,
-body.night_mode .card input.ftb {
+body:is(.nightMode, .night_mode) .card input.ftb {
   background-color: #2a2a2a;
   color: #e6e6e6;
   border-color: #555;
 }
 
-body.nightMode pre,
-body.night_mode pre {
+body:is(.nightMode, .night_mode) pre {
   background-color: #1e1e1e;
   border-left-color: #555;
 }
 
-body.nightMode code,
-body.night_mode code {
+body:is(.nightMode, .night_mode) code {
   background-color: #1e1e1e;
   color: #d4d4d4;
 }
 
-body.nightMode :not(pre) > code,
-body.night_mode :not(pre) > code {
+body:is(.nightMode, .night_mode) :not(pre) > code {
   background-color: #2d2d2d;
   color: #d4d4d4;
 }

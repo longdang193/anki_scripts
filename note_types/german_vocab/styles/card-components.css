@@ -1,3 +1,10 @@
+:root {
+  --gv-gender-der: #001d6c;
+  --gv-gender-die: #c6285d;
+  --gv-gender-das: #673ab7;
+  --gv-gender-plural: #455a64;
+}
+
 .gv-context-link {
   display: none;
 }
@@ -7,10 +14,7 @@
   color: var(--gv-color-accent);
 }
 
-.gv-phonetics {
-  font-size: var(--shared-card-font, 20px);
-}
-
+.gv-phonetics,
 .gv-pronunciation {
   font-size: var(--shared-card-font, 20px);
 }
@@ -50,9 +54,6 @@
 }
 
 .gv-gender-band {
-  --gv-gender-der: #001d6c;
-  --gv-gender-die: #c6285d;
-  --gv-gender-das: #673ab7;
   display: block;
   margin: var(--gv-space-xs) auto 0;
   padding: 0.35rem 1.25rem;
@@ -101,7 +102,7 @@
 }
 
 .gv-gender-band[data-gender*="plural"] {
-  background: #455a64;
+  background: var(--gv-gender-plural);
 }
 
 .gv-basic-form {
@@ -146,19 +147,19 @@
 }
 
 .gv-article-pill[data-article^="der"] {
-  background: #001d6c;
+  background: var(--gv-gender-der);
 }
 
 .gv-article-pill[data-article^="die"] {
-  background: #c6285d;
+  background: var(--gv-gender-die);
 }
 
 .gv-article-pill[data-article^="das"] {
-  background: #673ab7;
+  background: var(--gv-gender-das);
 }
 
 .gv-article-pill[data-article*="pl"] {
-  background: #455a64;
+  background: var(--gv-gender-plural);
 }
 
 .gv-meaning {
@@ -253,7 +254,8 @@
   justify-content: center;
 }
 
-.gv-tag-pill {
+.gv-tag-pill,
+.gv-tag-float {
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 69, 0, 0.15);
@@ -269,11 +271,6 @@
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 69, 0, 0.15);
-  font-size: 0.85em;
-  color: var(--gv-color-accent);
 }
 
 .gv-tag-float[hidden] {
@@ -320,46 +317,39 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
 }
 
-.nightMode .gv-basic-form,
-.night_mode .gv-basic-form {
+:is(.nightMode, .night_mode) .gv-basic-form {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.18);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
 }
 
-.nightMode .gv-basic-form-word,
-.night_mode .gv-basic-form-word {
+:is(.nightMode, .night_mode) .gv-basic-form-word {
   color: #ffffff;
 }
 
-.nightMode .gv-basic-form-note,
-.night_mode .gv-basic-form-note {
+:is(.nightMode, .night_mode) .gv-basic-form-note {
   color: #dfe5ef;
 }
 
-.nightMode .gv-meaning,
-.night_mode .gv-meaning {
+:is(.nightMode, .night_mode) .gv-meaning {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
   color: #f5f5f5;
 }
 
-.nightMode .gv-meaning-text,
-.night_mode .gv-meaning-text {
+:is(.nightMode, .night_mode) .gv-meaning-text {
   color: #8cc0ff;
 }
 
-.nightMode .gv-meaning-translation,
-.night_mode .gv-meaning-translation {
+:is(.nightMode, .night_mode) .gv-meaning-translation {
   color: #d0d0d0;
 }
 
 
-.nightMode .gv-tags .gv-tag-pill,
-.night_mode .gv-tags .gv-tag-pill {
+:is(.nightMode, .night_mode) .gv-tags .gv-tag-pill {
   background: rgba(255, 69, 0, 0.3);
-  color: #ffb38a;
+  color: var(--shared-color-revealed-night, #ffb38a);
 }
 
 /* Conceal/Reveal styles for reversed cards */
@@ -393,7 +383,7 @@
   box-sizing: border-box;
   border: none;
   border-radius: 999px;
-  background: rgba(240, 173, 78, 0.8);
+  background: var(--review-hint-fill, rgba(240, 173, 78, .8));
   color: #fff;
   font-size: 14px;
   line-height: 1.2;
@@ -404,7 +394,7 @@
 .gv-hint-button:hover:not(:disabled),
 .hint-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: rgba(240, 173, 78, 1);
+  background: var(--review-hint-fill-hover, rgb(240, 173, 78));
 }
 
 .gv-hint-button:disabled,
@@ -467,30 +457,25 @@
   }
 }
 
-.nightMode .concealed-char,
-.night_mode .concealed-char {
+:is(.nightMode, .night_mode) .concealed-char {
   background: rgba(255, 128, 0, 0.4);
 }
 
-.nightMode .revealed-char,
-.night_mode .revealed-char {
-  color: #ffb38a;
+:is(.nightMode, .night_mode) .revealed-char {
+  color: var(--shared-color-revealed-night, #ffb38a);
 }
 
-.nightMode .blurred-rest,
-.night_mode .blurred-rest {
+:is(.nightMode, .night_mode) .blurred-rest {
   filter: blur(8px);
 }
 
-.nightMode .exp-word,
-.night_mode .exp-word {
-  color: #ffb38a;
+:is(.nightMode, .night_mode) .exp-word {
+  color: var(--shared-color-revealed-night, #ffb38a);
 }
 
-.nightMode .cloze-hint,
-.night_mode .cloze-hint {
+:is(.nightMode, .night_mode) .cloze-hint {
   background: rgba(240, 173, 78, 0.3);
-  color: #ffb38a;
+  color: var(--shared-color-revealed-night, #ffb38a);
 }
 
 

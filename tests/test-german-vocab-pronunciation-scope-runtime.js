@@ -201,6 +201,37 @@ try {
     assert.ok(await page.locator('#context .blurred-rest').count()>0);
     await assertVisible('#unrelated');
 
+    // Many visible pronunciation annotations share the same enclosing prose.
+    // The visibility pass must read each shared ancestor only once per hint,
+    // and must still notice theme/author-driven visibility changes next time.
+    const count=120;
+    await renderFixture('<style>.theme-hidden{opacity:0}</style><div id="context" data-gv-pronunciation-conceal><div id="shared"><p>'+('Gastgeber [(gastgeber)] '.repeat(count))+'</p></div> <span>Wortschatzwiederholung</span></div><button id="hint">Show Hint</button>',
+      'progressive',['Wortschatzwiederholung']);
+    const measures=await page.evaluate(()=>{
+      const getStyle=window.getComputedStyle, hint=document.querySelector('#hint');
+      const samples=[];
+      try {
+        for(let i=0;i<5;i++) {
+          let reads=0;
+          window.getComputedStyle=function(...args){reads++;return getStyle.apply(this,args);};
+          const start=performance.now();
+          hint.click();
+          samples.push({reads,ms:performance.now()-start});
+        }
+      } finally {window.getComputedStyle=getStyle;}
+      return samples;
+    });
+    const ready=page.locator('#shared ['+readyAttr+']');
+    assert.equal(await ready.count(),count);
+    assert.ok(measures.every(sample=>sample.reads<=count+4),JSON.stringify(measures));
+    console.log('Pronunciation style reads per hint:',JSON.stringify(measures));
+    await page.locator('#shared').evaluate(el=>el.classList.add('theme-hidden'));
+    await page.locator('#hint').click();
+    assert.equal(await ready.count(),0,"visibility changes invalidate the next hint pass");
+    await page.locator('#shared').evaluate(el=>el.classList.remove('theme-hidden'));
+    await page.locator('#hint').click();
+    assert.equal(await ready.count(),count);
+
     if(previousDir) {
       for (const prior of ['/_gv_hintReveal.js','/_gv_card-components.css']) {
         previousAssets=new Set([prior]);

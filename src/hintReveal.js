@@ -282,13 +282,20 @@ function pronunciationScope(tooltip, { text, wordBoundaryOffsets, pronunciationB
 // A hidden source is not proof of a visibly revealed word. Check this only
 // inside the field so a temporarily staged adaptive reviewer root can still
 // initialize without a delayed second pass. No geometry measurement is needed.
-function hasHiddenPronunciationSource(piece, container) {
+function hasHiddenPronunciationSource(piece, container, hiddenStyles) {
   const element = piece.nodeType === Node.TEXT_NODE ? piece.parentElement : piece;
   for (let node = element; node && container.contains(node); node = node.parentElement) {
-    if (node.matches(HIDDEN_PRONUNCIATION_SOURCE)) return true;
-    const style = node.ownerDocument.defaultView.getComputedStyle(node);
-    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" ||
-        Number.parseFloat(style.opacity) === 0 || style.contentVisibility === "hidden") return true;
+    let hidden = hiddenStyles.get(node);
+    if (hidden === undefined) {
+      hidden = node.matches(HIDDEN_PRONUNCIATION_SOURCE);
+      if (!hidden) {
+        const style = node.ownerDocument.defaultView.getComputedStyle(node);
+        hidden = style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" ||
+          Number.parseFloat(style.opacity) === 0 || style.contentVisibility === "hidden";
+      }
+      hiddenStyles.set(node, hidden);
+    }
+    if (hidden) return true;
   }
   return false;
 }
@@ -322,17 +329,20 @@ function initPronunciationScope(container, hideTokens) {
   if (!associations.length) return null;
 
   function update() {
-    for (const { node, pieces } of associations) {
-      const visible = container.contains(node) && pieces.every(piece => {
+    // Read a common ancestor's visibility once in this pass. Commit tooltip
+    // attributes only after the reads, avoiding repeated style invalidation.
+    // Never retain visibility across hints: themes and authored CSS can change.
+    const hiddenStyles = new WeakMap();
+    const visibility = associations.map(({ node, pieces }) =>
+      container.contains(node) && pieces.every(piece => {
         if (!container.contains(piece)) return false;
         const masked = piece.nodeType === Node.TEXT_NODE
           ? piece.parentElement?.closest(MASKED_PRONUNCIATION_SOURCE)
           : piece.closest(MASKED_PRONUNCIATION_SOURCE) || piece.querySelector(MASKED_PRONUNCIATION_SOURCE);
         // Only associated, already-unmasked source pieces need a style check.
-        return !masked && !hasHiddenPronunciationSource(piece, container);
-      });
-      node.toggleAttribute(PRONUNCIATION_READY, visible);
-    }
+        return !masked && !hasHiddenPronunciationSource(piece, container, hiddenStyles);
+      }));
+    associations.forEach(({ node }, index) => node.toggleAttribute(PRONUNCIATION_READY, visibility[index]));
   }
   update();
   return {

@@ -32,7 +32,8 @@ const spoken = {de_1:sentence,en_1:"I learn new expressions to communicate in an
 const tf = {Card:"TF_reversed_clozeanything1",reversed:"1",nodeid:"1234567890123",Q:explanation,A:"INSTART-c1::Ich lerne INSTART-c2::neue Ausdrücke::c2-INEND::c1-INEND, damit ich sicher sprechen kann.<p>Dies ist die nächste Zeile.</p>"};
 const lang = {...tf,Card:"langcloze_reversed_clozeanything1"};
 const fixtures = [
-  ["vocab-forward","german_vocab/german_vocab_card_1_01_front.html",vocab,"german_vocab/styles/model.css",".gv-word-header",".gv-card"],
+  ["vocab-forward","german_vocab/german_vocab_card_1_01_front.html",vocab,"german_vocab/styles/model.css",".gv-word-header",".gv-card","vocab"],
+  ["vocab-adaptive-reverse","german_vocab/german_vocab_card_1_01_front.html",vocab,"german_vocab/styles/model.css","#reverseWord",".gv-card","vocab"],
   ["vocab-reverse","german_vocab/german_vocab_card_2_reversed_01_front.html",vocab,"german_vocab/styles/model.css",".gv-meaning-text",".gv-card"],
   ["vocab-other","german_vocab/german_vocab_other_1_01_front.html",vocab,"german_vocab/styles/model.css","#variant","#variant"],
   ["speaking","speaking_a2/ex_1_front.html",spoken,null,".sa2-expression-text",".sa2-card"],
@@ -77,17 +78,23 @@ try {
     for (const fixture of fixtures) {
       const [name,file,fields,style,selector,box,generated] = fixture;
       for(version of versions) {
-        const card=generated ? execFileSync(process.env.PYTHON || "python",["tools/setup_note_types.py","langcloze","--print-front",fields.Card],{encoding:"utf8"}) : await load("note_types/"+file,version);
+        const card=generated ? execFileSync(process.env.PYTHON || "python",["tools/setup_note_types.py",generated==="vocab"?"vocab_german_v3":"langcloze","--print-front",generated==="vocab"?"WORD":fields.Card],{encoding:"utf8"}) : await load("note_types/"+file,version);
+        const interval=name==="vocab-adaptive-reverse"?60:32;
         const css=style?await load("note_types/"+style,version):"";
-        html='<!doctype html><html class="nightMode" style="font-family:Arial,sans-serif"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style><body class="card nightMode '+(screen==="desktop"?"":"mobile android")+'"><script>globalThis.gvAdaptiveWordDesktop={read:()=>Promise.resolve(32)};globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:32}} async ankiGetCardReps(){return {success:true,value:0}}};</script>'+substitute(card,fields);
+        html='<!doctype html><html class="nightMode" style="font-family:Arial,sans-serif"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style><body class="card nightMode '+(screen==="desktop"?"":"mobile android")+'"><script>globalThis.gvAdaptiveWordDesktop={read:()=>Promise.resolve('+interval+')};globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:'+interval+'}} async ankiGetCardReps(){return {success:true,value:0}}};</script>'+substitute(card,fields);
         await page.goto(origin);
         // Adaptive forward selection is schedule-dependent: explicitly inspect
         // the retained classic branch in the forward fixture.
-        if(name==="vocab-forward") {
+        if (generated==="vocab") {
           await page.locator("[data-gv-adaptive-word]:not([hidden])").waitFor();
         }
         await page.locator(selector).first().waitFor({state:"visible"});
-        if(generated) await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor();
+        if(generated==="langcloze") await page.locator("[data-langcloze-front][data-langcloze-ready]").waitFor();
+        if(name==="vocab-adaptive-reverse") {
+          assert.equal(await page.locator("[data-gv-adaptive-word]").getAttribute("data-direction"),"reverse");
+          assert.ok(await page.locator("#reverseWord .blurred-rest").count()>0,"adaptive WORD masks the leading word");
+          assert.equal(await page.locator("#reverseWord").evaluate(el=>el.nextElementSibling.querySelector("#meaning")!==null),true);
+        }
         await page.evaluate(()=>document.fonts.ready);
         const m=await page.evaluate(({selector,box})=>{
           const el=document.querySelector(selector);
@@ -111,4 +118,4 @@ try {
   }
 } finally { await browser.close(); }
 console.log(JSON.stringify(results));
-console.log("Responsive card typography: 8 card fixtures x 4 viewports passed; readable sizes, compact gutters and no horizontal overflow.");
+console.log("Responsive card typography: 9 card fixtures x 4 viewports passed; readable sizes, compact gutters and no horizontal overflow.");

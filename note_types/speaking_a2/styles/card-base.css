@@ -82,17 +82,14 @@ html .card {
 }
 
 /* Package-specific night mode styles */
-.nightMode .sa2-card,
-.night_mode .sa2-card {
+:is(.nightMode, .night_mode) .sa2-card {
   color: var(--shared-night-text);
 }
 
-.nightMode .sa2-expression-text,
-.night_mode .sa2-expression-text {
+:is(.nightMode, .night_mode) .sa2-expression-text {
   color: var(--shared-night-text);
 }
 
-.nightMode .sa2-meaning-text,
-.night_mode .sa2-meaning-text {
-  color: #ffb38a;
+:is(.nightMode, .night_mode) .sa2-meaning-text {
+  color: var(--shared-color-revealed-night, #ffb38a);
 }

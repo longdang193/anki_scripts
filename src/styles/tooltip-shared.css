@@ -93,20 +93,17 @@ is inconsistent about it.
   background-color: var(--tooltip-dot-bg);
 }
 
-.nightMode .pronunciation-tooltip,
-.night_mode .pronunciation-tooltip {
+:is(.nightMode, .night_mode) .pronunciation-tooltip {
   background-color: var(--tooltip-dot-bg-night);
 }
 
 /* Tooltip uses shared tokens for the bubble; these already work in night mode. */
-.nightMode .pronunciation-tooltip .tooltiptext,
-.night_mode .pronunciation-tooltip .tooltiptext {
+:is(.nightMode, .night_mode) .pronunciation-tooltip .tooltiptext {
   background-color: var(--shared-color-tooltip-bg, #333);
   color: var(--shared-color-tooltip-text, #fff);
 }
 
-.nightMode .pronunciation-tooltip .tooltiptext::after,
-.night_mode .pronunciation-tooltip .tooltiptext::after {
+:is(.nightMode, .night_mode) .pronunciation-tooltip .tooltiptext::after {
   border-color: var(--shared-color-tooltip-bg, #333) transparent transparent transparent;
 }
 
