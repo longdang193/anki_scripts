@@ -8,7 +8,7 @@ import { readReviewContext, resolveReviewStage, validReviewDays } from "./_adapt
 import { createWeightedRotation, desktopRatingContext, isWeightedLangcloze, mobileRatingContext, ratingWordId } from "./_langclozeWeightedRotation.js";
 
 const WAIT_MS = 850;
-const DEFAULT_THRESHOLDS = Object.freeze({ firstCharacter: 14, full: 32 });
+const DEFAULT_THRESHOLDS = Object.freeze({ firstCharacter: 14, full: 31 });
 const normalizedExclusionCache = new WeakMap();
 let warnedInterval = false;
 let langclozeGeneration = 0;
@@ -38,9 +38,14 @@ function readThresholds(root) {
   // Empty, fractional or reversed limits cannot silently change the stage.
   const integer = value => /^(?:0|[1-9][0-9]*)$/.test(value ?? "") && Number.isSafeInteger(Number(value));
   if (integer(first) && integer(full) && Number(first) < Number(full)) {
+    // Older unmarked templates still carry the previous default. Match
+    // setup's migration so either media/template sync order uses day 31.
+    if (first === "14" && full === "32" && root.dataset.langclozeThresholdVersion !== "2") {
+      return DEFAULT_THRESHOLDS;
+    }
     return { firstCharacter: Number(first), full: Number(full) };
   }
-  console.warn("Langcloze: invalid interval thresholds; using 14 and 32 days");
+  console.warn("Langcloze: invalid interval thresholds; using 14 and 31 days");
   return DEFAULT_THRESHOLDS;
 }
 

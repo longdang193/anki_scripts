@@ -50,8 +50,8 @@ numbers and surrounding text remain visible.
 | Review interval | Initial concealment |
 | --- | --- |
 | 0–13 days | 0 eligible words: hide none; 1–2: hide one; 3–5: hide two; 6+: hide three |
-| 14–31 days | Reveal only the first letter of each eligible word |
-| 32+ days | Conceal every eligible word with dots |
+| 14–30 days | Reveal only the first letter of each eligible word |
+| 31+ days | Conceal every eligible word with dots |
 
 Eligible words are Unicode letter words not in "_blur-exclude-words.txt"
 (case-insensitive). The early stage uses **difficulty-ranked rotation**:
@@ -169,17 +169,21 @@ are safely available within the bounded mobile capture window.
 Edit the two attributes at the top of a Langcloze reversed Front Template:
 
     data-langcloze-first-character-from-days="14"
-    data-langcloze-full-from-days="32"
+    data-langcloze-full-from-days="31"
 
 For example, 7 and 21 give the limited stage through day 6, first-character
 from 7 through 20, and full concealment from day 21. Use quoted integers
-where 0 <= first-character < full. Invalid runtime settings use the original
+where 0 <= first-character < full. Invalid runtime settings use the current
 defaults and log a warning. These control the layout only; they never change
 Anki's actual schedule or FSRS. The shared Git front fragment sets the defaults
 for all five cards on creation; edit a live front to customize that card.
 The setup dry-run and update preserve valid installed cutoffs, and stop
 before writing if an installed cutoff is malformed. Older templates without
-cutoffs receive the defaults.
+cutoffs receive the defaults. Setup upgrades the previous unmarked 14/32
+default pair to 14/31 once; other custom pairs and rating settings are
+preserved. The runtime treats that same old default as 14/31 during media
+sync. Leave the generated threshold-version attribute in place so
+a later explicit 14/32 choice remains customizable.
 
 ### Preparation and fallback latency
 
