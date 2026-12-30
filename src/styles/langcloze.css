@@ -9,7 +9,7 @@
   text-underline-offset: 5px;
 }
 /* Text decorations do not cross atomic inline boxes (the preserved word
- * and blurred-letter spans). Paint the underline on the HTML cloze fragment
+ * and concealed-letter spans). Paint the underline on the HTML cloze fragment
  * itself, so every word and space stays marked without altering wrapping or
  * filtering the underline. Cloning the paint box keeps wrapped lines separate.
  * SVG tspans retain their native text-decoration styling above. */
@@ -33,12 +33,70 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* Keep the legacy mask as the default until the renderer opts in.
+ * CSS and JS can arrive independently during Anki media sync. */
 [data-langcloze-front] .blurred-rest {
   display: inline-block;
   filter: blur(8px);
   user-select: none;
   cursor: pointer;
   transition: filter .3s ease;
+}
+/* Only active HTML masks use a uniform letter pitch. The slightly
+ * wider gap belongs to a whole logical word, even across inline formatting. */
+[data-langcloze-front] {
+  --langcloze-dot-color: #737781;
+}
+.nightMode [data-langcloze-front],
+.night_mode [data-langcloze-front],
+.night-mode [data-langcloze-front],
+.nightmode [data-langcloze-front] {
+  --langcloze-dot-color: #a9adb5;
+}
+[data-langcloze-front][data-langcloze-mask="dots"] span.blurred-rest {
+  display: inline-block;
+  position: relative;
+  width: .50em;
+  text-align: center;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0 transparent;
+  text-shadow: none;
+  filter: none;
+  transition: none;
+  user-select: none;
+  cursor: pointer;
+}
+[data-langcloze-front][data-langcloze-mask="dots"] span.blurred-rest::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  width: .16em;
+  height: .16em;
+  border-radius: 50%;
+  background: var(--langcloze-dot-color);
+  pointer-events: none;
+}
+[data-langcloze-front][data-langcloze-mask="dots"] .langcloze-mask-start {
+  margin-inline-start: .20em;
+  max-width: calc(100% - .4em);
+}
+[data-langcloze-front][data-langcloze-mask="dots"] .langcloze-mask-end {
+  margin-inline-end: .20em;
+  max-width: calc(100% - .4em);
+}
+/* Mermaid lays out its label boxes before masking. Use dots there too,
+ * but retain the measured HTML glyph widths and word spacing instead
+ * of expanding labels beyond their fixed graph geometry. */
+[data-langcloze-front][data-langcloze-mask="dots"] .mermaid span.blurred-rest {
+  width: auto;
+}
+[data-langcloze-front][data-langcloze-mask="dots"] .mermaid .langcloze-mask-start,
+[data-langcloze-front][data-langcloze-mask="dots"] .mermaid .langcloze-mask-end {
+  margin-inline: 0;
+  max-width: 100%;
 }
 [data-langcloze-front] .revealed-char {
   color: inherit;
@@ -91,6 +149,22 @@
 [data-langcloze-front] svg tspan.blurred-rest {
   filter: blur(1.5px);
   pointer-events: all;
+}
+[data-langcloze-front][data-langcloze-mask="dots"] svg tspan.blurred-rest {
+  fill: var(--langcloze-dot-color);
+  filter: none;
+  pointer-events: all;
+}
+/* Windows high contrast must not replace transparent text with an
+ * opaque system foreground or force the dot background to Canvas. */
+@media (forced-colors: active) {
+  [data-langcloze-front][data-langcloze-mask="dots"] span.blurred-rest {
+    forced-color-adjust: none;
+    --langcloze-dot-color: CanvasText;
+  }
+  [data-langcloze-front][data-langcloze-mask="dots"] svg tspan.blurred-rest {
+    fill: CanvasText;
+  }
 }
 [data-cloze-profile="langcloze"] pre[hidden] { display: none !important; }
 .langcloze-diagram-status { font-size: .85em; opacity: .8; }

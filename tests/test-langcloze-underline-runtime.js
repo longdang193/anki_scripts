@@ -136,7 +136,9 @@ try {
       assert.ok(after.every(n => n >= .95), `${label} ${days}: continuous underline across concealed words (${after})`);
       assert.ok(lineCoverage.every(n => n >= .95), `${label} ${days}: continuous underline across wrapped cloze fragments (${lineCoverage})`);
       assert.ok(await page.locator("#cloze .blurred-rest").evaluateAll(nodes => nodes.every(node =>
-        getComputedStyle(node).filter === "blur(8px)" && getComputedStyle(node).display === "inline-block" && node.getAttribute("aria-hidden") === "true")));
+        getComputedStyle(node).filter === "none" && getComputedStyle(node).color === "rgba(0, 0, 0, 0)" &&
+        getComputedStyle(node).display === "inline-block" &&
+        getComputedStyle(node, "::after").borderRadius === "50%" && node.getAttribute("aria-hidden") === "true")));
       if (content === rich) {
         assert.equal(await page.locator("#cloze b").count(), 1);
         assert.equal(await page.locator("#cloze i").count(), 1);
@@ -150,6 +152,53 @@ try {
         assert.ok((await paintedCoverage(page, remaining)).every(n => n >= .95), `${label}: hint keeps underline continuous`);
       }
     }
+    // Approved visual: equal letter cells despite dramatically different
+    // underlying glyph widths, and larger gaps only at whole-word boundaries.
+    await render(32, "((c1::iiiiiii WWWWWWW iiii<b>iii</b>))", true);
+    const dotSpacing = await page.locator("#cloze span.blurred-rest").evaluateAll(nodes => nodes.map(node => {
+      const r=node.getBoundingClientRect(), style=getComputedStyle(node), dot=getComputedStyle(node,"::after");
+      return { x:r.x+r.width/2, y:r.y, width:r.width, font:parseFloat(style.fontSize),
+        color:dot.backgroundColor, diameter:parseFloat(dot.width) };
+    }));
+    assert.equal(dotSpacing.length,21);
+    for(const dot of dotSpacing) {
+      assert.ok(Math.abs(dot.width-dot.font*.50)<.15, label+" equal slot width");
+      assert.ok(Math.abs(dot.diameter-dot.font*.16)<.15, label+" dot diameter");
+      assert.equal(dot.color,"rgb(169, 173, 181)");
+    }
+    let comparedGaps=0;
+    for(let i=1;i<dotSpacing.length;i++){
+      const a=dotSpacing[i-1], b=dotSpacing[i];
+      if(Math.abs(a.y-b.y)>1) continue; // normal wrapping on narrow layouts
+      if(i===7 || i===14) {
+        assert.ok(b.x-a.x>2*b.width,label+" wider actual word boundary");
+        comparedGaps++;
+      } else {
+        assert.ok(Math.abs(b.x-a.x-b.width)<.2,label+" uniformly pitched letters, including across bold fragments");
+      }
+    }
+    assert.ok(comparedGaps>0,label+" exercised adjacent word gap");
+    assert.equal(await page.locator(".langcloze-mask-start").count(),3);
+    assert.equal(await page.locator(".langcloze-mask-end").count(),3);
+    const splitPart=page.locator("#cloze b .langcloze-word-part");
+    assert.equal(await splitPart.count(),1);
+    assert.ok(await splitPart.evaluate(node=>!node.classList.contains("langcloze-mask-start") && node.classList.contains("langcloze-mask-end")));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+    if(process.env.LANGCLOZE_DOT_SCREENSHOTS) await page.screenshot({path:process.env.LANGCLOZE_DOT_SCREENSHOTS+"/"+label+"-dot-full.png",fullPage:true});
+    // Individual-letter clicks, then group hint, then reset spacing exactly
+    // when the entire group is revealed (including split-format words).
+    for(let i=0;i<7;i++) await page.locator("#cloze span.blurred-rest").first().click();
+    assert.equal(await page.locator(".langcloze-mask-start").count(),2);
+    assert.equal(await page.locator(".langcloze-mask-end").count(),2);
+    await page.locator("[data-langcloze-hint]").click();
+    assert.equal(await page.locator("#cloze span.blurred-rest").count(),12);
+    while(await page.locator("#cloze span.blurred-rest").count()) await page.locator("[data-langcloze-hint]").click();
+    assert.equal(await page.locator(".langcloze-mask-start,.langcloze-mask-end").count(),0);
+    assert.equal(await page.locator("#cloze").innerText().then(x=>x.replace(/\s+/g," ").trim()),"Translate: iiiiiii WWWWWWW iiiiiii");
+    await render(14, "((c1::Garten gemeinsam grillen))", false);
+    assert.equal(await page.locator("#cloze span.blurred-rest").count(),19);
+    assert.ok(await page.locator("#cloze span.blurred-rest").evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node,"::after").backgroundColor==="rgb(115, 119, 129)")));
+    if(process.env.LANGCLOZE_DOT_SCREENSHOTS) await page.screenshot({path:process.env.LANGCLOZE_DOT_SCREENSHOTS+"/"+label+"-dot-initial.png",fullPage:true});
     // Real Mermaid flowchart labels use HTML spans inside foreignObject;
     // SVG-only labels should keep their native decoration and safe glyphs.
     const escape = value => value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -167,7 +216,8 @@ try {
     const svgLabels = page.locator("#cloze tspan.current-cloze");
     assert.ok(await svgLabels.count());
     assert.ok(await svgLabels.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).backgroundImage === "none" && getComputedStyle(node).textDecorationLine.includes("underline"))));
-    assert.ok(await page.locator("#cloze tspan.blurred-rest").evaluateAll(nodes => nodes.length > 0 && nodes.every(node => node.textContent === "\u2022" && node.dataset.langclozeCharacter)));
+    assert.ok(await page.locator("#cloze tspan.blurred-rest").evaluateAll(nodes => nodes.length > 0 && nodes.every(node =>
+      node.textContent === "\u2022" && node.dataset.langclozeCharacter && getComputedStyle(node).filter === "none")));
     await context.close();
   }
   console.log("Langcloze underline pixel coverage and stable geometry:", JSON.stringify(measurements));

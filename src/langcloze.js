@@ -15,6 +15,9 @@ let langclozeGeneration = 0;
 const WORD = /[\p{L}][\p{L}\p{M}]*/gu;
 const ANNOTATION = /\[\(\s*([^\[\]\r\n]+?)\s*\)\]/g;
 const EMPTY_EXCLUSIONS = new Set();
+// Letter nodes already belong to a reveal group. Track the owner so both
+// click and keyboard hints remove word padding exactly when that word is done.
+const maskedLetterGroups = new WeakMap();
 const MERMAID_CODE = "pre > code.mermaid, pre > code.language-mermaid";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BLOCKS = new Set("ADDRESS ARTICLE ASIDE BLOCKQUOTE BR DD DIV DL DT FIELDSET FIGCAPTION FIGURE FOOTER FORM H1 H2 H3 H4 H5 H6 HEADER HR LI MAIN NAV OL P PRE SECTION TABLE TBODY TD TH THEAD TR UL".split(" "));
@@ -125,7 +128,7 @@ function planOccurrence(range, current, stage, excludes, back, selection, extraR
   }
   const groups = selected.map(word => ({
     ...word, start: word.start + range.contentStart, end: word.end + range.contentStart,
-    prefix: (stage === "initial" ? 1 : 0) + extraReveal, pending: [], cursor: 0,
+    prefix: (stage === "initial" ? 1 : 0) + extraReveal, pending: [], cursor: 0, remaining: 0,
     keepLimited: keepLimited?.has(word) ?? false
   })).filter(group => group.total > group.prefix);
   if (stage === "pending" && groups.length) selection.batches.push(groups);
@@ -136,6 +139,13 @@ function planOccurrence(range, current, stage, excludes, back, selection, extraR
     ...groups.map(group => ({ start: group.start, end: group.end, group }))
   ].sort((a, b) => a.start - b.start);
   return { ...range, active, groups, operations };
+}
+
+function trackMaskedLetter(group, letter) {
+  letter.setAttribute("aria-hidden", "true");
+  group.pending.push(letter);
+  group.remaining++;
+  maskedLetterGroups.set(letter, group);
 }
 
 function appendContent(target, text, from, to, plan) {
@@ -157,23 +167,29 @@ function appendContent(target, text, from, to, plan) {
       const wordPart = svg ? document.createElementNS(SVG_NS, "tspan") : document.createElement("span");
       wordPart.setAttribute("class", "langcloze-word-part");
       if (svg) {
-        // CSS blur on individual SVG text runs is not reliable in every WebView.
-        // Use a non-answer glyph until reveal; the graph retains its measured layout.
+        // SVG text has no HTML pseudo-elements. Keep its non-answer glyph
+        // until reveal, preserving the existing diagram layout path.
         for (const child of [...fragment.childNodes]) {
           if (child.nodeType === 3) { wordPart.append(child); continue; }
           const letter = document.createElementNS(SVG_NS, "tspan");
           letter.setAttribute("class", "blurred-rest");
-          letter.setAttribute("aria-hidden", "true");
           letter.dataset.langclozeCharacter = child.textContent;
           letter.textContent = "\u2022";
-          group.pending.push(letter);
+          trackMaskedLetter(group, letter);
           wordPart.append(letter);
         }
       } else {
-        for (const letter of fragment.querySelectorAll(".blurred-rest")) {
-          letter.setAttribute("aria-hidden", "true");
-          group.pending.push(letter);
+        // A word can cross <b>/<i>/links. Apply padding only at the two
+        // actual word boundaries, not at every rendered inline fragment.
+        if (start === group.start) {
+          wordPart.classList.add("langcloze-mask-start");
+          group.startPart = wordPart;
         }
+        if (end === group.end) {
+          wordPart.classList.add("langcloze-mask-end");
+          group.endPart = wordPart;
+        }
+        for (const letter of fragment.querySelectorAll(".blurred-rest")) trackMaskedLetter(group, letter);
         wordPart.append(fragment);
       }
       target.append(wordPart);
@@ -311,6 +327,7 @@ function prepareDiagrams(cloze, parser) {
 }
 
 function reveal(letter) {
+  if (!letter.classList.contains("blurred-rest")) return;
   if (letter.dataset.langclozeCharacter) {
     letter.textContent = letter.dataset.langclozeCharacter;
     delete letter.dataset.langclozeCharacter;
@@ -318,6 +335,12 @@ function reveal(letter) {
   letter.classList.remove("blurred-rest");
   letter.classList.add("revealed-char");
   letter.removeAttribute("aria-hidden");
+  const group = maskedLetterGroups.get(letter);
+  maskedLetterGroups.delete(letter);
+  if (group && --group.remaining === 0) {
+    group.startPart?.classList.remove("langcloze-mask-start");
+    group.endPart?.classList.remove("langcloze-mask-end");
+  }
 }
 
 function nextLetter(group) {
@@ -329,7 +352,8 @@ function nextLetter(group) {
 
 // Only the pending path creates a full mask before the interval is known.
 // Apply the settled stage by revealing existing letter nodes; do not rebuild
-// the prompt, change its geometry, or restart Mermaid or the waveform.
+// the prompt or restart Mermaid or the waveform. Normal text may reflow as
+// the uniform dot slots give way to natural revealed-letter widths.
 function settlePreparedGroups(groups, stage, selection) {
   if (stage === "limited") {
     for (const batch of selection.batches) {
@@ -368,10 +392,19 @@ async function ensureConcealment(root) {
   try {
     do {
       if (!root.isConnected) return;
-      if (getComputedStyle(marker).filter === "blur(8px)") return;
+      const style = getComputedStyle(marker);
+      // A stale but working legacy stylesheet still conceals text; missing
+      // or partially applied media must not display the real answer.
+      if (style.filter === "blur(8px)") return;
+      const transparent = "rgba(0, 0, 0, 0)";
+      if (style.color === transparent && (style.webkitTextFillColor || style.color) === transparent) {
+        const dot = getComputedStyle(marker, "::after");
+        if (dot.content !== "none" && dot.content !== "normal" &&
+            parseFloat(dot.width) > 0 && dot.backgroundColor !== transparent) return;
+      }
       await delay(20);
     } while (performance.now() < deadline);
-    throw new Error("Langcloze blur stylesheet is unavailable");
+    throw new Error("Langcloze concealment stylesheet is unavailable");
   } finally {
     probe?.remove();
   }
@@ -411,6 +444,7 @@ export async function initLangcloze(root) {
   const generation = ++langclozeGeneration;
   const isCurrent = () => root.isConnected && generation === langclozeGeneration;
   const back = root.hasAttribute("data-langcloze-back");
+  if (!back) root.dataset.langclozeMask = "dots";
   const cloze = back ? root : root.querySelector("#cloze");
   const status = back ? null : root.parentElement?.querySelector("[data-langcloze-status]");
   try {

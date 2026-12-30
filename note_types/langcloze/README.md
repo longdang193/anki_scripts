@@ -22,6 +22,25 @@ order and content after renaming. If a rename is interrupted, rerunning setup
 resumes the remaining names; it does not recreate any cards. The separate
 T-F_Obsidian-v2 note type is not renamed.
 
+## Clear letter-dot mask
+
+Concealed letters use equally spaced, subtle gray dots instead of a blur.
+Each hidden letter occupies a half-em slot; word edges add a small gap
+so adjacent concealed words remain easy to distinguish. First letters,
+individual reveal and the Show Hint button retain their existing behavior,
+and fully revealed words return to their natural spacing. The active
+yellow underline remains continuous. Dot color adapts to light/dark mode.
+
+This is a Langcloze-only presentation change. Rotation, rating weighting,
+exclusions and review scheduling are not changed. Normal text can reflow
+when hidden letters turn back into natural glyph widths. Mermaid HTML
+labels keep their measured glyph widths and word spacing to avoid expanding
+fixed graph nodes; SVG labels continue to use non-answer dot glyphs,
+now without blur. Forced-colors mode uses the system text color for dots
+while keeping the hidden glyphs transparent. Deploy the changed JS and CSS
+together; if either arrives first during media sync, the existing blur
+remains usable until both versions are present.
+
 ## Stages
 
 The **current scheduled review interval**, not note age, controls the front.
@@ -32,7 +51,7 @@ numbers and surrounding text remain visible.
 | --- | --- |
 | 0–13 days | 0 eligible words: hide none; 1–2: hide one; 3–5: hide two; 6+: hide three |
 | 14–31 days | Reveal only the first letter of each eligible word |
-| 32+ days | Blur every eligible word |
+| 32+ days | Conceal every eligible word with dots |
 
 Eligible words are Unicode letter words not in "_blur-exclude-words.txt"
 (case-insensitive). The early stage uses **difficulty-ranked rotation**:
@@ -179,8 +198,8 @@ fallback. Reopen the reviewer after installing/changing the scheduling hook.
 For correct adaptive stages on Desktop you still need the existing WORD
 Custom Scheduling hook. Fast fallback cannot infer a missing interval.
 
-The existing WORD blur renderer, exclusion-list loader and 8px blur styling
-are reused. Tap one blurred letter or use **Show Hint (8)** to reveal the next
+The existing WORD progressive-letter renderer and exclusion-list loader
+are reused with Langcloze-specific dot styling. Tap one dot or use **Show Hint (8)** to reveal the next
 letter in each still-hidden word. Hint steps preserve manual reveals and
 change existing span classes rather than rebuilding the field or card.
 Bold, italic, links, block separators and words spanning inline HTML are
@@ -189,9 +208,9 @@ pronunciation annotations remain on the back, so they cannot expose an
 otherwise concealed word. Explicit ClozeAnything hints remain visible.
 Mermaid clozes use the existing renderer's unique occurrence markers and
 apply the same word selection to the **rendered** label text, not the diagram
-syntax or HTML tags. Flowchart HTML labels preserve bold/italic and blur
+syntax or HTML tags. Flowchart HTML labels preserve bold/italic and conceal
 individual letters; SVG-only text labels (such as sequence diagrams) use
-non-answer glyphs until revealed because per-letter SVG blur is not reliable
+non-answer dot glyphs until revealed because HTML pseudo-elements are not available
 on every reviewer. Graph layout is measured once and hint steps do not
 rerender the graph. Only the exact active occurrence is concealed, including
 duplicate label text and edge labels. Temporary measurement SVGs are kept
