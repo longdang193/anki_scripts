@@ -85,6 +85,8 @@ try {
   // primary tested word is one lexical word. Context and phrases keep the
   // established stopword policy, including configured multiword targets.
   for (const [word,base,variants,context,meaning,expected] of [
+    ["dass","","","Ich weiß, <b>das</b>s sie kommt.","dass = that","ass"],
+    ["dass","","","Ich weiß dass/und hier noch steht.","dass = that","ass"],
     ["nur","","","Das kostet nur fünf Euro.","nur = only, just","ur"],
     ["auch","","doch; dass","Ich kann auch doch, dass sie es und nur sagen.","auch = also","uchochass"],
     ["doch","auch","dass, nur","DOCH, auch; dass, Nur. Aber sie und es bleiben sichtbar.","doch = however","OCHuchassur"],
@@ -96,6 +98,13 @@ try {
     await page.goto("https://anki-reverse-fixture.test/");
     await page.locator("#contextShuffled .exp-word").first().waitFor();
     assert.equal(await hiddenSuffix("#contextShuffled"),expected,word+" exact context mask");
+    if(word==="dass" && context.includes("<b>")) {
+      assert.equal(await hiddenSuffix("#contextShuffled b"),"as","excluded rich-text fragment must remain part of the one named word");
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#contextShuffled"),"ss","one prefix across formatting boundary");
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#contextShuffled"),"s");
+    }
     if(word==="nur" && !variants) {
       assert.equal(await hiddenSuffix("#meaning"),"ur");
       await page.locator("#contextShuffled .blurred-rest").first().click();
