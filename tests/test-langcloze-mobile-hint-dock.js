@@ -47,7 +47,10 @@ try {
     });
     const assertDocked=async msg=>{
       await page.waitForFunction(()=>{const b=document.querySelector('[data-langcloze-hint], #hint-button'),p=document.querySelector('#playerContainer');if(!b)return false;const r=b.getBoundingClientRect(),target=p?.getBoundingClientRect().top??document.documentElement.clientHeight;return getComputedStyle(b).position==='fixed'&&r.top>=0&&Math.abs(r.bottom-target)<2&&document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===b;},null,{timeout:3500});
-      const m=await measure();console.log(label,msg,JSON.stringify(m));assert.ok(m.hit);assert.ok(m.scrollWidth<=m.width+1,"no horizontal viewport overflow");assert.ok(Math.abs(m.playerBottom-m.viewport)<2,"dock must stay in visible reviewer viewport");
+      const m=await measure();console.log(label,msg,JSON.stringify(m));assert.ok(m.hit);
+      const hintSize=await page.locator("[data-langcloze-hint], #hint-button").boundingBox();
+      assert.ok(hintSize.height>=44&&hintSize.height<=48,"compact mobile hint keeps touch height");
+      assert.ok(hintSize.width>=44&&hintSize.width<180,"mobile hint is a compact pill");assert.ok(m.scrollWidth<=m.width+1,"no horizontal viewport overflow");assert.ok(Math.abs(m.playerBottom-m.viewport)<2,"dock must stay in visible reviewer viewport");
     };
     const assertVoiceDocked=async msg=>{
       await page.locator("[data-langcloze-record]").waitFor({state:"visible"});
@@ -224,9 +227,12 @@ try {
       for(const wave of [true,false]) {
         activeStyle="";html=speakingCard(wave);await page.goto(origin);
         await page.locator("#de-container .blurred-rest").first().waitFor();
-        // Existing installed template still writes bottom:280px inline. The
-        // stylesheet must win both with and without a waveform.
-        await page.waitForFunction(()=>document.querySelector("#hint-button").style.bottom==="280px");
+        // Emulate the still-installed legacy template's inline overrides;
+        // the updated CSS must win both with and without a waveform.
+        await page.locator("#hint-button").evaluate(el=>Object.assign(el.style,{
+          display:"inline-flex",position:"fixed",left:"0",right:"0",bottom:"280px",
+          width:"100%",margin:"0",borderRadius:"0",zIndex:"100"
+        }));
         console.log("speaking initial",wave,JSON.stringify(await measure()));
         await assertDocked(wave?"legacy speaking with wave":"legacy speaking without wave");
         const hidden=await page.locator("#de-container .blurred-rest").count();

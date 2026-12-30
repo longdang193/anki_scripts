@@ -51,12 +51,16 @@ lifecycle:
   justify-content: center;
   align-items: center;
   margin: var(--sa2-space-md) auto;
-  padding: 0.6rem 1.5rem;
+  padding: 3px 14px;
+  min-height: 32px;
+  min-width: 44px;
+  box-sizing: border-box;
   border: none;
   border-radius: 999px;
   background: rgba(240, 173, 78, 0.8);
   color: #fff;
-  font-size: 1rem;
+  font-size: 14px;
+  line-height: 1.2;
   cursor: pointer;
   transition: transform 0.2s ease, background 0.2s ease;
   font-family: var(--sa2-font-body);
@@ -127,15 +131,18 @@ lifecycle:
     /* Also reset the old template inline offset when there is no player. */
     bottom: 0 !important;
     left: 0;
-    width: 100%;
-    padding: 15px;
-    border-radius: 0;
-    z-index: 1000;
-    margin: 0;
+    right: 0;
+    width: max-content;
+    height: 44px;
+    max-width: calc(100% - 12px);
+    padding: 3px 14px;
+    border-radius: 999px;
+    z-index: 10000;
+    margin: 0 auto;
   }
 
-  .sa2-card {
-    padding-bottom: 70px;
+  .sa2-card:has(> button.hint-button:not([hidden])) {
+    padding-bottom: 44px;
   }
 }
 

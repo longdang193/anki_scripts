@@ -265,3 +265,54 @@ a {
     }
   }
 }
+
+/* Compact review hint controls. Keep the 44px mobile target while avoiding a
+ * viewport-wide orange bar; native desktop review has a smaller 32px target. */
+:root { --review-hint-height: 32px; }
+:is(button.hint-button, button.gv-hint-button, button.langcloze-hint-button):not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--review-hint-height);
+  min-width: 44px;
+  max-width: calc(100% - 12px);
+  padding: 3px 14px;
+  margin: .25rem auto;
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+@media (max-width: 768px) {
+  :root { --review-hint-height: 44px; }
+  :is(button.hint-button, button.gv-hint-button, button.langcloze-hint-button):not([hidden]) {
+    position: fixed;
+    inset-inline: 0;
+    bottom: env(safe-area-inset-bottom, 0px);
+    width: max-content;
+    height: var(--review-hint-height);
+    margin: 0 auto;
+    z-index: 10000;
+  }
+  /* Already installed Speaking/Listening front templates write these values
+   * inline on resize, including when there is no waveform. Keep them usable
+   * until users sync the templates. The wave stylesheet supplies the offset. */
+  :is(.sa2-card, .clozed-content) > button#hint-button.hint-button:not([hidden]) {
+    /* The old Lazy_Speaking resize callback may also survive a card change
+     * and hide the next card's reused ID. Do not revive explicitly hidden
+     * buttons, but override this legacy inline display value. */
+    display: inline-flex !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: var(--review-hint-bottom, env(safe-area-inset-bottom, 0px)) !important;
+    width: max-content !important;
+    margin: 0 auto !important;
+    border-radius: 999px !important;
+    z-index: 10000 !important;
+  }
+  /* Reserve the hint target only on cards that actually render one. The
+   * player spacer independently reserves the measured wave dock. */
+  :is(.sa2-card, .gv-card--reverse, .clozed-content):has(> :is(button.hint-button, button.gv-hint-button):not([hidden])) {
+    padding-bottom: calc(var(--review-hint-height) + env(safe-area-inset-bottom, 0px));
+  }
+}
