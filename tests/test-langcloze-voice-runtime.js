@@ -361,6 +361,77 @@ try {
   await page.setViewportSize(viewport);
   assert.equal(await record().textContent(),"Record");
 
+  // Review regression: 640x280 with a 224px waveform previously placed
+  // the fixed Stop and Retry buttons entirely above the viewport. The
+  // real player stylesheet keeps the hint aligned with the measured player.
+  await page.setViewportSize({width:640,height:360});
+  const shortWave=fixture(a)+`<link rel="stylesheet" href="_player.css"><div id="playerContainer" style="height:224px;box-sizing:border-box"></div>`;
+  await setCard(shortWave);
+  await page.evaluate(()=>document.documentElement.style.setProperty("--player-height","224px"));
+  await startRecording();
+  const accessibleDock=()=>page.evaluate(()=>{
+    const root=document.querySelector("[data-langcloze-front]");
+    const record=root.querySelector("[data-langcloze-record]");
+    const retry=root.querySelector("[data-langcloze-retry]");
+    const hint=root.querySelector("[data-langcloze-hint]");
+    const player=document.querySelector("#playerContainer");
+    const visible=b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1&&
+        document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===b;
+    };
+    const br=record.getBoundingClientRect(),hr=hint.getBoundingClientRect(),pr=player.getBoundingClientRect();
+    return {compact:root.hasAttribute("data-langcloze-voice-compact"),
+      hit:visible(record)&&visible(retry)&&visible(hint),
+      separated:br.left>=hr.right-1&&br.bottom<=pr.top+1,
+      live:fakeMicStreams.some(s=>s.getTracks().some(t=>t.readyState==="live"))};
+  });
+  assert.equal((await accessibleDock()).compact,false);
+  await page.setViewportSize({width:640,height:280});
+  await page.waitForFunction(()=>document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
+  await page.waitForTimeout(500); // multiple active-attempt watchdog checks
+  assert.deepEqual(await accessibleDock(),{compact:true,hit:true,separated:true,live:true});
+  assert.equal(await record().textContent(),"Stop");
+  await retry().click();await waitButton("Stop");
+  assert.equal(await page.evaluate(()=>fakeMicStreams.length),1);
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+
+  // Dynamic height changes (no viewport resize) also switch layout back.
+  await page.evaluate(()=>{
+    document.querySelector("#playerContainer").style.height="140px";
+    document.documentElement.style.setProperty("--player-height","140px");
+  });
+  await page.waitForFunction(()=>!document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
+  assert.equal((await accessibleDock()).hit,true);
+  assert.equal((await accessibleDock()).live,true);
+
+  // No layout can fit the controls if a player occupies virtually the
+  // entire WebView. Release capture rather than leave an unreachable Stop.
+  await page.evaluate(()=>{
+    document.querySelector("#playerContainer").style.height="275px";
+    document.documentElement.style.setProperty("--player-height","275px");
+  });
+  await trackStoppedQuickly();
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  assert.equal(await record().textContent(),"Record");
+  await page.setViewportSize({width:640,height:480});
+  await page.waitForFunction(()=>!document.querySelector("[data-langcloze-front]").hasAttribute("data-langcloze-voice-compact"));
+  await startRecording();
+  await record().click();await waitButton("Record");await trackStopped();
+
+  // An overlay can make a fixed Stop inaccessible even though its rectangle
+  // is inside the viewport. Do not retain capture behind that overlay.
+  await page.setViewportSize(viewport);
+  await setCard(fixture(a));await startRecording();
+  await page.evaluate(()=>{
+    const cover=document.createElement("div");
+    cover.style.cssText="position:fixed;inset:0;z-index:20000;background:transparent";
+    document.body.append(cover);
+  });
+  await trackStoppedQuickly();
+  assert.equal(await aHidden(),"Gartengemeinsamgrillen");
+  assert.equal(await record().textContent(),"Record");
+
   // A stale final response is not applied if the still-connected front hides
   // during checking. The fake worker intentionally delays its final response.
   await setCard(fixture(a));

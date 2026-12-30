@@ -29,7 +29,7 @@ wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wa
 const origin="https://wave-hint.test";
 const browser=await chromium.launch();
 try {
-  for(const [label, opts] of [["phone", devices["Pixel 7"]], ["small phone", {...devices["Pixel 7"], viewport:{width:320,height:640}, screen:{width:320,height:640}}], ["narrow landscape", {...devices["Pixel 7"], viewport:{width:640,height:360}, screen:{width:640,height:360}}], ["desktop",{viewport:{width:1280,height:850}}]]) {
+  for(const [label, opts] of [["phone", devices["Pixel 7"]], ["small phone", {...devices["Pixel 7"], viewport:{width:320,height:640}, screen:{width:320,height:640}}], ["narrow landscape", {...devices["Pixel 7"], viewport:{width:640,height:360}, screen:{width:640,height:360}}], ["short landscape", {...devices["Pixel 7"], viewport:{width:640,height:280}, screen:{width:640,height:280}}], ["desktop",{viewport:{width:1280,height:850}}]]) {
     const context=await browser.newContext(opts); const page=await context.newPage();
     let html, activeStyle=modelCss, releaseAudio, requested=false, holdAudio=true;
     let markRequested; const requestStarted=new Promise(r=>markRequested=r);
@@ -54,21 +54,29 @@ try {
       await page.locator("[data-langcloze-retry]").waitFor({state:"visible"});
       const result=await page.evaluate(()=>{
         const dock=document.querySelector(".langcloze-voice-dock"), hint=document.querySelector("[data-langcloze-hint]");
+        const root=dock.closest("[data-langcloze-front]"), h=hint.getBoundingClientRect();
         const buttons=[...dock.querySelectorAll("button")], rect=dock.getBoundingClientRect();
         const hits=buttons.map(b=>{const r=b.getBoundingClientRect();return {
           left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height,
           hit:document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===b
         };});
-        return {position:getComputedStyle(dock).position,top:rect.top,bottom:rect.bottom,
+        return {position:getComputedStyle(dock).position,top:rect.top,bottom:rect.bottom,left:rect.left,
           right:rect.right,viewport:document.documentElement.clientHeight,width:document.documentElement.clientWidth,
-          hintTop:hint.getBoundingClientRect().top,hintFixed:getComputedStyle(hint).position==="fixed",hits};
+          hintTop:h.top,hintRight:h.right,hintBottom:h.bottom,hintFixed:getComputedStyle(hint).position==="fixed",
+          compact:root.hasAttribute("data-langcloze-voice-compact"),hits};
       });
       console.log(label,msg,"speech dock",JSON.stringify(result));
       assert.equal(result.position,"fixed");
       assert.ok(result.top>=-1 && result.bottom<=result.viewport+1);
       assert.ok(result.width-result.right<24,"dock near right edge");
       assert.ok(result.hits.every(b=>b.height>=44&&b.hit&&b.left>=0&&b.right<=result.width+1&&b.top>=0&&b.bottom<=result.viewport+1));
-      if(result.hintFixed)assert.ok(result.bottom<=result.hintTop+1,"speech dock is above Show Hint and player");
+      if (result.hintFixed) {
+        if (result.compact) {
+          assert.ok(result.left>=result.hintRight-1 && result.bottom<=result.hintBottom+1,
+            "compact speech controls share the hint row without covering it");
+        } else assert.ok(result.bottom<=result.hintTop+1,"speech dock is above Show Hint and player");
+      }
+      if(label==="short landscape" && result.hintTop<60) assert.ok(result.compact,"short landscape uses compact row");
       return result;
     };
     const testGrowingTranscript=async()=>{

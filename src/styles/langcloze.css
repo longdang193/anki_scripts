@@ -288,6 +288,53 @@
   [data-langcloze-front]:has(~ #playerContainer) {
     --langcloze-voice-bottom: calc(var(--player-height, 220px) + 48px + .25rem);
   }
+  /* If the measured space above Show Hint cannot fit a separate touch
+   * target, share its existing 48px row instead of moving Stop offscreen.
+   * The controller toggles this using actual viewport/player geometry. */
+  [data-langcloze-front][data-langcloze-voice-compact] {
+    --langcloze-voice-bottom: 0px;
+    --langcloze-voice-compact-width: min(60%, 18rem);
+  }
+  [data-langcloze-front][data-langcloze-voice-compact]:has(~ #playerContainer) {
+    --langcloze-voice-bottom: var(--player-height, 220px);
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-hint-button {
+    width: calc(100% - var(--langcloze-voice-compact-width));
+    right: auto;
+    padding: .25rem;
+    font-size: .85rem;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-row {
+    min-height: 0;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-dock {
+    inset-inline-end: 0;
+    width: var(--langcloze-voice-compact-width);
+    max-width: none;
+    height: 48px;
+    padding: 1px .25rem;
+    border-radius: 0;
+    z-index: 10001;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .3rem;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-actions {
+    flex: none;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-actions .langcloze-record-button {
+    font-size: .85em;
+    padding: 0 .45rem;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-dock [data-langcloze-voice-status] {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-height: 44px;
+    margin: 0;
+    font-size: .75em;
+    line-height: 1.15;
+  }
 }
 @media (min-width: 769px) {
   /* The desktop player is in normal flow. Reserve the dock below the

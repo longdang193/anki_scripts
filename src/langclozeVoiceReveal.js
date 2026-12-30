@@ -285,6 +285,8 @@ export function initLangclozeVoice(root) {
   const status = root.querySelector("[data-langcloze-voice-status]");
   const row = root.querySelector("[data-langcloze-voice]");
   if (!answer || !button || !status || !row) return;
+  const dock = row.querySelector(".langcloze-voice-dock");
+  const hint = root.querySelector("[data-langcloze-hint]");
   activeController?.dispose();
   root.dataset.langclozeVoiceStarted = "true";
   let attempt = null, disposed = false, phase = "idle", attempted = false;
@@ -297,22 +299,61 @@ export function initLangclozeVoice(root) {
     !root.hidden && root.dataset.langclozeReady === "true";
   const ownsAttempt = a => !!a && attempt === a && !a.abort.signal.aborted;
   const currentAttempt = a => current() && ownsAttempt(a);
+  // Adapt to the existing player's actual layout, including height changes
+  // that do not resize the window. No recurring layout work while idle.
+  let observedPlayer = null;
+  const dockObserver = dock && hint && typeof ResizeObserver === "function"
+    ? new ResizeObserver(updateDockLayout) : null;
+  function siblingPlayer() {
+    const player = root.ownerDocument.getElementById("playerContainer");
+    return player?.parentElement === root.parentElement ? player : null;
+  }
+  function updateDockLayout() {
+    if (!current() || !dock || !hint) return;
+    const player = siblingPlayer();
+    if (player !== observedPlayer) {
+      if (observedPlayer) dockObserver?.unobserve(observedPlayer);
+      observedPlayer = player;
+      if (player) dockObserver?.observe(player);
+    }
+    const mobileHint = getComputedStyle(hint).position === "fixed";
+    const hintRect = hint.getBoundingClientRect();
+    const available = player && getComputedStyle(player).position === "fixed"
+      ? player.getBoundingClientRect().top - hintRect.height
+      : hintRect.top;
+    // 44px touch target + dock border/padding and gap need ~60px.
+    root.toggleAttribute("data-langcloze-voice-compact", mobileHint && available < 60);
+  }
   function visibleControl() {
-    // A button outside the viewport is still scrollable. A CSS-hidden or
-    // collapsed Stop control is not. Check actual layout and composed opacity.
+    // Old normal-flow controls may be reached by scrolling. A fixed Stop
+    // control cannot, so also check its actual viewport area and hit target.
     if (document.hidden || !Array.from(button.getClientRects()).some(r => r.width > 0 && r.height > 0)) return false;
     const style = getComputedStyle(button);
     if (style.visibility === "hidden" || style.visibility === "collapse") return false;
+    let fixed = false;
     for (let node = button; node; node = node.parentElement) {
       const css = node === button ? style : getComputedStyle(node);
       if (css.display === "none" || css.contentVisibility === "hidden" || parseFloat(css.opacity) === 0) return false;
+      fixed ||= css.position === "fixed";
     }
-    return true;
+    if (!fixed) return true;
+    const rect = button.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const left = Math.max(rect.left, viewport?.offsetLeft ?? 0);
+    const top = Math.max(rect.top, viewport?.offsetTop ?? 0);
+    const right = Math.min(rect.right, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? document.documentElement.clientWidth));
+    const bottom = Math.min(rect.bottom, (viewport?.offsetTop ?? 0) + (viewport?.height ?? document.documentElement.clientHeight));
+    if (right - left < Math.min(24, rect.width) || bottom - top < Math.min(24, rect.height)) return false;
+    // Allow a partially obscured control if there is still a usable target.
+    return [[.5, .5], [.25, .25], [.75, .75]].some(([x, y]) => {
+      const hit = document.elementFromPoint(left + (right-left)*x, top + (bottom-top)*y);
+      return hit === button || button.contains(hit);
+    });
   }
   function continueAttempt(a) {
     if (!ownsAttempt(a)) return false;
     if (!current()) { dispose(); return false; }
-    if (!visibleControl()) { cancel(); return false; }
+    if (!visibleControl()) { cancel("Recording cancelled because its controls are not accessible. Resize the reviewer and try again."); return false; }
     return true;
   }
   const say = text => {
@@ -508,10 +549,10 @@ export function initLangclozeVoice(root) {
         (matches.remaining ? " Read the full phrase again to reveal more." : " All answer words visible.") + heard);
     } catch (error) { fail(a, error); }
   }
-  function cancel() {
+  function cancel(message = "Recording cancelled.") {
     if (!attempt) return;
     clearAttempt(attempt, true);
-    changePhase("idle", "Recording cancelled.");
+    changePhase("idle", message);
   }
   function click() {
     if (!current()) return;
@@ -525,6 +566,9 @@ export function initLangclozeVoice(root) {
     if (attempt) clearAttempt(attempt, true);
     if (activeController === ctl) activeController = null;
     observer.disconnect();
+    dockObserver?.disconnect();
+    window.removeEventListener("resize", updateDockLayout);
+    window.visualViewport?.removeEventListener("resize", updateDockLayout);
     root.removeEventListener("click", update);
     button.removeEventListener("click", click);
     retryButton?.removeEventListener("click", retry);
@@ -534,7 +578,10 @@ export function initLangclozeVoice(root) {
   function visibility() { if (document.hidden && attempt) cancel(); }
   const observer = new MutationObserver(() => {
     if (!current()) dispose();
-    else if (attempt) continueAttempt(attempt);
+    else {
+      if (dock && hint && siblingPlayer() !== observedPlayer) updateDockLayout();
+      if (attempt) continueAttempt(attempt);
+    }
   });
   observer.observe(root.ownerDocument.documentElement, { subtree: true, childList: true });
   observer.observe(root, { attributes: true, attributeFilter: ["hidden", "data-langcloze-ready"] });
@@ -554,6 +601,9 @@ export function initLangclozeVoice(root) {
   }
   row.hidden = false;
   if (retryButton) retryButton.hidden = false;
+  updateDockLayout();
+  window.addEventListener("resize", updateDockLayout);
+  window.visualViewport?.addEventListener("resize", updateDockLayout);
   if (root.querySelector("#q-audio, #audiomoney") || document.querySelector("#playerContainer")) {
     say("Wait for card audio to finish, then tap Record.");
   }
