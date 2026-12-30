@@ -256,6 +256,12 @@ try {
   // Real vendored Mermaid: render the graph and mask exact label occurrences.
   const diagram = 'flowchart TD\n A["((c1::Ich lerne <b>Deutsch</b>))"] --> B["((c2::Ich lerne Deutsch))"]\n B -->|"((c1::Wir lesen Bücher))"| C["Plain"]';
   const escapeHtml = text => text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  async function openDiagram(svg) {
+    await svg.waitFor({state:"attached"});
+    const control = svg.locator("xpath=ancestor::div[contains(@class, 'anki-mermaid-viewer')]/button");
+    if (await control.count()) await control.click();
+    await svg.waitFor({state:"visible"});
+  }
   function diagramCard(d, source, side="front", n=1) {
     const rendered=card(n,"unused",side).replace("((c"+n+"::unused))",'<pre><code class="language-mermaid">'+escapeHtml(source)+'</code></pre>');
     return "<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:"+d+"}}};</script>"+rendered;
@@ -264,7 +270,7 @@ try {
   for(const n of [1,2]){
     html=diagramCard(32,numberedDiagram,"front",n);
     await page.goto(base);
-    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    await openDiagram(page.locator("#cloze .mermaid svg"));
     const chars=await page.locator("#cloze .mermaid .blurred-rest").evaluateAll(nodes=>nodes.map(node=>node.dataset.langclozeCharacter||node.textContent).join(""));
     assert.equal(chars,n===1?"avoiddurationbasedtimers":"durationbased");
     assert.doesNotMatch(await page.locator("#cloze .mermaid svg").textContent(),/INSTART|-INEND/);
@@ -272,12 +278,12 @@ try {
   // The three-word boundary also applies to the actual rendered Mermaid label.
   html=diagramCard(2,'flowchart TD\n A["((c1::Teilzeitarbeit auch für <i>Männer</i> sinnvoll ist))"]');
   await page.goto(base);
-  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  await openDiagram(page.locator("#cloze .mermaid svg"));
   assert.deepEqual(await page.locator("#cloze .mermaid .langcloze-word-part:has(.blurred-rest)").allTextContents(),["Teilzeitarbeit","sinnvoll"]);
   const sixDiagram='flowchart TD\n A["((c1::Ich digitale Unterrichtsmaterialien und nutzen Schüler lernen sprechen))"]';
   html=diagramCard(2,sixDiagram);
   await page.goto(base);
-  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  await openDiagram(page.locator("#cloze .mermaid svg"));
   const sixMask=await page.locator("#cloze .mermaid .langcloze-word-part:has(.blurred-rest)").allTextContents();
   assert.equal(sixMask.length,3);
   assert.ok(sixMask.every(word=>["digitale","Unterrichtsmaterialien","nutzen","Schüler","lernen","sprechen"].includes(word)));
@@ -290,7 +296,7 @@ try {
     html=diagramCard(d,diagram);
     await page.goto(base);
     const svg=page.locator("#cloze .mermaid svg");
-    await svg.waitFor({state:"visible"});
+    await openDiagram(svg);
     assert.equal(await svg.count(),1);
     assert.equal(await maskedDiagramLetters(),Array.from(hidden).sort().join(""),"diagram interval "+d);
     assert.equal(await page.locator("#cloze .mermaid .cloze-anything-other .blurred-rest").count(),0);
@@ -303,9 +309,16 @@ try {
     viewBox=box;
   }
   const svg=page.locator("#cloze .mermaid svg");
+  const concealed = await maskedDiagramLetters();
+  await page.getByRole("button",{name:"Close",exact:true}).click();
+  assert.ok(await svg.isHidden());
+  assert.equal(await maskedDiagramLetters(),concealed);
+  await page.locator("[data-langcloze-hint]").click();
+  assert.ok((await maskedDiagramLetters()).length<concealed.length);
+  await openDiagram(svg);
   await svg.evaluate(node=>window.retainedDiagram=node);
   const beforeDiagramHint=await diagramMasks().count();
-  await page.locator("[data-langcloze-hint]").click();
+  await page.getByRole("button",{name:"Show hint",exact:true}).click();
   assert.equal(await diagramMasks().count(),beforeDiagramHint-4);
   const remaining=await diagramMasks().count();
   await diagramMasks().first().click();
@@ -344,7 +357,7 @@ try {
   for(let trial=0;trial<(process.env.LANGCLOZE_PROFILE ? 3 : 1);trial++) {
     html=diagramCard(32,denseDiagram);
     await page.goto(base);
-    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    await openDiagram(page.locator("#cloze .mermaid svg"));
     assert.equal(await diagramMasks().count(),8*"lerneDeutsch".length+16*"lesenBücher".length);
     assert.equal(await page.locator("#cloze .mermaid .cloze-anything-other .blurred-rest").count(),0);
     assert.equal(await page.locator("#cloze .mermaid b").count(),16);
@@ -356,7 +369,7 @@ try {
   // occurrences within a label and clozes in other labels keep their masks.
   html='<script>window.forceLegacyDiagramApi=true;</script>'+diagramCard(32,denseDiagram);
   await page.goto(base);
-  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  await openDiagram(page.locator("#cloze .mermaid svg"));
   assert.equal(await diagramMasks().count(),8*"lerneDeutsch".length+16*"lesenBücher".length);
   assert.equal(await page.evaluate(()=>labelScans),32);
 
@@ -375,11 +388,11 @@ try {
   const sequence='sequenceDiagram\\n Alice->>Bob: ((c1::Ich lerne Deutsch))\\n Bob-->>Alice: ((c2::Ich lerne Deutsch))'.replaceAll("\\n","\n");
   html=diagramCard(14,sequence);
   await page.goto(base);
-  await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+  await openDiagram(page.locator("#cloze .mermaid svg"));
   assert.equal(await maskedDiagramLetters(),Array.from("erneeutsch").sort().join(""));
   assert.ok(await page.locator("#cloze .mermaid tspan.blurred-rest").count()>0);
   assert.ok(await page.locator("#cloze .mermaid tspan.blurred-rest").evaluateAll(nodes=>nodes.every(node=>node.textContent==="\u2022"&&node.dataset.langclozeCharacter)));
-  await page.locator("[data-langcloze-hint]").click();
+  await page.getByRole("button",{name:"Show hint",exact:true}).click();
   assert.equal(await maskedDiagramLetters(),Array.from("rneutsch").sort().join(""));
 
   // The actual label, not the HTML markup or diagram commands, determines
@@ -389,7 +402,7 @@ try {
   for (const [source,hidden] of [[multilineFlow,"erneeutschern"],[multilineSequence,"erneeutsch"]]) {
     html=diagramCard(14,source);
     await page.goto(base);
-    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    await openDiagram(page.locator("#cloze .mermaid svg"));
     assert.equal(await maskedDiagramLetters(),Array.from(hidden).sort().join(""));
     if(source===multilineFlow) assert.equal(await page.locator("#cloze .mermaid i").count(),1);
   }
@@ -397,7 +410,7 @@ try {
   for(const source of [diagram,sequence]){
     html=diagramCard(32,source,"back");
     await page.goto(base);
-    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    await openDiagram(page.locator("#cloze .mermaid svg"));
     assert.equal(await diagramMasks().count(),0);
     assert.match(await page.locator("#cloze .mermaid svg").textContent(),/Ich lerne Deutsch/);
     assert.ok(await page.locator("#cloze .mermaid .current-cloze").count()>0);
@@ -407,7 +420,7 @@ try {
   // Mermaid behavior rather than requiring the new adaptive owner.
   html=diagramCard(32,diagram,"back").replace("Extra explanation",'<pre><code class="language-mermaid">'+escapeHtml('flowchart TD\\n X["((c1::Explanation label))"] --> Y["Plain"]'.replaceAll("\\n","\n"))+'</code></pre>');
   await page.goto(base);
-  await page.locator("#back .mermaid svg").nth(1).waitFor({state:"visible"});
+  await openDiagram(page.locator("#back .mermaid svg").nth(1));
   assert.equal(await page.locator("#back .mermaid svg").count(),2);
   assert.match(await page.locator("#back .mermaid svg").nth(1).textContent(),/Explanation label/);
   // Simulate a Mermaid runtime that strips occurrence identity. Do not publish
@@ -542,7 +555,7 @@ try {
     for (const source of [diagram,'sequenceDiagram\n Alice->>Bob: ((c1::Ich lerne Deutsch))']) {
       html=diagramCard(32,source);
       await page.goto(base);
-      await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+      await openDiagram(page.locator("#cloze .mermaid svg"));
       assert.ok(await page.locator("#cloze .mermaid .blurred-rest").evaluateAll(nodes=>
         nodes.length>0 && nodes.every(el=>getComputedStyle(el).filter===(el.namespaceURI==="http://www.w3.org/2000/svg"?"blur(1.5px)":"blur(8px)"))));
     }
@@ -573,7 +586,7 @@ try {
     for (const source of [diagram,'sequenceDiagram\n Alice->>Bob: ((c1::Ich lerne Deutsch))']) {
       html=diagramCard(32,source);
       await page.goto(base);
-      await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+      await openDiagram(page.locator("#cloze .mermaid svg"));
       assert.ok(await page.locator("#cloze .mermaid .blurred-rest").evaluateAll(nodes=>
         nodes.length>0 && nodes.every(el=>{
           const style=getComputedStyle(el);
