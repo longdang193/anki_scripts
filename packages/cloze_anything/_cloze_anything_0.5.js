@@ -18,10 +18,24 @@
   // top-level trees are projected; malformed groups remain literal.
   function scanNumberedClozes(source, current) {
     const roots = [];
-    if (!source.includes('INSTART-c')) return roots;
+    const malformed = [];
+    if (!source.includes('INSTART-c')) return { roots, malformed };
     const tokens = /INSTART-c([1-9]\d*)::|::c([1-9]\d*)-INEND/g;
     const stack = [];
+    let crossed = null;
     for (const match of source.matchAll(tokens)) {
+      if (crossed) {
+        const { open } = crossed;
+        const id = match[1] || match[2];
+        if (match[1]) open.set(id, (open.get(id) || 0) + 1);
+        else if (open.get(id) > 1) open.set(id, open.get(id) - 1);
+        else open.delete(id);
+        if (!open.size) {
+          malformed.push({ start: crossed.start, end: match.index + match[0].length });
+          crossed = null;
+        }
+        continue;
+      }
       if (match[1]) {
         stack.push({
           id: match[1], number: Number(match[1]), start: match.index,
@@ -31,6 +45,18 @@
       } else {
         const node = stack.pop();
         if (!node || node.id !== match[2]) {
+          if (node) {
+            const start = stack[0]?.start ?? node.start;
+            if (stack.some(item => item.id === match[2])) {
+              // A closer crossed its parent. The remaining open groups still
+              // delimit the malformed region, not independent legacy clozes.
+              const open = new Map();
+              for (const item of [...stack, node]) open.set(item.id, (open.get(item.id) || 0) + 1);
+              if (open.get(match[2]) > 1) open.set(match[2], open.get(match[2]) - 1);
+              else open.delete(match[2]);
+              crossed = { start, open };
+            } else malformed.push({ start, end: match.index + match[0].length });
+          }
           stack.length = 0;
           continue;
         }
@@ -45,7 +71,9 @@
         }
       }
     }
-    return roots;
+    if (crossed) malformed.push({ start: crossed.start, end: source.length });
+    if (stack.length) malformed.push({ start: stack[0].start, end: source.length });
+    return { roots, malformed };
   }
 
   function scanLegacyRanges(source) {
@@ -70,12 +98,15 @@
   function independentClozes(source, current) {
     const legacy = scanLegacyRanges(source);
     if (!source.includes('INSTART-c')) return { legacy, roots: [] };
-    const roots = scanNumberedClozes(source, current);
-    const containsNumberedOpening = range => /INSTART-c[1-9]\d*::/.test(source.slice(range.start, range.end));
-    if (!roots.length) return {
-      legacy: legacy.filter(range => !containsNumberedOpening(range)),
-      roots
+    const { roots, malformed } = scanNumberedClozes(source, current);
+    // Unfinished or crossed numbered groups must stay literal, including
+    // otherwise valid old-style markers inside them.
+    let badIndex = 0;
+    const outsideMalformed = range => {
+      while (badIndex < malformed.length && malformed[badIndex].end <= range.start) badIndex++;
+      return badIndex === malformed.length || malformed[badIndex].start >= range.end;
     };
+    const cleanLegacy = legacy.filter(outsideMalformed);
     const conflicts = new Set();
     const cleanRoots = [];
     let i = 0;
@@ -88,7 +119,7 @@
       }
       if (!conflict) cleanRoots.push(root);
     }
-    return { legacy: legacy.filter(range => !conflicts.has(range) && !containsNumberedOpening(range)), roots: cleanRoots };
+    return { legacy: cleanLegacy.filter(range => !conflicts.has(range)), roots: cleanRoots };
   }
 
   function markerRanges(node) {
@@ -592,12 +623,63 @@
     }
   }
 
+  // The string renderer needs contiguous markers, even when pasted rich text
+  // splits a marker into several inline elements. DOM Ranges remove only the
+  // token (including any intervening marker-only formatting); split boundary
+  // elements retain the formatting of all text outside the token.
+  function normalizedNumberedHtml(root) {
+    if (!root.textContent.includes('INSTART-c')) return root.innerHTML;
+    const clone = root.cloneNode(true);
+    const segments = [];
+    let text = '';
+    function visit(node) {
+      if (node.nodeType === 3) {
+        const start = text.length;
+        text += node.nodeValue;
+        if (start < text.length) segments.push({ node, start, end: text.length });
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.matches('script,style,template,input,textarea,select,button,svg,math,img,[hidden],[aria-hidden=true]')) {
+        text += '\n';
+        return;
+      }
+      const boundary = BLOCK_CONTENT_PATTERN.test('<' + node.localName + '>') || node.localName === 'br' || /^(?:dd|dt|tbody|td|th|thead|tr)$/.test(node.localName);
+      if (boundary) text += '\n';
+      for (const child of node.childNodes) visit(child);
+      if (boundary) text += '\n';
+    }
+    for (const child of clone.childNodes) visit(child);
+    const edits = [];
+    let i = 0;
+    for (const match of text.matchAll(/INSTART-c[1-9]\d*::|::c[1-9]\d*-INEND/g)) {
+      const start = match.index, end = start + match[0].length;
+      while (i < segments.length && segments[i].end <= start) i++;
+      const first = segments[i];
+      if (!first || first.start > start || first.end >= end) continue;
+      let j = i + 1;
+      while (j < segments.length && segments[j].end < end) j++;
+      const last = segments[j];
+      if (!last || last.start >= end) continue;
+      const range = document.createRange();
+      range.setStart(first.node, start - first.start);
+      range.setEnd(last.node, end - last.start);
+      edits.push({ range, marker: match[0] });
+    }
+    if (!edits.length) return root.innerHTML;
+    for (const {range, marker} of edits.reverse()) {
+      range.deleteContents();
+      range.insertNode(document.createTextNode(marker));
+    }
+    return clone.innerHTML;
+  }
+
   function init(root) {
     if (root.dataset.clozeAnythingInitialized === 'true') return;
     root.dataset.clozeAnythingInitialized = 'true';
     installStyles();
 
-    const rawSource = root.innerHTML;
+    const rawSource = normalizedNumberedHtml(root);
     const currentClozeNum = parseCardNumber(root.getAttribute('data-card'));
     const source = projectNumberedClozes(rawSource, currentClozeNum);
     const occurrences = parseClozeOccurrences(source);
@@ -606,7 +688,7 @@
     const inputMode = root.getAttribute('data-cloze-input') === 'true';
     const expectedSourceSelector = root.getAttribute('data-cloze-input-source');
     const expectedSourceElement = expectedSourceSelector && document.querySelector(expectedSourceSelector);
-    const expectedSource = expectedSourceElement ? expectedSourceElement.innerHTML : rawSource;
+    const expectedSource = expectedSourceElement ? normalizedNumberedHtml(expectedSourceElement) : rawSource;
     const answerExpectedSource = projectNumberedClozes(normalizeProcessedClozeSource(expectedSource, currentClozeNum), currentClozeNum);
     const inputIdentity = inputMode ? (expectedSource || rawSource) : '';
     if (inputMode) root.dataset.clozeInputIdentity = inputIdentity;

@@ -223,8 +223,8 @@ function chooseLimited(words,selection) {
 // original path without an extra DOM traversal.
 function projectNumberedField(field, parser, current) {
   const collected = collectField(field);
-  if (!collected.text.includes("INSTART-c")) return collected;
-  const removals = parser.numberedMarkerRemovals?.(collected.text, current) ?? [];
+  if (!/INSTART-c[1-9]\d*::/.test(collected.text)) return collected;
+  const removals = parser.numberedMarkerRemovals(collected.text, current);
   if (!removals.length) return collected;
   let index = 0;
   for (const { node, start, end } of collected.segments) {
@@ -460,6 +460,14 @@ export async function initLangcloze(root) {
     const excludes = normalizeExclusions(rawExcludes);
     const current = parser.parseCardNumber(cloze.dataset.card);
     const fields = [...cloze.querySelectorAll("[data-langcloze-field]")];
+    // A previous parser does not understand numbered marker trees. Do not
+    // expose unmasked text or diagrams during a partial media deployment.
+    if (typeof parser.numberedMarkerRemovals !== "function" &&
+        fields.some(field => /INSTART-c[1-9]\d*::/.test(field.textContent))) {
+      if (!back) root.hidden = true;
+      if (status) { status.hidden = false; status.textContent = "Langcloze update required. Refresh the deployed ClozeAnything media."; }
+      return;
+    }
     // Capture raw fields only when a local fallback or opted-in feedback may
     // need them; hash lazily. Advanced stages never use the rating model.
     const cardName = cloze.dataset.card || "";

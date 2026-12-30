@@ -237,7 +237,10 @@ scripts are not changed.
 
 Once the updated media is deployed and synced to your devices, the
 numbered AHK authoring shortcut can be enabled; its legacy flat shortcut
-remains available.
+remains available. If the Langcloze renderer arrives before its matching
+ClozeAnything parser during a partial sync, numbered question sides show
+an update-required message instead of revealing the answer. Flat-only
+cards remain usable.
 
 ## Install after review
 

@@ -40,6 +40,15 @@ for(const invalid of ["INSTART-c1::missing", "::c1-INEND", "INSTART-c1::wrong::c
 }
 assert.equal(p.renderPlainClozeText(raw + " " + wrap(2,"valid")),raw+" valid");
 for(const invalid of [wrap(1,"old ((c2::inside))"), "((c1::outer "+wrap(2,"inner")+"))"]) assert.equal(p.renderPlainClozeText(invalid),invalid);
+const broken = "INSTART-c1::outer ((c2::inside)) missing";
+assert.equal(p.renderPlainClozeText(broken), broken);
+assert.deepEqual(active(broken,2), []);
+assert.equal(p.renderPlainClozeText("((c1::before)) " + broken), "before " + broken);
+assert.equal(p.renderPlainClozeText(broken + " " + wrap(2,"nested")), broken + " " + wrap(2,"nested"));
+assert.equal(p.renderPlainClozeText("INSTART-c1::bad ((c2::inside))::c3-INEND " + wrap(2,"valid") + " ((c2::later))"), "INSTART-c1::bad ((c2::inside))::c3-INEND valid later");
+const crossed = "INSTART-c1::one INSTART-c2::two::c1-INEND ((c3::inside))::c2-INEND";
+assert.equal(p.renderPlainClozeText(crossed + " " + wrap(2,"valid") + " ((c3::later))"), crossed + " valid later");
+assert.deepEqual(active(crossed,3), []);
 const target = projected(nested,2);
 assert.match(p.renderInputQuestion(target,p.parseClozeOccurrences(target),2,{showBefore:"all",showAfter:"all"},{}),/^avoid <span class="cloze-anything-input-slot">.*<\/span> timers$/);
 assert.equal(p.getAnswerOccurrenceIndexes(mixed,mixed,2).length,2);

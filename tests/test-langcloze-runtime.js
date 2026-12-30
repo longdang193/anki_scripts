@@ -86,7 +86,16 @@ try {
   let html = "";
   let holdAsset = false;
   let missingModule = false, missingReview = false;
-  let missingCss = false;
+  let missingCss = false, previousParser = false;
+  // Simulate the prior parser's capability surface without requiring Git
+  // history (CI may use a shallow checkout). It cannot parse numbered ranges.
+  const oldParser = await read("packages/cloze_anything/_cloze_anything_0.5.js") + `
+    delete window.ClozeAnything.numberedMarkerRemovals;
+    delete window.ClozeAnything.projectNumberedClozes;
+    const parseLegacyRanges = window.ClozeAnything.parseClozeRanges;
+    window.ClozeAnything.parseClozeRanges = source => parseLegacyRanges(source)
+      .filter(range => !String(source).slice(range.start, range.end).startsWith("INSTART-c"));
+  `;
   await context.route(base+"/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if(path === "/") {
@@ -97,6 +106,7 @@ try {
     }
     if(path === "/_langclozeFrequencyDe.js") return route.fulfill({status:404});
     if(path === "/_langcloze.js" && missingModule || path === "/_adaptiveReview.js" && missingReview || path === "/_langcloze.css" && missingCss) return route.fulfill({status:404});
+    if(previousParser && path === "/_cloze_anything_0.5.js") return route.fulfill({contentType:"text/javascript",body:oldParser});
     if(!assets.has(path)) return route.fulfill({status:404});
     return route.fulfill({contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/plain", body:await read(assets.get(path))});
   });
@@ -198,6 +208,17 @@ try {
   assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
   console.log("Numbered nested Langcloze: five card types, stages, markup and backs passed");
 
+  previousParser=true;
+  for (const A of ["INSTART-<i>c1</i>::secret::c1-INEND", '<pre><code class="language-mermaid">flowchart TD; A[INSTART-c1::secret::c1-INEND]</code></pre>']) {
+    html=card(1,"unused","front",{A});
+    await page.goto(base);
+    await page.waitForFunction(()=>document.querySelector('[data-langcloze-front]').dataset.langclozeReady || /update required/i.test(document.querySelector('[data-langcloze-status]').textContent),{},{timeout:4000});
+    assert.match(await page.locator("[data-langcloze-status]").innerText(), /update required/i);
+    assert.equal(await page.locator("[data-langcloze-front]").isVisible(),false);
+  }
+  await mobile(1,32,"plain legacy answer");
+  assert.ok((await actual()).length > 0);
+  previousParser=false;
   // Real vendored Mermaid: render the graph and mask exact label occurrences.
   const diagram = 'flowchart TD\n A["((c1::Ich lerne <b>Deutsch</b>))"] --> B["((c2::Ich lerne Deutsch))"]\n B -->|"((c1::Wir lesen Bücher))"| C["Plain"]';
   const escapeHtml = text => text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
