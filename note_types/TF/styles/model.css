@@ -17,12 +17,12 @@
   align-items: flex-start;     /* Horizontal alignment to the left */
   min-height: 50vh;            /* Make sure it takes viewport height */
   font-family: inherit;        /* Inherit from shared base */
-  font-size: 20px;
+  font-size: var(--shared-card-font, 20px);
   text-align: left;            /* Ensure text is left-aligned */
   color: inherit;              /* Allow shared night-mode text color */
   background-color: transparent; /* Let shared background + night mode drive color */
   line-height: 1.4;
-  padding: 20px;               /* Optional padding for spacing */
+  padding: var(--shared-card-top, 10px) min(var(--shared-card-inset, 12px), 20px);
 }
 
 .card img {
@@ -130,7 +130,7 @@ pre, code {
 pre {
     border-left: 3px solid #ccc; /* vertical gutter line */
     padding-left: 8px;          /* space between line and code */
-    margin: 8px 0;
+    margin: .4em 0;
     overflow-x: auto;            /* horizontal scrolling */
     white-space: pre-wrap;
 }

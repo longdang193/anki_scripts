@@ -17,9 +17,14 @@
 }
 
 /* Package-specific card styles */
-.card {
+/* Also cover the legacy vocabulary/dialogue templates that link this
+ * package after their embedded model stylesheet. Only card geometry
+ * gets a package-level default; authored inline text remains untouched. */
+html .card {
   font-family: var(--gv-font-body);
-  line-height: 1.2;
+  font-size: var(--shared-card-font, 20px);
+  padding: var(--shared-card-top, 10px) var(--shared-card-inset, 12px);
+  line-height: 1.3;
 }
 
 code#typeans {
@@ -73,22 +78,22 @@ a {
 .gv-card {
   display: flex;
   flex-direction: column;
-  gap: var(--gv-space-sm);
+  gap: var(--shared-content-gap, .375rem);
   text-align: center;
   color: #111;
   position: relative;
-  padding-top: 2rem;
+  padding-top: var(--shared-content-gap, .375rem);
 }
 
 .gv-word-header {
   font-family: var(--gv-font-heading);
-  font-size: 28px;
+  font-size: var(--shared-card-heading, 26px);
 }
 
 .gv-section {
-  font-size: 18px;
+  font-size: var(--shared-card-subtext, 18px);
   line-height: 1.4;
-  margin-bottom: var(--gv-space-xs);
+  margin-bottom: .125rem;
 }
 
 .gv-section-title {
@@ -97,7 +102,7 @@ a {
   letter-spacing: 0.08em;
   font-size: 0.8em;
   display: block;
-  margin-bottom: var(--gv-space-xs);
+  margin-bottom: .125rem;
 }
 
 .gv-forms-value,
@@ -106,7 +111,7 @@ a {
 .gv-context-line,
 .gv-gender {
   color: var(--gv-color-accent);
-  font-size: 20px;
+  font-size: var(--shared-card-font, 20px);
 }
 
 .gv-phonetics,
@@ -161,7 +166,7 @@ a {
 }
 
 .gv-contexts {
-  font-size: 16px;
+  font-size: var(--shared-card-subtext, 16px);
 }
 
 .gv-context-line {

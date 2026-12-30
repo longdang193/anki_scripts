@@ -28,6 +28,15 @@ lifecycle:
   /* Fonts */
   --shared-font-heading: "Lucida Console", monospace;
   --shared-font-body: "Radio Canada", Arial, sans-serif;
+  /* Keep a readable floor on phones and scale gently on wide desktop cards.
+   * Separate card-content spacing from the existing control/dock tokens. */
+  --shared-card-font: clamp(18px, calc(16px + .4vw), 20px);
+  --shared-card-heading: clamp(22px, calc(20px + .45vw), 26px);
+  --shared-card-subtext: clamp(16px, calc(14px + .35vw), 18px);
+  --shared-card-inset: clamp(8px, 2.4vw, 24px);
+  --shared-card-top: clamp(6px, 1.4vw, 14px);
+  --shared-content-gap: .375rem;
+  --shared-block-gap: .5rem;
   
   /* Colors */
   --shared-color-accent: #ff4500;
@@ -105,28 +114,32 @@ span[data-dot-gap-after]:not([data-langcloze-front] *):has(span.blurred-rest) {
   }
 }
 
-/* Base card responsive styles */
+/* Base card responsive styles. Model styles can override these defaults.
+ * Prefer narrow gutters to the previous 5em desktop padding. */
 .card {
-  font-size: 20px;
-  padding: 0 5em;
+  font-size: var(--shared-card-font, 20px);
+  padding: var(--shared-card-top, 10px) var(--shared-card-inset, 12px);
 }
 
-@media (max-width: 767px) {
-  .card {
-    padding: 0 0.75em;
-  }
+/* Defaults for authored prose, not Mermaid's measured/computed SVG labels.
+ * Inline formatting and more specific content styles still win normally. */
+.card :where(p, ul, ol, blockquote):not(:where(svg *, .mermaid *, pre *, .anki-mermaid-viewer *)) {
+  margin-block: .45em;
+}
+.card :where(ul, ol):not(:where(svg *, .mermaid *, pre *, .anki-mermaid-viewer *)) {
+  padding-inline-start: 1.5em;
+}
+.card :where(blockquote):not(:where(svg *, .mermaid *, pre *, .anki-mermaid-viewer *)) {
+  margin-inline: .8em;
 }
 
-@media (min-width: 768px) and (max-width: 991px) {
-  .card {
-    padding: 0 1.5em;
-  }
+/* The diagram viewer is a real modal. Dim web content at the outer edges
+ * without touching the reviewer's native answer buttons or media controls. */
+dialog.anki-mermaid-viewer-dialog::backdrop {
+  background: rgba(245, 245, 245, .94);
 }
-
-@media (min-width: 992px) {
-  .card {
-    padding: 0 5em;
-  }
+:is(.nightMode, .night_mode, .night-mode, .nightmode) dialog.anki-mermaid-viewer-dialog::backdrop {
+  background: rgba(18, 18, 18, .94);
 }
 
 /* Keep images within the card: horizontal overflow expands the mobile

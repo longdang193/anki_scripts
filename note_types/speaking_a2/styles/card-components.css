@@ -76,7 +76,7 @@ lifecycle:
 .sa2-separator {
   border: none;
   border-top: 1px solid rgba(0, 0, 0, 0.2);
-  margin: var(--sa2-space-md) 0;
+  margin: var(--shared-block-gap, .5rem) 0;
 }
 
 /* Night mode variants */

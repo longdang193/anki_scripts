@@ -1,7 +1,7 @@
 {{#speaker1}}
 <script defer src="_cloze_anything_blur_0.1.js"></script>
 
-<div style='font-size: 20px; font-weight: bold;'>{{edit:topic}}</div>
+<div style='font-size: var(--shared-card-font, 20px); font-weight: bold;'>{{edit:topic}}</div>
 SPEAKER 1
 <hr>
 
@@ -10,7 +10,7 @@ SPEAKER 1
 
 {{#speaker1}}
 <div class="clozed-content">
-  <div id="cloze" data-card="{{Card}}" data-separators class="transcript linkRender" style="font-size: 20px;">
+  <div id="cloze" data-card="{{Card}}" data-separators class="transcript linkRender" style="font-size: var(--shared-card-font, 20px);">
     <div id="transcript">{{edit:transcript}}</div>
   </div>
   
@@ -21,7 +21,7 @@ SPEAKER 1
 {{/speaker1}}
 
 {{^speaker1}}
-<div id="transcript" class="transcript linkRender" data-separators style="font-size: 20px;">{{edit:transcript}}</div>
+<div id="transcript" class="transcript linkRender" data-separators style="font-size: var(--shared-card-font, 20px);">{{edit:transcript}}</div>
 {{/speaker1}}
 
 <script>

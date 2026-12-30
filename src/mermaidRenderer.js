@@ -857,6 +857,7 @@
   // separates diagram navigation from the review surface.
   function installMobileDiagramViewer(container, svg, number, total) {
     const dialog = document.createElement("dialog");
+    dialog.className = "anki-mermaid-viewer-dialog";
     if (typeof dialog.showModal !== "function") return;
     const rect = svg.getBoundingClientRect();
     const width = Math.ceil(rect.width), height = Math.ceil(rect.height);
@@ -868,37 +869,38 @@
       element.type = "button";
       element.textContent = label;
       element.setAttribute("aria-label", title);
-      element.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.45em;padding:.35em .6em;min-height:44px;min-width:44px;cursor:pointer";
+      element.style.cssText = "font-family:system-ui,sans-serif;font-size:14px;line-height:1.15;letter-spacing:normal;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;box-sizing:border-box;margin:0;padding:4px 8px;min-height:44px;min-width:44px;max-width:100%;flex:none;cursor:pointer";
       return element;
     }
     const open = button(total > 1 ? "View diagram " + number : "View diagram", "View diagram " + number);
     open.setAttribute("aria-haspopup", "dialog");
     open.setAttribute("aria-expanded", "false");
-    open.style.padding = ".2em .6em";
+    open.style.webkitTapHighlightColor = "transparent";
     const title = "Diagram " + number;
     dialog.setAttribute("aria-label", title);
     dialog.style.cssText = "position:fixed;inset:0;margin:auto;box-sizing:border-box;width:96vw;height:92vh;max-width:none;max-height:none;padding:0;border:1px solid currentColor;border-radius:.5em;overflow:hidden;font:inherit;color:" +
       (isDarkMode() ? "#eee;background:#222" : "#222;background:#fff");
     const toolbar = document.createElement("div");
-    toolbar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border-bottom:1px solid currentColor;flex:none";
+    toolbar.style.cssText = "display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px;border-bottom:1px solid currentColor;flex:none;font-family:system-ui,sans-serif;font-size:14px;line-height:1.15";
     const close = button("Close");
+    close.style.marginInlineStart = "auto";
     const smaller = button("−", "Zoom out");
     const larger = button("+", "Zoom in");
     const fit = button("Fit", "Fit diagram to window");
     const zoomLabel = document.createElement("output");
     zoomLabel.setAttribute("aria-live", "polite");
-    zoomLabel.style.cssText = "font-size:.85em;min-width:3em";
+    zoomLabel.style.cssText = "font-size:14px;line-height:1.15;min-width:3ch;text-align:center;margin:0;flex:none";
     const rootHint = container.closest("[data-langcloze-front]")?.querySelector("[data-langcloze-hint]");
-    const hint = rootHint ? button("Show hint") : null;
+    const hint = rootHint ? button("Hint", "Show hint") : null;
     if (hint) toolbar.append(hint);
     toolbar.append(smaller, zoomLabel, larger, fit, close);
     const viewport = document.createElement("div");
     viewport.className = "anki-mermaid-viewport";
     viewport.tabIndex = 0;
     viewport.setAttribute("aria-label", "Diagram canvas");
-    viewport.style.cssText = "overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;flex:1;min-height:0;min-width:0;text-align:left";
+    viewport.style.cssText = "display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;flex:1;min-height:0;min-width:0;text-align:left";
     const stage = document.createElement("div");
-    stage.style.cssText = "position:relative;overflow:hidden;flex:none;margin:0";
+    stage.style.cssText = "position:relative;overflow:hidden;flex:none;margin:auto";
     // Transform the full diagram, including any absolute-positioned
     // SVG input overlays, so their geometry stays registered at every scale.
     Object.assign(container.style, {

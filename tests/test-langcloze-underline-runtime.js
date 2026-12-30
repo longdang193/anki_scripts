@@ -226,6 +226,9 @@ try {
     if(process.env.LANGCLOZE_DOT_SCREENSHOTS) await page.screenshot({path:process.env.LANGCLOZE_DOT_SCREENSHOTS+"/"+label+"-dot-initial.png",fullPage:true});
     // Actual nested field: three stacked tracks, including real wrap and rich
     // inline formatting. The mask remains exactly the active projected range.
+    // A compact 320px phone still exercises wrapping after the wider-gutter
+    // removal and responsive typography; the normal portrait may fit in one line.
+    if(label==="mobile") await page.setViewportSize({width:320,height:640});
     const nested="Zum Beispiel kann ein Kind mit seinen Großeltern sprechen. So versteht es auch INSTART-<i>c1</i>::seine <b>Geschichten</b> und INSTART-c2::seine INSTART-c3::<b>Fami</b><i>lie</i>::c3-INEND::c2-INEND::c1-INEND besser. ((c1::Unrelated))";
     for (const n of [1,2,3]) {
       await render(32,nested,true,n);
@@ -252,6 +255,7 @@ try {
       assert.ok(await page.locator("#cloze .blurred-rest").count()<before);
       assert.equal(await pieces.count(),labels.length,"hint retains all nested boundaries");
     }
+    if(label==="mobile") await page.setViewportSize(opts.viewport);
     // Exact user note: outer c2 starts before c3 and continues through besser.
     const exact="Zum Beispiel kann ein Kind INSTARTc1::mit seinen Großeltern in ihrer Sprache sprechen::INEND. So INSTART-c2::versteht es auch INSTART-c3::ihre Geschichten und die Familie::c3-INEND besser::c2-INEND.";
     await render(32,exact,true,1);
