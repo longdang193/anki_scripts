@@ -495,10 +495,13 @@
 }
 
 
-/* Keep pronunciation inaccessible until the field's concealed text is revealed. */
+/* Only the new hint renderer can exempt a tooltip whose associated word or
+ * phrase is visible. Unknown/old renderers retain the field-wide guard, and
+ * whole-region blur always wins regardless of the opt-in marker. */
 @supports selector(:has(*)) {
-  [data-gv-pronunciation-conceal]:has(.blurred-rest, .blurred) .pronunciation-tooltip,
-  [data-gv-pronunciation-conceal]:has(.blurred-rest, .blurred) .pronunciation-tooltip .tooltiptext {
+  :is(.blurred [data-gv-pronunciation-conceal], [data-gv-pronunciation-conceal]:is(.blurred, :has(.blurred))) :is(.pronunciation-tooltip, .pronunciation-tooltip .tooltiptext),
+  [data-gv-pronunciation-conceal]:has(.blurred-rest, .concealed-char:not(.revealed-char)) .pronunciation-tooltip:not([data-gv-pronunciation-ready]),
+  [data-gv-pronunciation-conceal]:has(.blurred-rest, .concealed-char:not(.revealed-char)) .pronunciation-tooltip:not([data-gv-pronunciation-ready]) .tooltiptext {
     visibility: hidden !important;
     pointer-events: none;
   }
