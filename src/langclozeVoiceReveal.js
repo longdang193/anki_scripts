@@ -1,0 +1,383 @@
+import { collectSpeechAnswer, revealSpokenWords } from "./_langclozeSpeechAlignment.js";
+
+// Optional, local-only recognition. The downloaded model is shared only inside
+// this WebView module context; no recording or transcript is persisted.
+const MAX_DURATION_MS = 60_000, MAX_SAMPLES = 16000 * 60;
+let resident = null, activeController = null;
+const CANCELLED = "Speech recording cancelled";
+const aborted = () => new DOMException(CANCELLED, "AbortError");
+function requireActive(signal) { if (signal.aborted) throw aborted(); }
+const file = name => new URL(name, import.meta.url);
+async function readAsset(name, signal, gzip = false) {
+  const response = await fetch(file(name), { signal });
+  if (!response.ok) throw Error("Speech assets missing. Install/sync the optional German speech model.");
+  if (!gzip) return response.arrayBuffer();
+  const stream = response.body?.pipeThrough(new DecompressionStream("gzip"));
+  if (!stream) throw Error("This reviewer cannot decompress speech assets.");
+  return new Response(stream).arrayBuffer();
+}
+
+class SpeechEngine {
+  constructor(worker) {
+    this.worker = worker;
+    this.alive = true;
+    this.id = 0;
+    this.pending = null;
+    worker.onmessage = ({ data }) => {
+      if (!this.alive) return;
+      if (data.type === "error") { this.fail(Error(data.message || "Speech engine error")); return; }
+      const pending = this.pending;
+      if (pending && data.id === pending.id && data.type === pending.expected) {
+        this.pending = null;
+        clearTimeout(pending.timer);
+        pending.resolve(data);
+      }
+    };
+    worker.onerror = event => this.fail(Error(event.message || "Speech worker failed"));
+    worker.onmessageerror = () => this.fail(Error("Speech worker message failed"));
+  }
+  request(type, expected, data = {}, transfer = [], timeout = 60_000) {
+    if (!this.alive || this.pending) return Promise.reject(Error("Speech engine not ready"));
+    return new Promise((resolve, reject) => {
+      const id = ++this.id;
+      const timer = setTimeout(() => this.fail(Error("Speech processing timed out")), timeout);
+      this.pending = { id, expected, timer, resolve, reject };
+      try { this.worker.postMessage({ ...data, id, type }, transfer); }
+      catch (error) { this.fail(error); }
+    });
+  }
+  audio(chunk) {
+    if (!this.alive) return;
+    try { this.worker.postMessage({ type: "audio", chunk }, [chunk.buffer]); }
+    catch (error) { this.fail(error); }
+  }
+  fail(error) {
+    if (!this.alive) return;
+    const notify = this.onError;
+    this.close(error);
+    notify?.(error);
+  }
+  close(error = aborted()) {
+    if (!this.alive) return;
+    this.alive = false;
+    this.worker.terminate();
+    if (resident === this) resident = null;
+    this.onError = null;
+    if (this.pending) {
+      clearTimeout(this.pending.timer);
+      this.pending.reject(error);
+      this.pending = null;
+    }
+  }
+}
+
+async function getEngine(signal) {
+  if (resident?.alive) return resident;
+  const [source, wasm, vad, model] = await Promise.all([
+    readAsset("_langclozeVoiceWorker.js", signal),
+    readAsset("_langcloze-tinyasr.wasm", signal),
+    readAsset("_langcloze-tinyasr-vad.onnx.gz", signal, true),
+    readAsset("_langcloze-tinyasr-fr-de.tzf.gz", signal, true),
+  ]);
+  requireActive(signal);
+  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  let engine;
+  const cancel = () => engine?.close();
+  try {
+    engine = new SpeechEngine(new Worker(url));
+    signal.addEventListener("abort", cancel, { once: true });
+    await engine.request("init", "ready", { wasm, vad, model }, [wasm, vad, model], 60_000);
+    requireActive(signal);
+    resident = engine;
+    return engine;
+  } catch (error) {
+    engine?.close(error);
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    URL.revokeObjectURL(url);
+  }
+}
+
+/* Resampling adapted from TinyASR's web openMic implementation (Apache-2.0),
+ * revision c2e03f26442ab2e4b9e14c3919a85eede2f86d84. Modified to flush the
+ * last buffered samples on stop and to avoid recording after the stop command.
+ * Keep the device's sample rate, resampling to exact 16 kHz in short chunks.
+ */
+const WORKLET = `
+class LangclozeMic extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.r = sampleRate / 16000; this.t = 0; this.p = 0; this.q = 0; this.o = [];
+    this.active = true;
+    this.port.onmessage = e => {
+      if (e.data === "flush") {
+        this.active = false;
+        this.flush();
+        this.port.postMessage("flushed");
+      }
+    };
+  }
+  flush() {
+    if (!this.o.length) return;
+    const chunk = Float32Array.from(this.o);
+    this.o = [];
+    this.port.postMessage(chunk,[chunk.buffer]);
+  }
+  process(inputs) {
+    if (!this.active) return true;
+    const c = inputs[0]?.[0];
+    if (!c?.length) return true;
+    const r = this.r, n = c.length, x = new Float32Array(n);
+    for(let j=0;j<n;j++){
+      const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];
+      x[j]=r>=2?(a+b+d)/3:b;
+    }
+    let t=this.t;
+    while(t<n-1){
+      const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];
+      this.o.push(a+(x[k+1]-a)*f);t+=r;
+    }
+    this.t=t-n;this.p=c[n-1];this.q=x[n-1];
+    if(this.o.length>=1600) this.flush();
+    return true;
+  }
+}
+registerProcessor("langcloze-mic", LangclozeMic);
+`;
+
+function stopTracks(stream) { stream?.getTracks().forEach(track => track.stop()); }
+function closeMic(mic) {
+  if (!mic || mic.closed) return;
+  mic.closed = true;
+  stopTracks(mic.stream);
+  for (const node of [mic.source, mic.node, mic.sink]) {
+    try { node?.disconnect(); } catch { /* already disconnected */ }
+  }
+  try { mic.node?.port.close(); } catch { /* already closed */ }
+  mic.ctx?.close().catch(() => {});
+}
+
+async function openMic(attempt, onChunk, onError) {
+  const signal = attempt.abort.signal;
+  // Create/resume on the user's actual tap, before any model download or
+  // permission await. Use the hardware rate, not a forced 16kHz AudioContext.
+  const ctx = new AudioContext();
+  const mic = attempt.mic = { ctx };
+  try {
+    const resume = ctx.resume();
+    // Permission may take longer than audio-context initialization.
+    // Install a rejection handler immediately; await it before listening.
+    resume.catch(() => {});
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+      channelCount: 1
+    } });
+    if (signal.aborted) { stopTracks(stream); throw aborted(); }
+    mic.stream = stream;
+    for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => {
+      if (!mic.closed && !signal.aborted) onError(Error("Microphone disconnected"));
+    }, { once: true });
+    const blob = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+    try { await ctx.audioWorklet.addModule(blob); }
+    finally { URL.revokeObjectURL(blob); }
+    requireActive(signal);
+    mic.source = ctx.createMediaStreamSource(stream);
+    mic.node = new AudioWorkletNode(ctx, "langcloze-mic");
+    mic.sink = ctx.createGain();
+    mic.sink.gain.value = 0; // No audio is played back or sent to a speaker.
+    mic.node.port.onmessage = ({ data }) => {
+      if (data === "flushed") mic.flushed?.();
+      else if (data instanceof Float32Array) onChunk(data);
+    };
+    mic.node.onprocessorerror = () => onError(Error("Microphone processor failed"));
+    mic.source.connect(mic.node);
+    mic.node.connect(mic.sink);
+    mic.sink.connect(ctx.destination);
+    await resume;
+    requireActive(signal);
+    if (ctx.state !== "running") throw Error("Microphone audio is not running");
+    return mic;
+  } catch (error) {
+    closeMic(mic);
+    throw error;
+  }
+}
+
+async function flush(mic) {
+  if (!mic?.node || mic.closed) return;
+  await new Promise(resolve => {
+    const timer = setTimeout(resolve, 200);
+    mic.flushed = () => { clearTimeout(timer); resolve(); };
+    try { mic.node.port.postMessage("flush"); }
+    catch { mic.flushed(); }
+  });
+  mic.flushed = null;
+}
+
+function supported() {
+  return typeof AudioContext === "function" && typeof AudioWorkletNode === "function" &&
+    typeof Worker === "function" && typeof WebAssembly === "object" &&
+    typeof DecompressionStream === "function" &&
+    typeof navigator.mediaDevices?.getUserMedia === "function";
+}
+
+export function initLangclozeVoice(root) {
+  if (!root?.isConnected || root.hidden || root.dataset.langclozeReady !== "true" ||
+      root.dataset.langclozeVoiceStarted) return;
+  const answer = root.querySelector("#cloze > [data-langcloze-answer]");
+  const button = root.querySelector("[data-langcloze-record]");
+  const status = root.querySelector("[data-langcloze-voice-status]");
+  const row = root.querySelector("[data-langcloze-voice]");
+  if (!answer || !button || !status || !row) return;
+  activeController?.dispose();
+  root.dataset.langclozeVoiceStarted = "true";
+  let attempt = null, disposed = false, phase = "idle";
+  const ctl = { dispose };
+  activeController = ctl;
+  const current = () => !disposed && activeController === ctl && root.isConnected &&
+    answer.isConnected && root.contains(answer) && !root.hidden && root.dataset.langclozeReady === "true";
+  const currentAttempt = a => current() && attempt === a && !a.abort.signal.aborted;
+  const say = text => { if (current()) status.textContent = text; };
+  const labels = { idle: "Record", loading: "Cancel", listening: "Stop", checking: "Cancel" };
+  function update() {
+    if (!current()) return;
+    button.textContent = labels[phase];
+    button.setAttribute("aria-pressed", String(phase === "listening"));
+    button.disabled = phase === "idle" && !answer.querySelector(".current-cloze .langcloze-word-part .blurred-rest");
+  }
+  function changePhase(value, text) { phase = value; say(text); update(); }
+  function clearAttempt(a, discardEngine) {
+    if (attempt === a) attempt = null;
+    clearTimeout(a.duration);
+    a.accept = false;
+    a.abort.abort();
+    closeMic(a.mic);
+    if (a.engine) {
+      a.engine.onError = null;
+      if (discardEngine) a.engine.close();
+    }
+  }
+  function fail(a, error) {
+    if (!currentAttempt(a)) return;
+    clearAttempt(a, true);
+    // Do not display engine output, card text, recording or stack traces.
+    let message = "Speech recognition failed. Retry or use Show Hint.";
+    if (error?.name === "NotAllowedError" || error?.name === "NotFoundError") {
+      message = "Microphone unavailable or permission denied. Use Show Hint or retry.";
+    } else if (String(error?.message).includes("assets missing")) {
+      message = "Offline speech model missing. Install/sync it, or use Show Hint.";
+    } else if (String(error?.message).includes("timed out")) {
+      message = "Speech processing timed out. Retry or use Show Hint.";
+    }
+    changePhase("idle", message);
+  }
+  async function start() {
+    if (!current() || attempt || button.disabled) return;
+    if (!supported()) { say("Offline microphone recognition is unavailable on this reviewer."); return; }
+    const tokens = collectSpeechAnswer(answer);
+    if (!tokens || !tokens.some(token => token.letters.size)) {
+      say("Speech reveal needs a text-only answer with concealed words.");
+      return;
+    }
+    const a = attempt = { abort: new AbortController(), original: tokens.map(token => token.value),
+      accept: false, samples: 0 };
+    changePhase("loading", "Preparing offline German recognition. Wait before speaking.");
+    // Permission or local media may stall. Bound setup too, including a late
+    // permission grant (openMic stops that stream when the attempt is aborted).
+    a.duration = setTimeout(() => fail(a, Error("Speech setup timed out")), 60_000);
+    function chunk(data) {
+      if (!currentAttempt(a) || !a.accept || !a.engine?.alive) return;
+      const remaining = MAX_SAMPLES - a.samples;
+      if (!remaining) return;
+      if (data.length > remaining) data = data.slice(0, remaining);
+      a.samples += data.length;
+      a.engine.audio(data);
+      if (a.samples === MAX_SAMPLES && phase === "listening") void stop();
+    }
+    try {
+      // Model and permission initialize concurrently, but no PCM is sent until
+      // both are ready and the Worker has acknowledged the new session.
+      const micTask = openMic(a, chunk, error => fail(a, error));
+      const engineTask = getEngine(a.abort.signal).then(engine => {
+        if (!currentAttempt(a)) throw aborted();
+        a.engine = engine;
+        engine.onError = error => fail(a, error);
+        return engine;
+      });
+      const [, engine] = await Promise.all([micTask, engineTask]);
+      if (!currentAttempt(a)) return;
+      await engine.request("start", "started", {}, [], 10_000);
+      if (!currentAttempt(a)) return;
+      clearTimeout(a.duration);
+      a.accept = true;
+      changePhase("listening", "Read the entire answer phrase, including visible words.");
+      a.duration = setTimeout(() => { if (currentAttempt(a) && phase === "listening") void stop(); }, MAX_DURATION_MS);
+    } catch (error) { fail(a, error); }
+  }
+  async function stop() {
+    const a = attempt;
+    if (!a || !currentAttempt(a) || phase !== "listening") return;
+    clearTimeout(a.duration);
+    changePhase("checking", "Checking the completed recording...");
+    try {
+      await flush(a.mic);
+      if (!currentAttempt(a)) return;
+      a.accept = false;
+      closeMic(a.mic);
+      const result = await a.engine.request("stop", "final", {}, [], 90_000);
+      if (!currentAttempt(a)) return;
+      const matches = revealSpokenWords(answer, a.original, result.transcript, () => currentAttempt(a));
+      clearAttempt(a, false);
+      if (!matches) changePhase("idle", "The answer changed or speech could not be matched. Try again.");
+      else if (!matches.revealed) changePhase("idle", "No new words matched. Try the full phrase again or use Show Hint.");
+      else changePhase("idle", matches.revealed + " word(s) revealed." +
+        (matches.remaining ? " Read the full phrase again to reveal more." : " All answer words visible."));
+    } catch (error) { fail(a, error); }
+  }
+  function cancel() {
+    if (!attempt) return;
+    clearAttempt(attempt, true);
+    changePhase("idle", "Recording cancelled.");
+  }
+  function click() {
+    if (!current()) return;
+    if (phase === "idle") void start();
+    else if (phase === "listening") void stop();
+    else cancel();
+  }
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    if (attempt) clearAttempt(attempt, true);
+    if (activeController === ctl) activeController = null;
+    observer.disconnect();
+    root.removeEventListener("click", update);
+    button.removeEventListener("click", click);
+    window.removeEventListener("pagehide", dispose);
+    document.removeEventListener("visibilitychange", visibility);
+  }
+  function visibility() { if (document.hidden && attempt) cancel(); }
+  const observer = new MutationObserver(() => {
+    if (!current()) dispose();
+  });
+  observer.observe(root.ownerDocument.documentElement, { subtree: true, childList: true });
+  root.addEventListener("click", update);
+  button.addEventListener("click", click);
+  window.addEventListener("pagehide", dispose, { once: true });
+  document.addEventListener("visibilitychange", visibility);
+  // Missing module/media never break ordinary hints. Unsupported diagrams
+  // stay entirely on the existing manual reveal path.
+  if (!collectSpeechAnswer(answer)) {
+    button.disabled = true;
+    say("Speech reveal is available for text-only answers.");
+    button.hidden = true;
+    dispose();
+    return;
+  }
+  row.hidden = false;
+  if (root.querySelector("#q-audio, #audiomoney") || document.querySelector("#playerContainer")) {
+    say("Wait for card audio to finish, then tap Record.");
+  }
+  update();
+}

@@ -13,7 +13,7 @@
 <!-- END open -->
 
 <!-- BEGIN answer -->
-      <section data-tf-pronunciation data-langcloze-field>{{edit:A}}</section>
+      <section data-tf-pronunciation data-langcloze-field data-langcloze-answer>{{edit:A}}</section>
     </div>
 <!-- END answer -->
 
@@ -30,12 +30,22 @@
   </div>
 </div>
 
+  <div class="langcloze-voice-row" data-langcloze-voice hidden>
+    <button type="button" class="langcloze-record-button" data-langcloze-record aria-pressed="false">Record</button>
+    <div data-langcloze-voice-status role="status" aria-live="polite"></div>
+  </div>
   <div class="langcloze-hint-row"><button type="button" class="langcloze-hint-button" data-langcloze-hint>Show Hint (8)</button></div>
 </section>
 <link rel="stylesheet" href="_langcloze.css">
 <script type="module">
   import { initLangcloze } from "./_langcloze.js";
-  void initLangcloze(document.querySelector("[data-langcloze-front]"));
+  const root = document.querySelector("[data-langcloze-front]");
+  void initLangcloze(root).then(() => {
+    if (!root?.isConnected || root.hidden || root.dataset.langclozeReady !== "true") return;
+    // Optional media; partial sync or missing speech support must never stop
+    // the existing card renderer or its normal hints.
+    return import("./_langclozeVoiceReveal.js").then(({ initLangclozeVoice }) => initLangclozeVoice(root));
+  }).catch(() => { /* ordinary review remains available */ });
 </script>
 <!-- END close -->
 

@@ -1,0 +1,20 @@
+TinyASR (German recognizer and model)
+https://github.com/dkaraush/tinyasr
+Pinned revision: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+Apache License 2.0, including model files; see LICENSE-tinyasr.txt.
+Langcloze's Worker/microphone adapter is a modified, German-only subset
+of the upstream web application.
+
+The TinyASR upstream README attributes model training primarily to
+YODAS v3 (ESPnet), CC BY 3.0:
+https://huggingface.co/datasets/espnet/yodas3
+https://creativecommons.org/licenses/by/3.0/
+See the dataset card for per-source attribution.
+
+Voice activity detection: Silero VAD (MIT)
+https://github.com/snakers4/silero-vad
+See LICENSE-silero-vad.txt.
+
+The feature installs optional model assets from the pinned TinyASR revision
+only when the user explicitly runs the installer. It does not redistribute
+the binary/model in Git, and it makes no external requests during reviews.
