@@ -218,8 +218,33 @@ function chooseLimited(words,selection) {
   return selection.weighted && !selection.ratingCollision ? selection.weighted.choose(words,selection.ranks) : limitedWords(words,selection.round,selection.ranks);
 }
 
+// Strip only the projected numbered markers, preserving text-node formatting
+// and word boundaries across inline elements. Existing flat cards take the
+// original path without an extra DOM traversal.
+function projectNumberedField(field, parser, current) {
+  const collected = collectField(field);
+  if (!collected.text.includes("INSTART-c")) return collected;
+  const removals = parser.numberedMarkerRemovals?.(collected.text, current) ?? [];
+  if (!removals.length) return collected;
+  let index = 0;
+  for (const { node, start, end } of collected.segments) {
+    while (index < removals.length && removals[index].end <= start) index++;
+    if (index >= removals.length || removals[index].start >= end) continue;
+    const parts = [];
+    let cursor = start;
+    for (let i = index; i < removals.length && removals[i].start < end; i++) {
+      const op = removals[i];
+      if (op.start > cursor) parts.push(collected.text.slice(cursor, op.start));
+      cursor = Math.min(end, op.end);
+    }
+    parts.push(collected.text.slice(cursor, end));
+    node.nodeValue = parts.join("");
+  }
+  return collectField(field);
+}
+
 function renderField(field, parser, current, stage, excludes, back, selection, fieldIndex) {
-  const { text, segments } = collectField(field);
+  const { text, segments } = projectNumberedField(field, parser, current);
   const plans = parser.parseClozeRanges(text).map(range => planOccurrence(range, current, stage, excludes, back, selection, 0, `t${fieldIndex}:${range.start}`));
   renderPlans(text, segments, plans, back);
   return plans.flatMap(plan => plan.groups);
@@ -269,7 +294,7 @@ function prepareDiagrams(cloze, parser) {
   const pending = new Map();
   for (const code of cloze.querySelectorAll(MERMAID_CODE)) {
     if (!parser.parseClozeRanges(code.textContent).length &&
-        !/(?:\(\(c|\|\(c|INSTARTc)\d+::/.test(code.textContent)) continue;
+        !/(?:\(\(c|\|\(c|INSTART-?c)\d+::/.test(code.textContent)) continue;
     // The raw diagram source contains the answer. It must not be visible while
     // Mermaid renders or if the unique occurrence markers cannot be recovered.
     code.dataset.langclozeDiagram = "true";

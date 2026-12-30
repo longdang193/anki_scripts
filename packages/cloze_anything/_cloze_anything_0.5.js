@@ -13,35 +13,154 @@
     legacy: Object.freeze({ id: 'legacy', strategy: 'none', renderer: 'legacy' })
   });
 
-  function parseClozeOccurrences(source, withRanges = false) {
-    const occurrences = [];
-    let match;
+  // Numbered pairs have an unambiguous closer. A stack parses them once,
+  // independent of the legacy, intentionally flat grammar. Only completed
+  // top-level trees are projected; malformed groups remain literal.
+  function scanNumberedClozes(source, current) {
+    const roots = [];
+    if (!source.includes('INSTART-c')) return roots;
+    const tokens = /INSTART-c([1-9]\d*)::|::c([1-9]\d*)-INEND/g;
+    const stack = [];
+    for (const match of source.matchAll(tokens)) {
+      if (match[1]) {
+        stack.push({
+          id: match[1], number: Number(match[1]), start: match.index,
+          contentStart: match.index + match[0].length, children: [],
+          hasCurrent: Number(match[1]) === current
+        });
+      } else {
+        const node = stack.pop();
+        if (!node || node.id !== match[2]) {
+          stack.length = 0;
+          continue;
+        }
+        node.contentEnd = match.index;
+        node.end = match.index + match[0].length;
+        if (stack.length) {
+          const parent = stack[stack.length - 1];
+          parent.children.push(node);
+          parent.hasCurrent ||= node.hasCurrent;
+        } else {
+          roots.push(node);
+        }
+      }
+    }
+    return roots;
+  }
+
+  function scanLegacyRanges(source) {
+    const ranges = [];
     CLOZE_PATTERN.lastIndex = 0;
-    while ((match = CLOZE_PATTERN.exec(String(source))) !== null) {
+    for (const match of source.matchAll(CLOZE_PATTERN)) {
       const number = Number(match[1] || match[3] || match[5] || match[7]);
       const raw = match[2] || match[4] || match[6] || match[8] || '';
       const separator = raw.indexOf('::');
-      const occurrence = {
-        number,
-        text: separator < 0 ? raw : raw.slice(0, separator),
-        hint: separator < 0 ? '' : raw.slice(separator + 2),
-        index: occurrences.length
-      };
-      if (withRanges) {
-        const contentStart = match.index + match[0].indexOf('::') + 2;
-        occurrence.start = match.index;
-        occurrence.end = match.index + match[0].length;
-        occurrence.contentStart = contentStart;
-        occurrence.contentEnd = contentStart + occurrence.text.length;
-      }
-      occurrences.push(occurrence);
+      const text = separator < 0 ? raw : raw.slice(0, separator);
+      const contentStart = match.index + match[0].indexOf('::') + 2;
+      ranges.push({ number, text, hint: separator < 0 ? '' : raw.slice(separator + 2),
+        start: match.index, end: match.index + match[0].length,
+        contentStart, contentEnd: contentStart + text.length });
     }
-    return occurrences;
+    return ranges;
   }
 
-  // Keep the original marker grammar available to DOM-based renderers.
+  // A numbered tree and an old-style cloze may coexist but may not cross or
+  // contain one another. Keep mixed-grammar overlaps literal instead of
+  // silently dropping text as a legacy hint.
+  function independentClozes(source, current) {
+    const legacy = scanLegacyRanges(source);
+    if (!source.includes('INSTART-c')) return { legacy, roots: [] };
+    const roots = scanNumberedClozes(source, current);
+    const containsNumberedOpening = range => /INSTART-c[1-9]\d*::/.test(source.slice(range.start, range.end));
+    if (!roots.length) return {
+      legacy: legacy.filter(range => !containsNumberedOpening(range)),
+      roots
+    };
+    const conflicts = new Set();
+    const cleanRoots = [];
+    let i = 0;
+    for (const root of roots) {
+      while (i < legacy.length && legacy[i].end <= root.start) i++;
+      let conflict = false;
+      for (let j = i; j < legacy.length && legacy[j].start < root.end; j++) {
+        conflicts.add(legacy[j]);
+        conflict = true;
+      }
+      if (!conflict) cleanRoots.push(root);
+    }
+    return { legacy: legacy.filter(range => !conflicts.has(range) && !containsNumberedOpening(range)), roots: cleanRoots };
+  }
+
+  function markerRanges(node) {
+    return [{ start: node.start, end: node.contentStart },
+      { start: node.contentEnd, end: node.end }];
+  }
+
+  // Keep the outermost active occurrence on this card; inner words are part
+  // of its answer. If only a descendant is active, omit the ancestor markers
+  // so its surrounding words remain ordinary text. Inactive standalone
+  // groups retain the usual "other cloze" styling. Removal-only projection
+  // lets Langcloze retain original markup even when tokens cross DOM nodes.
+  function numberedMarkerRemovals(source, current, stripAll = false) {
+    source = String(source);
+    if (!source.includes('INSTART-c')) return [];
+    const { roots } = independentClozes(source, current);
+    const pending = roots.map(node => ({ node, strip: stripAll }));
+    const removals = [];
+    while (pending.length) {
+      const { node, strip } = pending.pop();
+      const transparent = !strip && node.number !== current && node.hasCurrent;
+      if (strip || transparent) removals.push(...markerRanges(node));
+      for (const child of node.children) {
+        pending.push({ node: child, strip: strip || !transparent });
+      }
+    }
+    return removals.sort((a, b) => a.start - b.start);
+  }
+
+  function projectNumberedClozes(source, current) {
+    source = String(source);
+    const removals = numberedMarkerRemovals(source, current);
+    if (!removals.length) return source;
+    const parts = [];
+    let cursor = 0;
+    for (const { start, end } of removals) {
+      parts.push(source.slice(cursor, start));
+      cursor = end;
+    }
+    parts.push(source.slice(cursor));
+    return parts.join('');
+  }
+
+  // Renderers project numbered trees before consuming ranges. Numbered
+  // content is literal (including "::"); legacy hint semantics are unchanged.
   function parseClozeRanges(source) {
-    return parseClozeOccurrences(source, true);
+    source = String(source);
+    const { legacy, roots } = independentClozes(source);
+    const ranges = [...legacy, ...roots.map(node => ({
+      number: node.number, text: source.slice(node.contentStart, node.contentEnd),
+      hint: '', start: node.start, end: node.end,
+      contentStart: node.contentStart, contentEnd: node.contentEnd
+    }))];
+    if (roots.length) ranges.sort((a, b) => a.start - b.start);
+    return ranges.map((range, index) => ({ ...range, index }));
+  }
+
+  function parseClozeOccurrences(source, withRanges = false) {
+    const ranges = parseClozeRanges(source);
+    return withRanges ? ranges : ranges.map(({ number, text, hint, index }) => ({ number, text, hint, index }));
+  }
+
+  function replaceClozeRanges(source, current, replace) {
+    source = projectNumberedClozes(source, current);
+    let cursor = 0;
+    const parts = [];
+    for (const range of parseClozeRanges(source)) {
+      parts.push(source.slice(cursor, range.start), replace(range));
+      cursor = range.end;
+    }
+    parts.push(source.slice(cursor));
+    return parts.join('');
   }
 
   function getProfile(profileId) {
@@ -114,14 +233,23 @@
   }
 
   function getAnswerOccurrenceIndexes(expectedSource, answerSource, currentClozeNum) {
-    const expectedIndexes = parseClozeOccurrences(expectedSource)
+    const expectedIndexes = parseClozeOccurrences(projectNumberedClozes(expectedSource, currentClozeNum))
       .filter(item => item.number === currentClozeNum)
       .map(item => item.index);
-    const answerCount = parseClozeOccurrences(answerSource)
+    const answerCount = parseClozeOccurrences(projectNumberedClozes(answerSource, currentClozeNum))
       .filter(item => item.number === currentClozeNum)
       .length;
     // shortcut: same-number clozes must stay in field order because markers carry no shared identity
     return expectedIndexes.length === answerCount ? expectedIndexes : [];
+  }
+
+  // A processed numbered cloze may contain a literal "::" or "INEND".
+  // Don't reintroduce the legacy hint/terminator ambiguity in a temporary
+  // marker used by typed-answer review or Mermaid.
+  function temporaryCloze(number, content) {
+    return content.includes('::') || content.includes('INEND')
+      ? `INSTART-c${number}::${content}::c${number}-INEND`
+      : `INSTARTc${number}::${content}::INEND`;
   }
 
   function normalizeProcessedClozeSource(source, currentClozeNum) {
@@ -148,7 +276,7 @@
     for (const { token, content } of replacements) {
       normalizedSource = normalizedSource.replaceAll(
         token,
-        `INSTARTc${currentClozeNum}::${content}::INEND`
+        temporaryCloze(currentClozeNum, content)
       );
     }
     return normalizedSource;
@@ -319,11 +447,7 @@
       if (number > currentClozeNum) return showAfter !== 'none';
       return false;
     };
-    CLOZE_PATTERN.lastIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
-      const number = Number(n1 || n2 || n3 || n4);
-      const raw = c1 || c2 || c3 || c4 || '';
-      const text = raw.split('::', 1)[0];
+    return replaceClozeRanges(source, currentClozeNum, ({ number, text }) => {
       return shouldShow(number) ? stripKeepChars(text) : '[...]';
     });
   }
@@ -331,15 +455,8 @@
   function renderQuestion(source, occurrences, currentClozeNum, profile, units, state, config) {
     const unitByOccurrence = new Map();
     units.forEach(unit => unit.occurrences.forEach(item => unitByOccurrence.set(item.index, unit.index)));
-    CLOZE_PATTERN.lastIndex = 0;
-    let occurrenceIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
-      const number = Number(n1 || n2 || n3 || n4);
-      const raw = c1 || c2 || c3 || c4 || '';
-      const separator = raw.indexOf('::');
-      const text = separator < 0 ? raw : raw.slice(0, separator);
-      const hint = separator < 0 ? '' : raw.slice(separator + 2);
-      const item = occurrences[occurrenceIndex++];
+    return replaceClozeRanges(source, currentClozeNum, ({ number, text, hint, index }) => {
+      const item = occurrences[index];
       const unitIndex = unitByOccurrence.get(item.index);
       if (number !== currentClozeNum || unitIndex === undefined) {
         return number < currentClozeNum && config.showBefore === 'none' ||
@@ -367,14 +484,9 @@
   }
 
   function renderAnswer(source, currentClozeNum, values, visibleOccurrenceIndexes, stripPronunciation = false) {
-    CLOZE_PATTERN.lastIndex = 0;
-    let occurrenceIndex = 0;
     let currentOccurrenceOrdinal = 0;
     const hasVisibleOccurrenceIndexes = Array.isArray(visibleOccurrenceIndexes);
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
-      const number = Number(n1 || n2 || n3 || n4);
-      const raw = c1 || c2 || c3 || c4 || '';
-      const text = raw.split('::', 1)[0];
+    return replaceClozeRanges(source, currentClozeNum, ({ number, text, index: occurrenceIndex }) => {
       const answerIndex = number === currentClozeNum
         ? hasVisibleOccurrenceIndexes
           ? visibleOccurrenceIndexes[currentOccurrenceOrdinal]
@@ -400,7 +512,6 @@
           })()
         : '';
       if (number === currentClozeNum) currentOccurrenceOrdinal += 1;
-      occurrenceIndex += 1;
       return number === currentClozeNum
         ? `${wrapClozeContent(stripKeepChars(text), 'current-cloze', ' style="opacity:1;text-decoration-line:underline"')}${answerHTML}`
         : wrapClozeContent(stripKeepChars(text), 'cloze-anything-other', ' style="text-decoration:underline solid var(--cloze-other-underline-color,rgba(255,204,0,.4));text-decoration-thickness:2px;text-underline-offset:5px"');
@@ -408,11 +519,7 @@
   }
 
   function renderPlainClozeText(source) {
-    CLOZE_PATTERN.lastIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
-      const raw = c1 || c2 || c3 || c4 || '';
-      return stripKeepChars(raw.split('::', 1)[0]);
-    });
+    return replaceClozeRanges(source, null, ({ text }) => stripKeepChars(text));
   }
 
   function sanitizeQuestionSource(container) {
@@ -426,7 +533,9 @@
       textNodes.push(walker.currentNode);
     }
     const source = textNodes.map(node => node.nodeValue || '').join('');
-    const matches = [...source.matchAll(CLOZE_PATTERN)];
+    const { legacy } = independentClozes(source);
+    const removals = numberedMarkerRemovals(source, null, true);
+    for (const range of legacy) removals.push(...markerRanges(range));
     const removeRange = (start, end) => {
       let offset = 0;
       for (const node of textNodes) {
@@ -442,18 +551,8 @@
       }
     };
 
-    for (const match of matches.reverse()) {
-      const full = match[0];
-      const contentStart = match.index + full.indexOf('::') + 2;
-      const suffix = full.endsWith('))') || full.endsWith('|)')
-        ? 2
-        : full.endsWith('::INEND') ? 7 : 5;
-      const contentEnd = match.index + full.length - suffix;
-      const raw = source.slice(contentStart, contentEnd);
-      const hintIndex = raw.indexOf('::');
-      const visibleEnd = hintIndex < 0 ? contentEnd : contentStart + hintIndex;
-      removeRange(visibleEnd, match.index + full.length);
-      removeRange(match.index, contentStart);
+    for (const { start, end } of removals.sort((a, b) => b.start - a.start)) {
+      removeRange(start, end);
     }
   }
 
@@ -463,16 +562,9 @@
   }
 
   function renderInputQuestion(source, occurrences, currentClozeNum, config, values) {
-    CLOZE_PATTERN.lastIndex = 0;
-    let occurrenceIndex = 0;
     let activeIndex = 0;
-    return String(source).replace(CLOZE_PATTERN, (_match, n1, c1, n2, c2, n3, c3, n4, c4) => {
-      const number = Number(n1 || n2 || n3 || n4);
-      const raw = c1 || c2 || c3 || c4 || '';
-      const separator = raw.indexOf('::');
-      const text = separator < 0 ? raw : raw.slice(0, separator);
-      const hint = separator < 0 ? '' : raw.slice(separator + 2);
-      const item = occurrences[occurrenceIndex++];
+    return replaceClozeRanges(source, currentClozeNum, ({ number, text, hint, index }) => {
+      const item = occurrences[index];
       if (!item || number !== currentClozeNum) {
         return number < currentClozeNum && config.showBefore === 'none' ||
           number > currentClozeNum && config.showAfter === 'none'
@@ -494,7 +586,7 @@
         const marker = document.createElement('span');
         marker.className = 'cloze-anything-mermaid-input-marker';
         marker.dataset.clozeInputIndex = String(input.dataset.clozeInputIndex);
-        marker.textContent = `INSTARTc${occurrence.number}::${occurrence.text}::INEND`;
+        marker.textContent = temporaryCloze(occurrence.number, occurrence.text);
         input.replaceWith(marker);
       }
     }
@@ -505,17 +597,18 @@
     root.dataset.clozeAnythingInitialized = 'true';
     installStyles();
 
-    const source = root.innerHTML;
-    const occurrences = parseClozeOccurrences(source);
+    const rawSource = root.innerHTML;
     const currentClozeNum = parseCardNumber(root.getAttribute('data-card'));
+    const source = projectNumberedClozes(rawSource, currentClozeNum);
+    const occurrences = parseClozeOccurrences(source);
     const profileId = root.getAttribute('data-cloze-profile') || 'legacy';
     const profile = getProfile(profileId);
     const inputMode = root.getAttribute('data-cloze-input') === 'true';
     const expectedSourceSelector = root.getAttribute('data-cloze-input-source');
     const expectedSourceElement = expectedSourceSelector && document.querySelector(expectedSourceSelector);
-    const expectedSource = expectedSourceElement ? expectedSourceElement.innerHTML : source;
-    const answerExpectedSource = normalizeProcessedClozeSource(expectedSource, currentClozeNum);
-    const inputIdentity = inputMode ? (expectedSource || source) : '';
+    const expectedSource = expectedSourceElement ? expectedSourceElement.innerHTML : rawSource;
+    const answerExpectedSource = projectNumberedClozes(normalizeProcessedClozeSource(expectedSource, currentClozeNum), currentClozeNum);
+    const inputIdentity = inputMode ? (expectedSource || rawSource) : '';
     if (inputMode) root.dataset.clozeInputIdentity = inputIdentity;
     const storageKey = inputMode ? getInputStorageKey(root, inputIdentity) : null;
     const inputValues = inputMode ? readInputValues(storageKey) : {};
@@ -723,6 +816,9 @@
     PROFILE_REGISTRY,
     parseClozeOccurrences,
     parseClozeRanges,
+    projectNumberedClozes,
+    numberedMarkerRemovals,
+    replaceClozeRanges,
     parseCardNumber,
     deriveRevealUnits,
     getProfile,

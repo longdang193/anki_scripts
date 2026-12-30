@@ -102,9 +102,9 @@ try {
   });
   const page = await context.newPage();
   page.on("pageerror", e => errors.push(String(e)));
-  async function mobile(n, d, input, failure="", cardType=2) {
+  async function mobile(n, d, input, failure="", cardType=2, fields={}) {
     await page.goto("about:blank");
-    html=card(n,input);
+    html=card(n,input,"front",fields);
     const config={ d, failure, cardType };
     // Install each simulated mobile API before any card script executes.
     const wire = JSON.stringify(config);
@@ -167,12 +167,52 @@ try {
   await mobile(1,8,"Ich lerne ::German hint");
   assert.equal(await actual(),"lerne");
   assert.equal((await page.locator(".langcloze-explicit-hint").innerText()).trim(),"German hint");
+  // Numbered pairs project by active card, keeping outer words ordinary on
+  // a child card and counting the outer phrase as one limited-stage occurrence.
+  const nested = "INSTART-c1::avoid INSTART-c2::duration-<b>based</b>::c2-INEND timers::c1-INEND";
+  for (const [n, d, expected] of [[1,32,"avoiddurationbasedtimers"],[2,32,"durationbased"],[1,14,"voidurationasedimers"],[2,14,"urationased"]]) {
+    await mobile(n,d,"unused","",2,{A:"Begin "+nested+" end."});
+    assert.equal(await actual(),expected,"numbered stage "+n+"/"+d);
+    assert.equal(await page.locator("#cloze b").innerText(),"based");
+    assert.equal((await page.locator("#cloze").innerText()).replace(/\s+/g," ").trim(),"Translate this sentence. Begin avoid duration-based timers end.");
+    assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
+  }
+  for(const n of [1,2]) {
+    await mobile(n,2,"unused","",2,{A:nested});
+    const groups=await page.locator("#cloze .langcloze-word-part:has(.blurred-rest)").count();
+    assert.equal(groups,n===1?2:1,"same adaptive budget on numbered occurrence");
+    html=card(n,"unused","back",{A:nested});
+    await page.goto(base);
+    await page.locator("[data-langcloze-back][data-langcloze-ready]").waitFor({state:"visible"});
+    assert.equal(await blurred().count(),0);
+    assert.equal((await page.locator("#cloze .current-cloze").allTextContents()).join(""),n===1?"avoid duration-based timers":"duration-based");
+    assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
+  }
+  const five="INSTART-c1::outer INSTART-c2::second INSTART-c3::third INSTART-c4::fourth INSTART-c5::fifth::c5-INEND::c4-INEND::c3-INEND::c2-INEND::c1-INEND";
+  for(let n=1;n<=5;n++){
+    await mobile(n,32,"unused","",2,{A:five});
+    assert.equal(await actual(),["outersecondthirdfourthfifth","secondthirdfourthfifth","thirdfourthfifth","fourthfifth","fifth"][n-1]);
+  }
+  await mobile(2,32,"unused","",2,{A:"INSTART-<i>c1</i>::avoid INSTART-c2::<b>duration</b>-based::c2-INEND timers::c1-INEND"});
+  assert.equal(await actual(),"durationbased");
+  assert.doesNotMatch(await page.locator("#cloze").innerText(),/INSTART|-INEND/);
+  console.log("Numbered nested Langcloze: five card types, stages, markup and backs passed");
+
   // Real vendored Mermaid: render the graph and mask exact label occurrences.
   const diagram = 'flowchart TD\n A["((c1::Ich lerne <b>Deutsch</b>))"] --> B["((c2::Ich lerne Deutsch))"]\n B -->|"((c1::Wir lesen Bücher))"| C["Plain"]';
   const escapeHtml = text => text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-  function diagramCard(d, source, side="front") {
-    const rendered=card(1,"unused",side).replace("((c1::unused))",'<pre><code class="language-mermaid">'+escapeHtml(source)+'</code></pre>');
+  function diagramCard(d, source, side="front", n=1) {
+    const rendered=card(n,"unused",side).replace("((c"+n+"::unused))",'<pre><code class="language-mermaid">'+escapeHtml(source)+'</code></pre>');
     return "<script>globalThis.AnkiDroidJS=class{async ankiGetCardId(){return {success:true,value:1}} async ankiGetCardType(){return {success:true,value:2}} async ankiGetCardInterval(){return {success:true,value:"+d+"}}};</script>"+rendered;
+  }
+  const numberedDiagram='flowchart TD\n A["INSTART-c1::avoid INSTART-c2::duration-based::c2-INEND timers::c1-INEND"] --> B["Plain"]';
+  for(const n of [1,2]){
+    html=diagramCard(32,numberedDiagram,"front",n);
+    await page.goto(base);
+    await page.locator("#cloze .mermaid svg").waitFor({state:"visible"});
+    const chars=await page.locator("#cloze .mermaid .blurred-rest").evaluateAll(nodes=>nodes.map(node=>node.dataset.langclozeCharacter||node.textContent).join(""));
+    assert.equal(chars,n===1?"avoiddurationbasedtimers":"durationbased");
+    assert.doesNotMatch(await page.locator("#cloze .mermaid svg").textContent(),/INSTART|-INEND/);
   }
   // The three-word boundary also applies to the actual rendered Mermaid label.
   html=diagramCard(2,'flowchart TD\n A["((c1::Teilzeitarbeit auch für <i>Männer</i> sinnvoll ist))"]');
