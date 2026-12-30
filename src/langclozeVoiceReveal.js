@@ -128,8 +128,12 @@ const WORKLET = `
 class LangclozeMic extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.r = sampleRate / 16000; this.t = 0; this.p = 0; this.q = 0; this.o = [];
-    this.active = true;
+    this.r = sampleRate / 16000; this.t = 0; this.p = 0; this.q = 0;
+    this.filtered = new Float32Array(128);
+    this.o = new Float32Array(2048); this.count = 0;
+    // Permission/model setup can take seconds. Do not accumulate or transfer
+    // audio until the main controller has an acknowledged recognition session.
+    this.active = false;
     this.port.onmessage = e => {
       if (e.data === "flush") {
         this.active = false;
@@ -138,7 +142,8 @@ class LangclozeMic extends AudioWorkletProcessor {
       } else if (e.data === "discard") {
         // Pause and erase buffered audio, including resampler history.
         this.active = false;
-        this.o = []; this.t = 0; this.p = 0; this.q = 0;
+        this.count = 0; this.o.fill(0); this.filtered.fill(0);
+        this.t = 0; this.p = 0; this.q = 0;
         this.port.postMessage("discarded");
       } else if (e.data === "resume") {
         this.active = true;
@@ -146,16 +151,19 @@ class LangclozeMic extends AudioWorkletProcessor {
     };
   }
   flush() {
-    if (!this.o.length) return;
-    const chunk = Float32Array.from(this.o);
-    this.o = [];
+    if (!this.count) return;
+    // Transfer only the populated samples; the working buffer stays local.
+    const chunk = this.o.slice(0, this.count);
+    this.count = 0;
     this.port.postMessage(chunk,[chunk.buffer]);
   }
   process(inputs) {
     if (!this.active) return true;
     const c = inputs[0]?.[0];
     if (!c?.length) return true;
-    const r = this.r, n = c.length, x = new Float32Array(n);
+    const r = this.r, n = c.length;
+    if (this.filtered.length < n) this.filtered = new Float32Array(n);
+    const x = this.filtered;
     for(let j=0;j<n;j++){
       const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];
       x[j]=r>=2?(a+b+d)/3:b;
@@ -163,10 +171,14 @@ class LangclozeMic extends AudioWorkletProcessor {
     let t=this.t;
     while(t<n-1){
       const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];
-      this.o.push(a+(x[k+1]-a)*f);t+=r;
+      if (this.count === this.o.length) {
+        const grown = new Float32Array(this.o.length * 2);
+        grown.set(this.o); this.o = grown;
+      }
+      this.o[this.count++] = a+(x[k+1]-a)*f; t+=r;
     }
     this.t=t-n;this.p=c[n-1];this.q=x[n-1];
-    if(this.o.length>=1600) this.flush();
+    if(this.count>=1600) this.flush();
     return true;
   }
 }
@@ -361,20 +373,31 @@ export function initLangclozeVoice(root) {
   }
   const say = text => {
     if (!current()) return;
+    if (status.textContent === text) return;
     status.textContent = text;
     if (text.includes("\nHeard")) status.scrollTop = status.scrollHeight;
   };
   const labels = { idle: "Record", loading: "Cancel", listening: "Stop", checking: "Cancel" };
   function update() {
     if (!current()) return;
-    button.textContent = labels[phase];
-    button.setAttribute("aria-pressed", String(phase === "listening"));
+    if (button.textContent !== labels[phase]) button.textContent = labels[phase];
+    const pressed = String(phase === "listening");
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
     const hasMaskedWords = !!answer.querySelector(".current-cloze .langcloze-word-part .blurred-rest");
     button.disabled = phase === "idle" && !hasMaskedWords;
     if (retryButton) {
       retryButton.disabled = !hasMaskedWords ||
         !(phase === "listening" || (phase === "idle" && attempted));
     }
+  }
+  // A final transcript dispatches one click per concealed letter on the
+  // ordinary reveal path. Batch those clicks (and any other synchronous
+  // click burst) into one controls update rather than scanning A each time.
+  let clickUpdateQueued = false;
+  function onCardClick() {
+    if (clickUpdateQueued) return;
+    clickUpdateQueued = true;
+    queueMicrotask(() => { clickUpdateQueued = false; update(); });
   }
   function changePhase(value, text) { phase = value; say(text); update(); }
   function clearAttempt(a, discardEngine) {
@@ -466,6 +489,7 @@ export function initLangclozeVoice(root) {
   }
   function beginListening(a, started) {
     clearTimeout(a.duration);
+    a.mic.node.port.postMessage("resume");
     a.accept = true;
     const listening = "Read the entire answer phrase, including visible words.";
     changePhase("listening", listening);
@@ -473,9 +497,9 @@ export function initLangclozeVoice(root) {
     // Scope messages to this session and ignore them after Stop/cancel/retry.
     a.engine.onPartial = data => {
       if (phase !== "listening" || data.id !== started.id ||
-          typeof data.transcript !== "string" || !continueAttempt(a)) return;
+          typeof data.transcript !== "string") return;
       const transcript = data.transcript.trim();
-      if (transcript === a.preview) return;
+      if (transcript === a.preview || !continueAttempt(a)) return;
       a.preview = transcript;
       say(listening + (transcript ? "\nHeard (live): " + transcript : ""));
     };
@@ -514,7 +538,6 @@ export function initLangclozeVoice(root) {
         a.engine.request("restart", "started", {}, [], 10_000),
       ]);
       if (!continueAttempt(a)) return;
-      a.mic.node.port.postMessage("resume");
       beginListening(a, started);
     } catch (error) { fail(a, error); }
   }
@@ -572,23 +595,26 @@ export function initLangclozeVoice(root) {
     dockObserver?.disconnect();
     window.removeEventListener("resize", updateDockLayout);
     window.visualViewport?.removeEventListener("resize", updateDockLayout);
-    root.removeEventListener("click", update);
+    root.removeEventListener("click", onCardClick);
     button.removeEventListener("click", click);
     retryButton?.removeEventListener("click", retry);
     window.removeEventListener("pagehide", dispose);
     document.removeEventListener("visibilitychange", visibility);
   }
   function visibility() { if (document.hidden && attempt) cancel(); }
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(records => {
     if (!current()) dispose();
-    else {
+    // Live and final transcript writes cannot replace the player/card.
+    // Avoid a duplicate layout/hit-target scan for our own status text.
+    // The active watchdog still checks accessibility independently.
+    else if (!records.every(record => record.type === "childList" && record.target === status)) {
       if (dock && hint && siblingPlayer() !== observedPlayer) updateDockLayout();
       if (attempt) continueAttempt(attempt);
     }
   });
   observer.observe(root.ownerDocument.documentElement, { subtree: true, childList: true });
   observer.observe(root, { attributes: true, attributeFilter: ["hidden", "data-langcloze-ready"] });
-  root.addEventListener("click", update);
+  root.addEventListener("click", onCardClick);
   button.addEventListener("click", click);
   retryButton?.addEventListener("click", retry);
   window.addEventListener("pagehide", dispose, { once: true });

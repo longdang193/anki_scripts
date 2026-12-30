@@ -5,8 +5,9 @@
  * https://github.com/dkaraush/tinyasr/blob/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/index.html
  */
 let x, memory, model = 0, session = 0, words = [], openWords = [], tail = [], samples = 0;
-let sessionId = 0, lastPreview = "";
+let sessionId = 0, lastPreview = "", pcmPointer = 0;
 const MAX_SAMPLES = 16000 * 60;
+const MAX_CHUNK_SAMPLES = 16384, PCM_BUFFER_BYTES = MAX_CHUNK_SAMPLES * 4;
 const mem = () => new Uint8Array(memory.buffer);
 const decoder = new TextDecoder(), encoder = new TextEncoder();
 function readString(pointer) {
@@ -49,19 +50,23 @@ function createSession() {
 function consume(pointer) {
   const events = JSON.parse(readString(pointer));
   if (!Array.isArray(events)) throw Error("Invalid speech engine event");
+  let changed = false;
   for (const event of events) {
     // Match the upstream streaming display: commits replace open hypotheses;
     // a final full-context pass can also replace committed words.
     if (event.type === "commit" || event.type === "replace") {
+      changed = true;
       if (event.type === "commit") words.push(...event.words);
       else words = event.words.slice();
       openWords = []; tail = [];
     } else if (event.type === "partial") {
+      changed = true;
       openWords = Array.isArray(event.open) ? event.open : [];
       tail = Array.isArray(event.tail) ? event.tail : [];
     }
   }
   if (words.length > 1024) throw Error("Transcription too long");
+  return changed;
 }
 function renderWords(list) {
   return list.map((word, i) => (i && !word.join ? " " : "") + word.text).join("");
@@ -77,20 +82,24 @@ function preview() {
   self.postMessage({ id: sessionId, type: "partial", transcript });
 }
 function push(chunk) {
-  if (!session || !(chunk instanceof Float32Array) || chunk.length > 16384 ||
+  if (!session || !(chunk instanceof Float32Array) || chunk.length > MAX_CHUNK_SAMPLES ||
       samples + chunk.length > MAX_SAMPLES) throw Error("Invalid audio chunk");
   if (!chunk.length) return;
   samples += chunk.length;
-  const bytes = chunk.length * 4, pointer = x.tinyasr_alloc(bytes);
-  if (!pointer) throw Error("Speech engine allocation failed");
-  try {
-    new Float32Array(memory.buffer, pointer, chunk.length).set(chunk);
-    consume(x.tinyasr_session_push(session, pointer, chunk.length));
-    preview();
-  } finally { x.tinyasr_dealloc(pointer, bytes); }
+  // The synchronous WASM push consumes the supplied range before returning.
+  // Reuse a small per-session scratch buffer rather than allocate/free on
+  // every 100 ms chunk. Read the current memory buffer in case WASM grew it.
+  if (!pcmPointer) pcmPointer = x.tinyasr_alloc(PCM_BUFFER_BYTES);
+  if (!pcmPointer) throw Error("Speech engine allocation failed");
+  new Float32Array(memory.buffer, pcmPointer, chunk.length).set(chunk);
+  // Most PCM chunks have no recognition events. No state change means
+  // there is no new transcript to assemble, validate, or compare.
+  if (consume(x.tinyasr_session_push(session, pcmPointer, chunk.length))) preview();
 }
 function dropSession() {
   if (session) x.tinyasr_session_free(session);
+  if (pcmPointer) x.tinyasr_dealloc(pcmPointer, PCM_BUFFER_BYTES);
+  pcmPointer = 0;
   session = 0; words = []; openWords = []; tail = []; samples = 0;
   sessionId = 0; lastPreview = "";
 }
