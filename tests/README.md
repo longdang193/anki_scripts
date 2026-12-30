@@ -62,6 +62,7 @@ These tests protect the reviewed lifecycle and DOM behavior without adding a bro
 - `test-wavesurfer-lifecycle-contract.js` — verifies centralized player teardown and owned-media boundaries.
 - `test-wavesurfer-resource-runtime.js` - exercises real bundled WaveSurfer in Chromium (desktop/mobile); checks one initial canvas render, detached-player teardown and late work after audio replacement.
 - `test-langcloze-mobile-hint-dock.js` - exercises assembled Langcloze fronts with delayed synthetic audio, actual WaveSurfer height changes, scrolling, no-player transitions, portrait/landscape, and legacy speaking templates with long concealed phrases and their old inline 280px offset; preserves desktop flow.
+- `test-responsive-card-spacing.js` - actual vocabulary, speaking, listening, legacy dialogue, TF and Langcloze template layout; desktop and three Android viewport sizes, responsive font/gutters and no horizontal overflow. Optional baseline metrics and screenshots.
 - `test-mermaid-mobile-viewer.js` - verifies Android-only diagram collapse, explicit modal zoom/fit/pan, TF inputs and SVG overlays, short landscape, gesture isolation, redraw and card lifecycle with the real Mermaid runtime in Chromium.
 - `test-mermaid-batched-runtime.js` - exercises actual TF front/back with the bundled Mermaid runtime, verifies exact occurrence and grade identity, one SVG traversal and one label fit per foreignObject on desktop/mobile.
 - `test-cloze-anything-block-content.js` — verifies block-content rendering and malformed regex fallback.

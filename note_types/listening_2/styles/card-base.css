@@ -39,7 +39,9 @@ lifecycle:
 }
 
 /* ── Base card ── */
-.card {
+html .card {
+  font-size: var(--shared-card-font, 20px);
+  padding: var(--shared-card-top, 10px) var(--shared-card-inset, 12px);
   font-family: var(--ls-font-body);
   line-height: 1.4;
 }
@@ -157,8 +159,8 @@ lifecycle:
 
 /* ── Sentence container ── */
 #sentence-container {
-  margin: var(--ls-space-md) 0;
-  line-height: 1.6;
+  margin: var(--shared-block-gap, .5rem) 0;
+  line-height: 1.5;
 }
 
 /* ── Instruction footer ── */
@@ -191,8 +193,8 @@ lifecycle:
 
 /* ── Back side ── */
 .full-text {
-  margin: var(--ls-space-md) 0;
-  line-height: 1.6;
+  margin: var(--shared-block-gap, .5rem) 0;
+  line-height: 1.5;
 }
 
 .translation {

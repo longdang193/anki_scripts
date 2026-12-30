@@ -40,7 +40,9 @@ lifecycle:
 }
 
 /* Package-specific card styles */
-.card {
+html .card {
+  font-size: var(--shared-card-font, 20px);
+  padding: var(--shared-card-top, 10px) var(--shared-card-inset, 12px);
   font-family: var(--sa2-font-body);
   line-height: 1.4;
 }
@@ -49,24 +51,24 @@ lifecycle:
 .sa2-card {
   display: flex;
   flex-direction: column;
-  gap: var(--sa2-space-md);
+  gap: var(--shared-block-gap, .5rem);
   text-align: center;
   color: #111;
   position: relative;
-  padding-top: 2rem;
+  padding-top: var(--shared-content-gap, .375rem);
 }
 
 .sa2-expression-text {
   font-family: var(--sa2-font-heading);
-  font-size: 28px;
+  font-size: var(--shared-card-heading, 26px);
   font-weight: 600;
-  margin-bottom: var(--sa2-space-md);
+  margin-bottom: var(--shared-content-gap, .375rem);
 }
 
 .sa2-meaning-text {
-  font-size: 20px;
+  font-size: var(--shared-card-font, 20px);
   color: var(--sa2-color-accent);
-  margin-top: var(--sa2-space-md);
+  margin-top: var(--shared-content-gap, .375rem);
 }
 
 .sa2-audio-container {

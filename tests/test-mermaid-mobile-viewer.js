@@ -3,17 +3,17 @@ import fs from "node:fs/promises";
 import { chromium, devices } from "playwright";
 
 const read = file => fs.readFile(new URL("../" + file, import.meta.url), "utf8");
-const [renderer, mermaid, cloze] = await Promise.all([
+const [renderer, mermaid, cloze, sharedCss] = await Promise.all([
   read("src/mermaidRenderer.js"), read("packages/mermaid_anki/src/_mermaid.min.js"),
-  read("packages/cloze_anything/_cloze_anything_0.5.js")
+  read("packages/cloze_anything/_cloze_anything_0.5.js"), read("src/styles/card-base-shared.css")
 ]);
 const browser = await chromium.launch();
-const markup = '<main id="cloze" data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="mobile-viewer">' +
-  '<p>Review prompt</p><pre><code class="mermaid">flowchart LR; A[Stable clue] --&gt; B[INSTARTc1::typed answer::INEND]</code></pre>' +
+const markup = '<main id="cloze" data-langcloze-front data-card="TF_clozeanything1" data-cloze-profile="tf" data-cloze-input="true" data-cloze-input-id="mobile-viewer">' +
+  '<p>Review prompt</p><button data-langcloze-hint>Show Hint (8)</button><pre><code class="mermaid">flowchart LR; A[Stable clue] --&gt; B[INSTARTc1::typed answer::INEND]</code></pre>' +
   '<pre><code class="mermaid">sequenceDiagram\n Alice-&gt;&gt;Bob: INSTARTc1::second answer::INEND</code></pre></main>';
 async function load(page) {
   await page.route("https://viewer.test/**", route => route.fulfill({
-    contentType:"text/html", body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body>' + markup
+    contentType:"text/html", body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+sharedCss+'body {font-size:30px;} button {margin:1em .5em;font-size:32px;}</style><body class="nightMode">' + markup
   }));
   await page.goto("https://viewer.test/");
   await page.addScriptTag({content:cloze});
@@ -47,6 +47,23 @@ try {
   await links.first().tap();
   const dialog = page.getByRole("dialog",{name:"Diagram 1"});
   assert.ok(await dialog.isVisible());
+  const toolbarMetrics = () => dialog.evaluate(element => {
+    const buttons = [...element.querySelectorAll("button")];
+    const rects = buttons.map(button=>button.getBoundingClientRect());
+    const viewport = element.querySelector(".anki-mermaid-viewport").getBoundingClientRect();
+    const stage = element.querySelector(".mermaid svg").getBoundingClientRect();
+    const panel = element.getBoundingClientRect();
+    return { rows:new Set(rects.map(r=>Math.round(r.top))).size,
+      targets:rects.every(r=>r.height>=44&&r.width>=44&&r.bottom<=panel.bottom),
+      toolbarHeight:viewport.top-panel.top,
+      verticalCenterError:Math.abs((stage.top+stage.bottom)/2-(viewport.top+viewport.bottom)/2),
+      backdrop:getComputedStyle(element,"::backdrop").backgroundColor };
+  });
+  const portrait=await toolbarMetrics();
+  if(process.env.MERMAID_VIEWER_SCREENSHOT) { await page.waitForTimeout(300); await page.screenshot({path:process.env.MERMAID_VIEWER_SCREENSHOT}); }
+  assert.equal(portrait.rows,1,JSON.stringify(portrait));
+  assert.ok(portrait.targets && portrait.toolbarHeight<=55 && portrait.verticalCenterError<3,JSON.stringify(portrait));
+  assert.equal(portrait.backdrop,"rgba(18, 18, 18, 0.94)");
   await page.evaluate(()=>document.dispatchEvent(new CustomEvent("anki:cloze-content-updated")));
   assert.ok(await dialog.isVisible());
   assert.ok(await page.evaluate(()=>document.querySelector(".mermaid svg")===window.savedSvg));
@@ -92,7 +109,17 @@ try {
   await second.getByRole("button",{name:"Close",exact:true}).tap();
   await links.first().tap();
   assert.equal(await input.inputValue(),"typed response");
+  await page.setViewportSize({width:320,height:640});
+  await dialog.getByRole("button",{name:"Fit diagram to window"}).tap();
+  const narrow=await toolbarMetrics();
+  assert.ok(narrow.rows<=2&&narrow.targets&&narrow.toolbarHeight<=100&&narrow.verticalCenterError<3,JSON.stringify(narrow));
+  // Simulate large inherited reviewer font and Android text autosizing.
+  await page.evaluate(()=>{document.documentElement.style.webkitTextSizeAdjust="200%";document.body.style.fontSize="40px"});
   await page.setViewportSize({width:640,height:280});
+  await dialog.getByRole("button",{name:"Fit diagram to window"}).tap();
+  const landscape=await toolbarMetrics();
+  assert.ok(landscape.rows<=2&&landscape.targets&&landscape.toolbarHeight<=100&&landscape.verticalCenterError<3,JSON.stringify(landscape));
+  console.log("Viewer toolbar geometry",JSON.stringify({portrait,narrow,landscape}));
   const shortClose = await dialog.getByRole("button",{name:"Close",exact:true}).boundingBox();
   assert.ok(shortClose.y>=0&&shortClose.y+shortClose.height<=280);
   await page.evaluate(()=>document.querySelector("main").style.display="none");

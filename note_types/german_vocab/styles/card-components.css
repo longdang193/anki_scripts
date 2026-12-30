@@ -8,15 +8,15 @@
 }
 
 .gv-phonetics {
-  font-size: 20px;
+  font-size: var(--shared-card-font, 20px);
 }
 
 .gv-pronunciation {
-  font-size: 20px;
+  font-size: var(--shared-card-font, 20px);
 }
 
 .gv-contexts + .gv-contexts {
-  margin-top: var(--gv-space-sm);
+  margin-top: .125rem;
 }
 
 .gv-context-line span {
@@ -34,7 +34,7 @@
   flex-wrap: wrap;
   gap: var(--gv-space-sm);
   justify-content: center;
-  margin-top: var(--gv-space-sm);
+  margin-top: var(--shared-content-gap, .375rem);
 }
 
 .gv-head-meta .gv-section {
@@ -107,7 +107,7 @@
 .gv-basic-form {
   max-width: 100%;
   margin: var(--gv-space-sm) auto 0;
-  padding: var(--gv-space-sm) var(--gv-space-md);
+  padding: var(--shared-content-gap, .375rem) .75rem;
   border-radius: 12px;
   border: 1px solid rgba(0, 0, 0, 0.06);
   background: rgba(255, 255, 255, 0.92);
@@ -123,7 +123,7 @@
 }
 
 .gv-basic-form-word {
-  font-size: 22px;
+  font-size: var(--shared-card-heading, 24px);
   font-weight: 600;
 }
 
@@ -163,7 +163,7 @@
 
 .gv-meaning {
   text-align: left;
-  margin-top: var(--gv-space-sm);
+  margin-top: var(--shared-content-gap, .375rem);
   padding: var(--gv-space-xs) var(--gv-space-sm);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.9);
@@ -171,7 +171,7 @@
 }
 
 .gv-meaning + .gv-meaning {
-  margin-top: var(--gv-space-sm);
+  margin-top: var(--shared-content-gap, .375rem);
 }
 
 .gv-think {
@@ -186,7 +186,7 @@
 }
 
 .gv-meaning-text {
-  font-size: 20px;
+  font-size: var(--shared-card-font, 20px);
   color: var(--gv-color-bold);
 }
 
@@ -289,7 +289,7 @@
 }
 
 .gv-image {
-  margin-top: var(--gv-space-md);
+  margin-top: var(--shared-block-gap, .5rem);
 }
 
 .gv-actions {
