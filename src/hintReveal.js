@@ -504,6 +504,9 @@ function initProgressiveMode(
   buttonSelector,
   singleWordOverrides
 ) {
+  const noExclusions = new Set();
+  const namedWordExclusions = singleWordOverrides.size ? new Set(excludeSet) : excludeSet;
+  for (const word of singleWordOverrides) namedWordExclusions.delete(word);
   const normalizedStep = Math.max(1, Number(step) || DEFAULT_STEP);
   let startRevealed = 0;
   if (initialReveal === 'auto') {
@@ -513,9 +516,6 @@ function initProgressiveMode(
   }
 
   const allWordGroups = [];
-  const noExclusions = new Set();
-  const namedWordExclusions = singleWordOverrides.size ? new Set(excludeSet) : excludeSet;
-  for (const word of singleWordOverrides) namedWordExclusions.delete(word);
   let nextGroupId = 0;
 
   containers.forEach((container) => {
