@@ -127,15 +127,17 @@
   color: inherit;
   font-weight: inherit;
 }
-.langcloze-hint-row { text-align: center; margin: 1rem 0 .5rem; }
+.langcloze-hint-row { text-align: center; margin: .25rem 0; }
 .langcloze-hint-button {
   border: none;
   border-radius: 999px;
-  padding: .6rem 1.5rem;
+  padding: 3px 14px;
   background: rgba(240, 173, 78, .8);
   color: white;
-  font-size: 1rem;
-  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.2;
+  min-height: 32px;
+  min-width: 44px;
   cursor: pointer;
 }
 .langcloze-hint-button:hover:not(:disabled) { background: rgb(240, 173, 78); }
@@ -145,17 +147,19 @@
  * The row reserves its height in the document so the last line can scroll
  * above the dock. A wave-bearing card supplies the actual offset in _player.css. */
 @media (max-width: 768px) {
-  .langcloze-hint-row { height: 48px; margin: 0; }
+  .langcloze-hint-row { height: calc(44px + env(safe-area-inset-bottom, 0px)); margin: 0; }
+  [data-langcloze-front]:has(~ #playerContainer) .langcloze-hint-row { height: 44px; }
   .langcloze-hint-button {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 0;
-    width: 100%;
-    height: 48px;
+    bottom: env(safe-area-inset-bottom, 0px);
+    width: max-content;
+    max-width: calc(100% - 12px);
+    height: 44px;
     box-sizing: border-box;
-    margin: 0;
-    border-radius: 0;
+    margin: 0 auto;
+    border-radius: 999px;
     z-index: 10000;
   }
 }
@@ -281,28 +285,36 @@
 
 @media (max-width: 768px) {
   [data-langcloze-front] {
-    --langcloze-voice-bottom: calc(48px + .25rem);
+    --langcloze-voice-bottom: calc(44px + env(safe-area-inset-bottom, 0px) + .25rem);
   }
   /* Ignore stale player-height values on a non-wave card, just as the
    * existing Show Hint dock does. On wave cards use its observed height. */
   [data-langcloze-front]:has(~ #playerContainer) {
-    --langcloze-voice-bottom: calc(var(--player-height, 220px) + 48px + .25rem);
+    --langcloze-voice-bottom: calc(var(--player-height, 137px) + 44px + .25rem);
   }
   /* If the measured space above Show Hint cannot fit a separate touch
    * target, share its existing 48px row instead of moving Stop offscreen.
    * The controller toggles this using actual viewport/player geometry. */
   [data-langcloze-front][data-langcloze-voice-compact] {
-    --langcloze-voice-bottom: 0px;
+    --langcloze-voice-bottom: env(safe-area-inset-bottom, 0px);
     --langcloze-voice-compact-width: min(60%, 18rem);
   }
   [data-langcloze-front][data-langcloze-voice-compact]:has(~ #playerContainer) {
-    --langcloze-voice-bottom: var(--player-height, 220px);
+    --langcloze-voice-bottom: var(--player-height, 137px);
   }
   [data-langcloze-front][data-langcloze-voice-compact] .langcloze-hint-button {
-    width: calc(100% - var(--langcloze-voice-compact-width));
-    right: auto;
-    padding: .25rem;
-    font-size: .85rem;
+    width: max-content;
+    max-width: calc(100% - var(--langcloze-voice-compact-width) - 4px);
+    right: var(--langcloze-voice-compact-width);
+    height: 48px;
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  [data-langcloze-front][data-langcloze-voice-compact] .langcloze-hint-row {
+    height: calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-langcloze-front][data-langcloze-voice-compact]:has(~ #playerContainer) .langcloze-hint-row {
+    height: 48px;
   }
   [data-langcloze-front][data-langcloze-voice-compact] .langcloze-voice-row {
     min-height: 0;

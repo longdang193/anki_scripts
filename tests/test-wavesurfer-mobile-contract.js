@@ -31,7 +31,7 @@ assert.doesNotMatch(css, /#nextMarkButton|player--without-next-mark/,
 assert.doesNotMatch(player, /nextMarkButton/,
   "the player must not query or bind the removed Next Mark control");
 assert.match(css, /#skipBackwardButton[\s\S]*display:none !important/s,
-  "mobile must hide the skip-backward button");
+  "mobile must hide the redundant skip-backward button when Prev exists");
 assert.match(css, /#stopButton[\s\S]*display:none !important/s,
   "mobile must hide Stop");
 assert.match(css, /#resetRegionButton[\s\S]*display:none !important/s,

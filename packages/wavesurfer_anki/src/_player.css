@@ -59,11 +59,25 @@
   /* Scope to the same card: CSS ignores any retained height on a card without
    * a waveform. Important also replaces legacy speaking templates' inline
    * 280px offset until those saved templates are updated. */
-  :is([data-langcloze-front], .sa2-card):has(~ #playerContainer) :is(.langcloze-hint-button, .hint-button) {
+  :is([data-langcloze-front], .sa2-card, .gv-card--reverse, .clozed-content):has(~ #playerContainer)
+    :is(button.langcloze-hint-button, button.hint-button, button.gv-hint-button):not([hidden]) {
+    --review-hint-bottom:var(--player-height);
     bottom:var(--player-height) !important;
     z-index:10000 !important;
   }
 
+  /* Legacy Lazy_Speaking hides this exact global hint inline on mobile
+   * when a wave is present. Restore the existing hint without changing its
+   * click handler or the disabled/hidden states on other cards. */
+  .clozed-content:has(~ #playerContainer) > button#hint-button:not([hidden]) {
+    display:inline-flex !important;
+  }
+
+  /* Legacy Cloze (FITB) has no speed row, so do not allocate an empty row. */
+  #playerContainer:not(:has(> #speedRow:not([hidden]))) {
+    grid-template-areas:"wave wave" "play prev";
+  }
+  #speedRow[hidden]{ display:none; }
   #controls{ display:contents; }
 
   /* speed row (top) */
@@ -82,7 +96,8 @@
    * override to the actual waveform button: the shared compact replay rule
    * intentionally keeps inline audio and desktop controls small. */
   #playerContainer button#playPauseButton:not([hidden]),
-  #prevMarkButton{
+  #prevMarkButton,
+  #skipBackwardButton{
     margin:0;
     justify-self:stretch;
     align-self:stretch;
@@ -107,7 +122,7 @@
   /* Keep the fallback label readable when the separate compact stylesheet
    * is missing or masks are unavailable. Its higher specificity hides the
    * label only when the shared icon is actually provided. */
-  #playPauseButton, #prevMarkButton{
+  #playPauseButton, #prevMarkButton, #skipBackwardButton{
     font-size:16px;
   }
 
@@ -125,6 +140,16 @@
     display:none !important;
   }
 
+  /* OTHER vocabulary fronts omit Restart but keep Skip. Keep their secondary
+   * control tappable instead of displaying an empty half-toolbar. If neither
+   * control exists, Play occupies the entire available playback row. */
+  #playerContainer:not(:has(#prevMarkButton:not([hidden]))) #skipBackwardButton:not([hidden]) {
+    display:block !important;
+    grid-area:prev;
+  }
+  #playerContainer:not(:has(#prevMarkButton:not([hidden]), #skipBackwardButton:not([hidden]))) #playPauseButton {
+    grid-column:1 / -1;
+  }
   #controls .btn-speed{ display:none !important; }
 
   :where(#playPauseButton,#prevMarkButton){ margin:0; }
@@ -140,9 +165,12 @@
 /* On a short, wide reviewer, fit speed and playback controls on one row.
  * Keep the full-width seek surface instead of shrinking it horizontally. */
 @media (min-width:560px) and (max-width:768px) and (max-height:420px) {
-  #playerContainer{
+  #playerContainer:has(> #speedRow:not([hidden])){
     grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);
     grid-template-areas:"wave wave wave" "speed play prev";
+  }
+  #playerContainer:has(> #speedRow:not([hidden])):not(:has(#prevMarkButton:not([hidden]), #skipBackwardButton:not([hidden]))) #playPauseButton {
+    grid-column:2 / -1;
   }
   #speedRow .btn-speed{ min-height:44px; }
 }
