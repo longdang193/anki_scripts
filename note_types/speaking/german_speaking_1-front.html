@@ -82,7 +82,6 @@ SPEAKER 1
 
 <script type="module">
   import { wrapPronunciations } from "./_gv_pronunciationTooltips.js";
-  import { applySeparators } from "./_gv_separators.js";
 
   // Wait for speaker bolding script and cloze script to process first
   const initAfterProcessing = () => {
@@ -95,12 +94,6 @@ SPEAKER 1
     const targetEl = clozeEl || transcriptEl;
     
     if (!targetEl) return;
-
-    // Apply separators to split <br> tags into dotted lines
-    applySeparators({
-      selector: targetSelector,
-      itemClass: "gv-separator-item"
-    });
 
     // Apply pronunciation tooltips for [(...)] patterns
     wrapPronunciations(targetSelector);

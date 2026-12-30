@@ -220,25 +220,17 @@
   text-align: left;
 }
 
-.gv-grammar-item,
-.gv-separator-item {
-  border-bottom: 1px dotted rgba(0, 0, 0, 0.2);
+/* Keep authored grammar rows and native line breaks without decorative rules. */
+.gv-grammar-item {
   padding: var(--gv-space-xs) 0;
 }
 
-.nightMode .gv-grammar-item,
-.night_mode .gv-grammar-item,
-.nightMode .gv-separator-item,
-.night_mode .gv-separator-item {
-  border-bottom-color: rgba(255, 255, 255, 0.18);
-}
-
+/* Older cached separator scripts can still emit empty block boundaries. Keep
+ * their line break behavior without a border or extra vertical space. */
 .gv-separator-item {
-  text-align: left;
-}
-
-.gv-separator-item:last-child {
-  border-bottom: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
 }
 
 .gv-see-also {
