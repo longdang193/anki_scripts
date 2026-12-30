@@ -53,7 +53,6 @@ export function exactSpeechMatches(a, b) {
   return result;
 }
 
-const BLOCK = new Set("ADDRESS ARTICLE ASIDE BLOCKQUOTE BR DD DIV DL DT FIELDSET FIGCAPTION FIGURE FOOTER FORM H1 H2 H3 H4 H5 H6 HEADER HR LI MAIN NAV OL P PRE SECTION TABLE TBODY TD TH THEAD TR UL".split(" "));
 const MASK = ".current-cloze .langcloze-word-part .blurred-rest";
 const DIAGRAM = "pre > code.mermaid, pre > code.language-mermaid, .mermaid, [data-langcloze-diagram], .langcloze-diagram-status, svg";
 const SKIP = "script, style, template, input, textarea, select, button, img, audio, video, math, [hidden], [inert], .langcloze-explicit-hint, .pronunciation-tooltip";
@@ -67,6 +66,23 @@ function suppressed(css) {
     css.visibility === "collapse" || parseFloat(css.opacity) === 0;
 }
 const visibleText = css => css.visibility !== "hidden" && css.visibility !== "collapse";
+
+const inFlow = css => css.position !== "absolute" && css.position !== "fixed" &&
+  css.cssFloat === "none";
+
+// Computed block-level display matters even for spans and restyled block
+// tags. Inline boxes (including generated word/letter wrappers and authored
+// inline-block fragments) do not by themselves create a word boundary.
+function layoutBoundary(node, css) {
+  return node.tagName === "BR" || (!css.display.startsWith("inline") &&
+    css.display !== "contents" && !node.closest(".langcloze-word-part"));
+}
+
+function hiddenBoundary(node, css, boundary) {
+  // A block breaks the line even without text; an atomic inline box only
+  // separates its neighbours if it actually has width.
+  return boundary || [...node.getClientRects()].some(rect => rect.width > 0);
+}
 
 /** Read only the rendered A field, retaining its concealed letters and all
  * visible word anchors. Inline fragments are joined, block boundaries aren't.
@@ -84,12 +100,12 @@ export function collectSpeechAnswer(answer) {
     if (text.length + value.length > MAX_SPEECH_TEXT) { tooLong = true; return; }
     text += value;
   }
-  function visit(node, letter = null, parentVisible = true) {
+  function visit(node, letter = null, parentVisible = true, parentInFlow = true) {
     if (tooLong) return;
     if (node.nodeType === 3) {
       // visibility:hidden still occupies space. Do not join the visible text
       // on either side of an invisible run into a fabricated word.
-      if (!parentVisible) { if (node.nodeValue.length) append(" "); return; }
+      if (!parentVisible) { if (parentInFlow && node.nodeValue.length) append(" "); return; }
       const start = text.length;
       append(node.nodeValue);
       if (letter && start < text.length) masked.push({ letter, start, end: text.length });
@@ -101,12 +117,22 @@ export function collectSpeechAnswer(answer) {
     // spoken phrase. Unlike a hidden letter, aria-hidden UI is just skipped.
     if (node.matches(SKIP) || (!mask && node.matches('[aria-hidden="true"]'))) return;
     const css = getComputedStyle(node);
-    if (suppressed(css)) return;
-    const boundary = BLOCK.has(node.tagName);
-    if (boundary) append(" ");
+    const flow = parentInFlow && inFlow(css);
+    // display:none has no box, unlike an invisible spacer in normal flow.
+    if (css.display === "none" || css.visibility === "collapse") return;
+    const boundary = layoutBoundary(node, css);
+    if (suppressed(css)) {
+      if (flow && hiddenBoundary(node, css, boundary)) append(" ");
+      return;
+    }
     const visible = visibleText(css);
-    for (const child of node.childNodes) visit(child, mask, visible);
-    if (boundary) append(" ");
+    // An invisible out-of-flow annotation contributes neither text nor a
+    // separator. Still visit descendants: visibility can be overridden.
+    const separate = visible ? boundary : flow &&
+      (boundary || !node.hasChildNodes()) && hiddenBoundary(node, css, boundary);
+    if (separate) append(" ");
+    for (const child of node.childNodes) visit(child, mask, visible, flow);
+    if (separate) append(" ");
   }
   for (const child of answer.childNodes) visit(child, null, visibleText(answerStyle));
   const tokens = tooLong ? null : speechTokens(text);

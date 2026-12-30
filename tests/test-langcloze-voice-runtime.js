@@ -283,6 +283,38 @@ try {
   assert.deepEqual(rich.tokens,["garten"]);
   assert.deepEqual(rich.result,{revealed:1,remaining:0});
 
+  // Rendered boundaries are governed by CSS, not HTML tag names. An
+  // invisible box in normal flow can separate words without contributing
+  // spoken text; display:none and positioned invisible boxes do not.
+  for (const test of [
+    {markup:'((c1::Garten))<span class="spacer"> </span>((c1::Garten))', css:".spacer{opacity:0}"},
+    {markup:'((c1::Garten))<span class="spacer"></span>((c1::Garten))', css:".spacer{display:inline-block;width:12px;height:1px;opacity:0}"},
+    {markup:'((c1::Garten))<span class="spacer"></span>((c1::Garten))', css:".spacer{display:inline-block;width:1em;height:1em;visibility:hidden}"},
+    {markup:'((c1::Garten))<span class="spacer">x</span>((c1::Garten))', css:".spacer{display:inline-block;width:1em;content-visibility:hidden}"},
+    ...["block","flex","grid","table","list-item"].map(display=>({
+      markup:'((c1::Garten))<span class="box">((c1::Garten))</span>',
+      css:".box{display:"+display+"}"
+    }))
+  ]) {
+    const value=await speechTokensAndReveal(test.markup,test.css,"Garten Garten");
+    assert.deepEqual(value.tokens,["garten","garten"],test.css);
+    assert.deepEqual(value.result,{revealed:2,remaining:0},test.css);
+  }
+  for(const test of [
+    {markup:'Gar<span class="spacer">x</span>ten',css:".spacer{display:none}"},
+    {markup:'Gar<span class="spacer">x</span>ten',css:".spacer{opacity:0;position:absolute}"},
+    {markup:'Gar<span class="spacer"></span>ten',css:".spacer{opacity:0;display:inline-block;width:0;height:0}"},
+    {markup:'Gar<span class="spacer"></span>ten',css:".spacer{visibility:hidden;display:inline-block;width:0;height:0}"},
+    {markup:'Gar<span class="spacer">x</span>ten',css:".spacer{visibility:hidden;position:fixed}"},
+    {markup:'Gar<div class="inline">ten</div>',css:".inline{display:inline}"},
+    {markup:'Gar<span class="atomic">ten</span>',css:".atomic{display:inline-block}"},
+    {markup:'Gar<span class="invisible"><b class="visible">ten</b></span>',css:".invisible{visibility:hidden}.visible{visibility:visible}"},
+    {markup:'Gar<span class="contents">ten</span>',css:".contents{display:contents}"}
+  ]) {
+    const value=await speechTokensAndReveal(test.markup,test.css,"Garten");
+    assert.deepEqual(value.tokens,["garten"],test.css);
+  }
+
   // If CSS changes the expected visible phrase between start/end, collect it
   // again and refuse the stale alignment instead of revealing wrong words.
   await setCard(fixture('((c1::Garten Garten)) <span class="hidden-extra">Garten</span>'));
