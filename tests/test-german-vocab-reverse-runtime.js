@@ -121,21 +121,31 @@ try {
   // Explicit vocabulary wins over automatic exclusions only when the
   // primary tested word is one lexical word. Context and phrases keep the
   // established stopword policy, including configured multiword targets.
-  for (const [word,base,variants,context,meaning,expected] of [
+  for (const [word,base,variants,context,meaning,expected,headerExpected = word.slice(1)] of [
     ["dass","","","Ich weiß, <b>das</b>s sie kommt.","dass = that","ass"],
     ["dass","","","Ich weiß dass/und hier noch steht.","dass = that","ass"],
     ["nur","","","Das kostet nur fünf Euro.","nur = only, just","ur"],
     ["auch","","doch; dass","Ich kann auch doch, dass sie es und nur sagen.","auch = also","uchochass"],
     ["doch","auch","dass, nur","DOCH, auch; dass, Nur. Aber sie und es bleiben sichtbar.","doch = however","OCHuchassur"],
-    ["nur heute","","doch; auch","Nur heute, doch auch: sonst nichts.","nur heute = only today",""],
-    ["nur arbeiten","","doch","Wir wollen nur arbeiten, doch nicht warten.","nur arbeiten = only work","rbeiten"],
+    ["nur heute","","doch; auch","Nur heute, doch auch: sonst nichts.","nur heute = only today","",""],
+    ["nur arbeiten","","doch","Wir wollen nur arbeiten, doch nicht warten.","nur arbeiten = only work","rbeiten","rbeiten"],
+    ["etwas herstellen","","","Wir wollen etwas herstellen.","etwas herstellen = to manufacture","erstellen","erstellen"],
+    ["et<b>was</b> herstellen","","","Wir wollen etwas herstellen.","etwas herstellen = to manufacture","erstellen","erstellen"],
+    ["<b>nu</b>r [(nur)]","","","Das kostet nur f\u00fcnf Euro.","nur = only","ur","ur"],
     ["nur","","heute arbeiten","Nur heute arbeiten wir und sie auch.","nur = only","urrbeiten"],
   ]) {
     fixture=renderFront(undefined,{show_reverse:"1",word,word_inf:base,word_variants:variants,meaning,de_1:context,en_1:"Visible translation"});
     await page.goto("https://anki-reverse-fixture.test/");
     await page.locator("#contextShuffled .exp-word").first().waitFor();
     assert.equal(await hiddenSuffix("#contextShuffled"),expected,word+" exact context mask");
-    assert.equal(await hiddenSuffix("#reverseWord"),word.split(/\s+/).map(part=>part.slice(1)).join(""),word+" complete header mask");
+    assert.equal(await hiddenSuffix("#reverseWord"),headerExpected,word+" header mask");
+    assert.equal(await page.locator("#reverseWord").getAttribute("data-hint-ready"),"");
+    if (word.includes("herstellen")) {
+      assert.equal(await page.locator('#reverseWord .exp-word[data-text="etwas"][data-should-conceal="false"]').count(),word.includes("<b>")?2:1);
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#reverseWord"),"rstellen");
+      assert.equal(await hiddenSuffix("#contextShuffled"),"rstellen");
+    }
     if(word==="dass" && context.includes("<b>")) {
       assert.equal(await hiddenSuffix("#contextShuffled b"),"as","excluded rich-text fragment must remain part of the one named word");
       await page.locator("#hintButton").click();

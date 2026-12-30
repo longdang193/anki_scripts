@@ -152,7 +152,8 @@ try {
   // Exact user note has no show_reverse gate. Adaptive WORD must still
   // mount the canonical reverse front at 60+ days and test its explicit nur.
   const nurFields={word:"nur",word_inf:"",word_variants:"",meaning:"nur = only, just",de_1:"Das kostet nur fünf Euro.",en_1:"It costs only five euros.",show_reverse:""};
-  for(const android of [true,false]) {
+  const phraseFields={...nurFields,word:"etwas herstellen",meaning:"etwas herstellen = to manufacture",de_1:"Wir wollen etwas herstellen.",en_1:"We want to manufacture something."};
+  for(const [note,expected,android] of [[nurFields,"ur",true],[nurFields,"ur",false],[phraseFields,"erstellen",true],[phraseFields,"erstellen",false]]) {
     const nurPage=await context.newPage();
     await nurPage.addInitScript(android=>{
       if(android) {
@@ -167,16 +168,18 @@ try {
       const path=new URL(route.request().url()).pathname;
       if(assets.has(path))return serveAsset(route,path);
       if(path.endsWith(".css"))return route.fulfill({contentType:"text/css",body:""});
-      return route.fulfill({contentType:"text/html; charset=utf-8",body:"<!doctype html>"+render(nurFields)});
+      return route.fulfill({contentType:"text/html; charset=utf-8",body:"<!doctype html>"+render(note)});
     });
     await nurPage.goto(base);
     const reverse=nurPage.locator('[data-gv-adaptive-word][data-direction="reverse"]');
     await reverse.waitFor({state:"visible"});
-    assert.equal((await reverse.locator("#meaning .blurred-rest").allTextContents()).join(""),"ur",`nur meaning on ${android?"Android":"Desktop"}`);
-    assert.equal((await reverse.locator("#contextShuffled .blurred-rest").allTextContents()).join(""),"ur",`nur context on ${android?"Android":"Desktop"}`);
-    assert.equal(await reverse.locator(".gv-meaning-translation").innerText(),nurFields.en_1);
+    assert.equal((await reverse.locator("#reverseWord .blurred-rest").allTextContents()).join(""),expected,`header on ${android?"Android":"Desktop"}`);
+    assert.equal((await reverse.locator("#meaning .blurred-rest").allTextContents()).join(""),expected,`meaning on ${android?"Android":"Desktop"}`);
+    assert.equal((await reverse.locator("#contextShuffled .blurred-rest").allTextContents()).join(""),expected,`context on ${android?"Android":"Desktop"}`);
+    assert.equal(await reverse.locator(".gv-meaning-translation").innerText(),note.en_1);
     await reverse.locator("#hintButton").click();
-    assert.equal((await reverse.locator("#contextShuffled .blurred-rest").allTextContents()).join(""),"r");
+    assert.equal((await reverse.locator("#contextShuffled .blurred-rest").allTextContents()).join(""),expected.slice(1));
+    assert.equal((await reverse.locator("#reverseWord .blurred-rest").allTextContents()).join(""),expected.slice(1));
     await nurPage.close();
   }
 

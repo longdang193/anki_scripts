@@ -653,10 +653,14 @@ function initProgressiveMode(
     if (!text) return;
 
     if (!container.dataset.originalText) container.dataset.originalText = text;
-    // A dedicated answer field is itself the target, including phrase-internal
-    // stopwords. The surrounding meaning/context retains its usual policy.
+    // Every lexical word in a dedicated answer field is a target, but
+    // phrase-internal exclusions still apply. A single explicit answer must
+    // remain testable even if excluded. Count rendered words, not HTML or
+    // pronunciation annotations, so formatting does not change this policy.
     const concealAll = container.hasAttribute("data-hint-conceal-all");
     const tokens = buildHintRevealTokens(text, concealAll ? noExclusions : hideTokens, wordBoundaryOffsets);
+    const singleAnswerWord = concealAll && tokens.reduce((count, token) =>
+      count + (token.shouldConceal ? (token.text.match(/\p{L}[\p{L}\p{M}]*/gu) || []).length : 0), 0) === 1;
     const editsByTextNode = new Map();
     let streamOffset = 0;
     let segmentIndex = 0;
@@ -673,7 +677,7 @@ function initProgressiveMode(
       const lexicalParts = token.shouldConceal && singleWordOverrides.size
         ? token.text.match(/\p{L}[\p{L}\p{M}]*/gu) : null;
       const namedWord = lexicalParts?.some(part => singleWordOverrides.has(part.toLowerCase()));
-      const groupExcludeSet = concealAll ? noExclusions : namedWord
+      const groupExcludeSet = concealAll ? (singleAnswerWord ? noExclusions : excludeSet) : namedWord
         ? lexicalParts.length === 1 ? noExclusions : namedWordExclusions
         : excludeSet;
       const group = {

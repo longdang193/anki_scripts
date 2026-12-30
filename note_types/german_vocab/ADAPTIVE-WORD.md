@@ -3,7 +3,9 @@
 The existing `WORD` card uses the actual `WORD_(REVERSE)` front layout when
 its current review interval is at least 60 days and the note has a meaning.
 It displays the existing `word` field first as a progressive letter mask,
-followed by the original meaning, German example and translation. The same
+followed by the original meaning, German example and translation. Multi-word
+answers respect the exclusion list, while a single explicitly tested word
+remains concealed even if it is listed. The same
 Show Hint button or key 8 reveals letters across the word and context; no
 separate gloss or additional field is needed. This is the scheduler's interval, not
 days since the note was added. New, learning, relearning, and unresolved cards
