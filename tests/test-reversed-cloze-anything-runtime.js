@@ -154,6 +154,41 @@ try {
       `${card} shared back must preserve the submitted standard answer`
     );
   }
+  for (const {card,source:frontTemplate} of reversedFrontTemplates.slice(0,2)) {
+    const n=Number(card.at(-1));
+    const answer=n===1
+      ? "INSTART-<i>c1</i>::avoid INSTART-c2::<b>duration</b>-based::<i>c2</i>-INEND timers::c1-INEND"
+      : "<i>INSTART-</i>c1::avoid INSTART-<b>c2::<i>duration</i></b>-based::<i>c2-</i>INEND timers::c1-INEND";
+    const values={card,question:"Prompt",answer,nodeid:`numbered-${n}`};
+    await setCard(page,renderTemplate(frontTemplate,values));
+    await page.addScriptTag({content:clozeRuntime});
+    await page.waitForSelector(".cloze-anything-input",{timeout:1000});
+    assert.equal(await page.locator(".cloze-anything-input").count(),1);
+    const questionText=await page.locator("#cloze").innerText();
+    assert.doesNotMatch(questionText,/duration|INSTART|-INEND/);
+    if (n===1) assert.doesNotMatch(questionText,/avoid|timers/);
+    else assert.match(questionText,/avoid\s+timers/);
+    await page.locator(".cloze-anything-input").fill(n===1?"avoid duration-based timers":"duration-based");
+    await setCard(page,renderTemplate(reversedBackTemplate,values));
+    await page.addScriptTag({content:clozeRuntime});
+    assert.equal(await page.locator("#cloze .current-cloze").textContent(),n===1?"avoid duration-based timers":"duration-based");
+    assert.equal(await page.locator("#cloze .current-cloze b").textContent(),"duration");
+    if (n===2) assert.equal(await page.locator("#cloze .current-cloze b i").textContent(),"duration");
+    assert.equal(await page.locator("#cloze .cloze-anything-input-answer--correct").count(),1);
+  }
+  const literal="INSTART-c1::outer ((c2::inside)) missing";
+  const {card,source:frontTemplate}=reversedFrontTemplates[1];
+  await setCard(page,renderTemplate(frontTemplate,{card,question:"Prompt",answer:literal,nodeid:"malformed-numbered"}));
+  await page.addScriptTag({content:clozeRuntime});
+  assert.equal(await page.locator(".cloze-anything-input").count(),0);
+  assert.ok((await page.locator("#cloze").innerText()).includes(literal));
+  const recovered=literal+"::c3-INEND INSTART-c2::independent::c2-INEND";
+  await setCard(page,renderTemplate(frontTemplate,{card,question:"Prompt",answer:recovered,nodeid:"recovered-numbered"}));
+  await page.addScriptTag({content:clozeRuntime});
+  assert.equal(await page.locator(".cloze-anything-input").count(),1);
+  const recoveredText=await page.locator("#cloze").innerText();
+  assert.ok(recoveredText.includes(literal+"::c3-INEND"));
+  assert.doesNotMatch(recoveredText,/independent/);
   assert.deepEqual(pageErrors, [], "canonical reversed templates must not emit browser page errors");
 
   const duplicateProcessedPage = await browser.newPage();
