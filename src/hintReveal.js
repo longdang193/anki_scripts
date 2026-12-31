@@ -137,8 +137,14 @@ function hasWordBoundaries(text, start, end, wordBoundaryOffsets) {
   );
 }
 
-function rangesOverlap(start, end, ranges) {
-  return ranges.some((range) => start < range.end && end > range.start);
+// Match coordinates are UTF-16 offsets. Check only the proposed span,
+// rather than rescanning every previously accepted match on long passages.
+function rangesOverlap(start, end, occupied) {
+  if (!occupied) return false;
+  for (let offset = start; offset < end; offset++) {
+    if (occupied[offset]) return true;
+  }
+  return false;
 }
 
 function findHideRanges(text, hideTokens, wordBoundaryOffsets = new Set()) {
@@ -149,6 +155,7 @@ function findHideRanges(text, hideTokens, wordBoundaryOffsets = new Set()) {
     .map((token) => token.toLowerCase())
     .sort((a, b) => b.length - a.length);
   const ranges = [];
+  let occupied;
 
   sortedTokens.forEach((token) => {
     if (!token) return;
@@ -161,8 +168,10 @@ function findHideRanges(text, hideTokens, wordBoundaryOffsets = new Set()) {
       const matchEnd = matchIndex + token.length;
       if (
         hasWordBoundaries(lowerText, matchIndex, matchEnd, wordBoundaryOffsets) &&
-        !rangesOverlap(matchIndex, matchEnd, ranges)
+        !rangesOverlap(matchIndex, matchEnd, occupied)
       ) {
+        occupied ??= new Uint8Array(lowerText.length);
+        occupied.fill(1, matchIndex, matchEnd);
         ranges.push({ start: matchIndex, end: matchEnd });
       }
 
@@ -171,6 +180,17 @@ function findHideRanges(text, hideTokens, wordBoundaryOffsets = new Set()) {
   });
 
   return ranges.sort((a, b) => a.start - b.start);
+}
+
+// Text segments and accepted match ranges are ordered and non-overlapping.
+function firstEndingAfter(entries, offset) {
+  let lo = 0, hi = entries.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (entries[mid].end <= offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 function findOverlappingRange(start, end, ranges, startIndex = 0) {
@@ -261,7 +281,8 @@ function pronunciationScope(tooltip, { text, wordBoundaryOffsets, pronunciationB
   if (!PRONUNCIATION_WORD.test(text.slice(wordStart, end)) ||
       PRONUNCIATION_WORD_CHAR.test(text.slice(tooltip.end))) return null;
 
-  const matchedRange = ranges.find(range => range.start < end && wordStart < range.end);
+  const candidateRange = ranges[firstEndingAfter(ranges, wordStart)];
+  const matchedRange = candidateRange?.start < end ? candidateRange : undefined;
   if (matchedRange && (matchedRange.start > wordStart || matchedRange.end !== end)) return null;
   const start = matchedRange?.start ?? wordStart;
   for (let offset = start + 1; offset <= tooltip.start; offset++) {
@@ -318,9 +339,9 @@ function initPronunciationScope(container, hideTokens) {
     const scope = pronunciationScope(tooltip, collected, ranges);
     if (!scope) continue;
     const pieces = new Set();
-    for (const segment of textSegments) {
+    for (let index = firstEndingAfter(textSegments, scope.start); index < textSegments.length; index++) {
+      const segment = textSegments[index];
       if (segment.start >= scope.end) break;
-      if (segment.end <= scope.start) continue;
       const wrapper = segment.node.parentElement?.closest(".exp-word, .hint-reveal-concealed");
       pieces.add(wrapper && container.contains(wrapper) ? wrapper : segment.node);
     }
@@ -358,6 +379,9 @@ function initPronunciationScope(container, hideTokens) {
 // ============================================================================
 
 const keyShortcutRegistry = new Map();
+// Weak ownership prevents an earlier async initializer from re-wrapping a live
+// field after another initialization has already installed its renderer.
+const initializationOwners = new WeakMap();
 let keyboardHandlerId = 0;
 
 function setupKeyboardShortcut(callback, key = DEFAULT_KEYBOARD_KEY, isActive = () => true) {
@@ -434,7 +458,7 @@ export function bindHintRevealShortcut(callback, key, isActive) {
 // SHOW-ALL MODE: Instant reveal of all concealed content
 // ============================================================================
 
-function initShowAllMode(containers, hideTokens, keyboardKey) {
+function initShowAllMode(containers, hideTokens, keyboardKey, isCurrent) {
   // Track revealed state for sequential reveal
   const revealedContainers = new Set();
   const pronunciationScopes = new Map();
@@ -464,7 +488,7 @@ function initShowAllMode(containers, hideTokens, keyboardKey) {
         revealedContainers.add(containerToReveal);
         revealContainer(containerToReveal);
       }
-    }, keyboardKey);
+    }, keyboardKey, isCurrent);
   }
 
   // Helper function to reveal a single container
@@ -630,8 +654,9 @@ function initProgressiveMode(
   step,
   initialReveal,
   keyboardKey,
-  buttonSelector,
-  singleWordOverrides
+  cachedButton,
+  singleWordOverrides,
+  isCurrent
 ) {
   const noExclusions = new Set();
   const namedWordExclusions = singleWordOverrides.size ? new Set(excludeSet) : excludeSet;
@@ -818,7 +843,6 @@ function initProgressiveMode(
     clickCleanups.push(() => container.removeEventListener('click', clickHandler));
   });
 
-  const cachedButton = buttonSelector ? document.querySelector(buttonSelector) : null;
   if (cachedButton) {
     const buttonHandler = () => revealAllWords(normalizedStep);
     cachedButton.addEventListener("click", buttonHandler);
@@ -829,11 +853,13 @@ function initProgressiveMode(
   if (keyboardKey) {
     keyboardCleanup = setupKeyboardShortcut(
       () => revealAllWords(normalizedStep),
-      keyboardKey
+      keyboardKey,
+      isCurrent
     );
   }
 
   function revealAllWords(additionalStep) {
+    if (!isCurrent()) return;
     let anyRemaining = false;
 
     allWordGroups.forEach((group) => {
@@ -886,14 +912,16 @@ export async function initHintReveal({
     return;
   }
 
-  const containers = Array.isArray(content)
-    ? content.flatMap((s) => Array.from(document.querySelectorAll(s))).filter(Boolean)
-    : Array.from(document.querySelectorAll(content)).filter(Boolean);
+  const containers = [...new Set(Array.isArray(content)
+    ? content.flatMap((s) => Array.from(document.querySelectorAll(s)))
+    : Array.from(document.querySelectorAll(content)))];
 
   if (containers.length === 0) {
     console.warn("initHintReveal: no container elements found");
     return;
   }
+  const owner = {};
+  for (const container of containers) initializationOwners.set(container, owner);
   // Reinitialization may switch reveal modes or wait for media. Remove any
   // previous opt-ins before the new renderer can establish associations.
   for (const container of containers) {
@@ -906,11 +934,13 @@ export async function initHintReveal({
   // key presses so a slow media-file fetch cannot drop the first shortcut.
   const pendingKeyboardPresses = { count: 0 };
   const cachedButton = button ? document.querySelector(button) : null;
+  const isCurrent = () => containers.every(node => node.isConnected && initializationOwners.get(node) === owner) &&
+    (!cachedButton || (cachedButton.isConnected && document.querySelector(button) === cachedButton));
   const earlyKeyboardCleanup =
     mode !== "show-all" && cachedButton && keyboardKey
       ? setupKeyboardShortcut(() => {
           pendingKeyboardPresses.count += 1;
-        }, keyboardKey)
+        }, keyboardKey, isCurrent)
       : null;
 
   // Get hide targets from the canonical cache, with listening's dedicated owner as fallback.
@@ -945,7 +975,7 @@ export async function initHintReveal({
 
   // Route to appropriate mode and return combined cleanup
   if (mode === "show-all") {
-    return initShowAllMode(containers, hideTokens, keyboardKey);
+    return initShowAllMode(containers, hideTokens, keyboardKey, isCurrent);
   }
 
   // An explicit reverse-card target list only conceals named vocabulary.
@@ -968,7 +998,7 @@ export async function initHintReveal({
   }
 
   // The reviewer may replace the question while its media request is pending.
-  if (!containers.some((node) => node.isConnected)) {
+  if (!isCurrent()) {
     earlyKeyboardCleanup?.();
     return;
   }
@@ -998,7 +1028,7 @@ export async function initHintReveal({
   }
 
   // Progressive mode (default)
-  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, button, singleWordOverrides);
+  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, cachedButton, singleWordOverrides, isCurrent);
 
   if (cachedButton) {
     for (let index = 0; index < pendingKeyboardPresses.count; index++) {
