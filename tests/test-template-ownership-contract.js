@@ -72,7 +72,7 @@ assert.doesNotMatch(germanSpeakingBack, /\{\{#de_1_wave\}\}/,
 assert.match(germanSpeakingBack, /wave:\s*"\{\{de_1_speaking\}\}"/,
   "German speaking back must play the speaking recording");
 
-for (const index of [2, 3, 4, 5]) {
+for (const index of [1, 2, 3, 4, 5]) {
   for (const suffix of ["front", "back", "front_reversed", "back_reversed"]) {
     const relativePath = `note_types/speaking_a2/ex_${index}_${suffix}.html`;
     assert.ok(fs.existsSync(path.join(rootDir, relativePath)), `${relativePath} must exist`);

@@ -32,7 +32,11 @@ try {
   for(let n=1;n<=5;n++)for(const suffix of ["front","front_reversed"]){
     const source=await fs.readFile(new URL(`../note_types/speaking_a2/ex_${n}_${suffix}.html`,import.meta.url),"utf8");
     const script=source.match(/<script type="module">[\s\S]*?<\/script>/)[0];
-    const container=script.includes('document.getElementById("en-container")')?"en-container":"de-container";
+    // Derive the fixture from rendered markup/field direction, not the script
+    // being tested, otherwise a wrong selector can validate its own fixture.
+    const container=suffix==="front_reversed"?"en-container":"de-container";
+    assert.ok(source.includes(`id="${container}"`),`${n}/${suffix} expression markup`);
+    assert.ok(script.includes(`document.getElementById("${container}")`),`${n}/${suffix} initializer owner matches markup`);
     await begin(script,container);
     // Ready and onShown callbacks can overlap; only one is allowed to render.
     await page.evaluate(()=>{globalThis.onShownHook[0]();globalThis.onShownHook[0]();});
