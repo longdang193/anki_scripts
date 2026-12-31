@@ -24,6 +24,10 @@ assert.equal(speechTokens("x ".repeat(MAX_SPEECH_WORDS + 1)), null);
 assert.equal(speechTokens("a".repeat(16385)), null);
 assert.deepEqual(exactSpeechMatches(Array(MAX_SPEECH_WORDS + 1).fill("a"), ["a"]), []);
 
+const identicalRepeated = Array.from({length:MAX_SPEECH_WORDS}, (_, i) => String(i % 5));
+assert.deepEqual(exactSpeechMatches(identicalRepeated, [...identicalRepeated]), identicalRepeated.map((_, i) => i));
+assert.deepEqual(exactSpeechMatches([, "a"], ["b", "a"]), [1]);
+
 // Independent exhaustive oracle: enumerate all minimum-edit paths and
 // intersect their exact matched index sets, not just one backtracked path.
 function oracle(a,b) {

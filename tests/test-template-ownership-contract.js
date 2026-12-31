@@ -129,6 +129,8 @@ for (const index of [2, 3, 4, 5]) {
     `reversed speaking template ${index} must pass en-container to word blur`);
   assert.deepEqual(calls[2][1], ["#en-container", false],
     `reversed speaking template ${index} must wrap pronunciations on en-container`);
+  await context.__initializeAll();
+  assert.equal(calls.length, 3, "ready and onShown must not render the same question twice");
 }
 
 const germanVocab = read("note_types/german_vocab/german_vocab_card_1_01_front.html");

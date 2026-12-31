@@ -38,7 +38,7 @@ const DEFAULT_EXCLUDE_WORDS_FILE = '_blur-exclude-words.txt';
 
 /**
  * Cached exclusion words loaded from file (to avoid repeated fetches).
- * @type {Promise<Set<string>>|null}
+ * @type {Map<string, Promise<Set<string>>>}
  */
 const cachedExcludeWordsPromises = new Map();
 
@@ -61,7 +61,7 @@ export async function loadExcludeWords(filePath = DEFAULT_EXCLUDE_WORDS_FILE, us
       const response = await fetch(filePath);
       if (!response.ok) {
         console.warn(`blurReveal: Could not load exclude words from ${filePath}, using defaults`);
-        return defaultExcludeWords;
+        return null;
       }
       const text = await response.text();
       const words = text
@@ -73,9 +73,15 @@ export async function loadExcludeWords(filePath = DEFAULT_EXCLUDE_WORDS_FILE, us
       return wordSet;
     } catch (error) {
       console.warn(`blurReveal: Error loading exclude words from ${filePath}, using defaults:`, error);
-      return defaultExcludeWords;
+      return null;
     }
-  })();
+  })().then(words => {
+    if (words !== null) return words;
+    // A missing or temporarily unavailable media file may recover next card.
+    // Only remove this request; clear/reload may already have installed another.
+    if (cachedExcludeWordsPromises.get(filePath) === loadPromise) cachedExcludeWordsPromises.delete(filePath);
+    return defaultExcludeWords;
+  });
   
   // Cache the promise if caching is enabled
   if (useCache) {
@@ -245,21 +251,43 @@ const keyShortcutRegistry = new Map();
 
 /**
  * Global registry to track click handlers for blur reveal.
- * @type {WeakMap<HTMLElement, {cleanup: Function}>}
+ * @type {WeakMap<HTMLElement, Function>}
  */
 const blurRevealClickRegistry = new WeakMap();
 
 /**
  * Global registry to track click handlers for word-by-word blur.
- * @type {WeakMap<HTMLElement, {cleanup: Function}>}
+ * @type {WeakMap<HTMLElement, Function>}
  */
 const wordBlurClickRegistry = new WeakMap();
 
 /**
  * Global registry to track click handlers for phrase hiding.
- * @type {WeakMap<HTMLElement, {cleanup: Function}>}
+ * @type {WeakMap<HTMLElement, Function>}
  */
 const phraseHidingClickRegistry = new WeakMap();
+const pendingInitializations = new WeakMap();
+
+// Different reveal modes intentionally share a button. Latest-wins applies
+// within a mode only, and the weak owner does not keep old questions alive.
+function beginInitialization(owner, mode) {
+  let modes = pendingInitializations.get(owner);
+  if (!modes) pendingInitializations.set(owner, modes = new Map());
+  const ticket = {};
+  modes.set(mode, ticket);
+  return () => owner.isConnected && modes.get(mode) === ticket;
+}
+
+function bindRevealClick(registry, button, handler) {
+  registry.get(button)?.();
+  button.addEventListener('click', handler);
+  const cleanup = () => {
+    button.removeEventListener('click', handler);
+    if (registry.get(button) === cleanup) registry.delete(button);
+  };
+  registry.set(button, cleanup);
+  return cleanup;
+}
 
 /**
  * Sets up keyboard shortcut to trigger a button click.
@@ -293,7 +321,9 @@ function setupKeyboardShortcut(buttonEl, key = 'l') {
   let lastTriggerTime = 0;
   const DEBOUNCE_MS = 150; // Prevent rapid repeated triggers (increased from 100ms)
   
+  const isCurrent = () => buttonEl.isConnected && keyShortcutRegistry.get(keyLower)?.cleanup === cleanup;
   function keyHandler(e) {
+    if (!isCurrent()) return;
     // Don't trigger if user is typing in an input field
     const target = e.target;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
@@ -317,9 +347,7 @@ function setupKeyboardShortcut(buttonEl, key = 'l') {
       // Use setTimeout to ensure it happens after current event processing
       if (!buttonEl.disabled) {
         setTimeout(() => {
-          if (!buttonEl.disabled) {
-            buttonEl.click();
-          }
+          if (isCurrent() && !buttonEl.disabled) buttonEl.click();
         }, 0);
       }
     }
@@ -333,8 +361,8 @@ function setupKeyboardShortcut(buttonEl, key = 'l') {
   // Create cleanup function
   const cleanup = () => {
     document.removeEventListener('keydown', keyHandler);
-    buttonKeyboardRegistry.delete(buttonEl);
-    if (buttonEl.dataset) {
+    if (buttonKeyboardRegistry.get(buttonEl)?.cleanup === cleanup) {
+      buttonKeyboardRegistry.delete(buttonEl);
       buttonEl.dataset.keyboardShortcutAttached = 'false';
     }
     if (keyShortcutRegistry.get(keyLower)?.cleanup === cleanup) {
@@ -382,7 +410,9 @@ export async function initBlurReveal({ container, button, step = 1, excludeWords
   const normalizedStep = Math.max(1, Number(step) || 1);
 
   // Resolve exclusion words
+  const isCurrent = beginInitialization(buttonEl, 'blur');
   const finalExcludeWords = await resolveExcludeWords(excludeWords, excludeWordsFile);
+  if (!isCurrent() || !containerEl.isConnected) return;
   const excludeSet = normalizeExcludeWords(finalExcludeWords);
 
   // Store original text in data attribute (preserves {{edit:}} structure)
@@ -459,13 +489,7 @@ export async function initBlurReveal({ container, button, step = 1, excludeWords
   }
 
   // Clean up existing handler if any
-  const existingClickHandler = blurRevealClickRegistry.get(buttonEl);
-  if (existingClickHandler) {
-    buttonEl.removeEventListener('click', existingClickHandler.cleanup);
-  }
-
-  buttonEl.addEventListener('click', handleClick);
-  blurRevealClickRegistry.set(buttonEl, { cleanup: handleClick });
+  const clickCleanup = bindRevealClick(blurRevealClickRegistry, buttonEl, handleClick);
   
   // Set up keyboard shortcut if enabled
   let keyboardCleanup = null;
@@ -478,46 +502,11 @@ export async function initBlurReveal({ container, button, step = 1, excludeWords
 
   // Return cleanup function (optional, for advanced use cases)
   return () => {
-    const clickHandler = blurRevealClickRegistry.get(buttonEl);
-    if (clickHandler) {
-      buttonEl.removeEventListener('click', clickHandler.cleanup);
-      blurRevealClickRegistry.delete(buttonEl);
-    }
+    clickCleanup?.();
     if (keyboardCleanup) {
       keyboardCleanup();
     }
   };
-}
-
-/**
- * Builds a word-by-word blurred fragment from text.
- * @param {string} text - Text to split into word spans
- * @param {Set<string>|string[]} excludeWords - Words to never conceal
- * @returns {DocumentFragment} Fragment with .exp-word spans
- */
-function buildWordByWordFragment(text, excludeWords) {
-  const fragment = document.createDocumentFragment();
-  const words = text.trim().length ? text.trim().split(/\s+/) : [];
-  const pronunciationTokenRegex = /^\[\([^\]]+?\)\]/;
-
-  words.forEach((word, i) => {
-    if (pronunciationTokenRegex.test(word)) {
-      fragment.appendChild(document.createTextNode(word));
-    } else {
-      const span = document.createElement('span');
-      span.classList.add('exp-word');
-      span.setAttribute('data-text', word);
-      span.setAttribute('data-revealed', '0');
-      if (i < words.length - 1) span.dataset.dotGapAfter = "";
-      span.appendChild(renderRevealableText(word, 0, excludeWords));
-      fragment.appendChild(span);
-    }
-    if (i < words.length - 1) {
-      fragment.appendChild(document.createTextNode(' '));
-    }
-  });
-
-  return fragment;
 }
 
 /**
@@ -586,7 +575,9 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
   const normalizedStep = Math.max(1, Number(step) || 1);
 
   // Resolve exclusion words
+  const isCurrent = beginInitialization(buttonEl, 'word');
   const finalExcludeWords = await resolveExcludeWords(excludeWords, excludeWordsFile);
+  if (!isCurrent() || !containerEl.isConnected) return;
   const excludeSet = normalizeExcludeWords(finalExcludeWords);
 
   // Check if phrase hiding has already been applied (preserve hidden-phrase spans)
@@ -661,13 +652,7 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
   }
 
   // Clean up existing handler if any
-  const existingHandler = wordBlurClickRegistry.get(buttonEl);
-  if (existingHandler) {
-    buttonEl.removeEventListener('click', existingHandler.cleanup);
-  }
-
-  buttonEl.addEventListener('click', handleWordBlurClick);
-  wordBlurClickRegistry.set(buttonEl, { cleanup: handleWordBlurClick });
+  const clickCleanup = bindRevealClick(wordBlurClickRegistry, buttonEl, handleWordBlurClick);
 
   // Set up keyboard shortcut if enabled
   let keyboardCleanup = null;
@@ -677,11 +662,7 @@ export async function initWordByWordBlur({ container, button, step = 1, excludeW
 
   // Return cleanup function (optional, for advanced use cases)
   return () => {
-    const clickHandler = wordBlurClickRegistry.get(buttonEl);
-    if (clickHandler) {
-      buttonEl.removeEventListener('click', clickHandler.cleanup);
-      wordBlurClickRegistry.delete(buttonEl);
-    }
+    clickCleanup?.();
     if (keyboardCleanup) {
       keyboardCleanup();
     }
@@ -736,11 +717,15 @@ export async function initPhraseHiding({
     return;
   }
 
+  const examples = [...new Set(exampleSelectors.map(resolveElement).filter(Boolean))];
   // Normalize step parameter
   const normalizedStep = Math.max(1, Number(step) || 1);
 
   // Resolve exclusion words
+  const isCurrent = beginInitialization(buttonEl || hideFieldEl, 'phrase');
   const finalExcludeWords = await resolveExcludeWords(excludeWords, excludeWordsFile);
+  if (!isCurrent() || !hideFieldEl.isConnected || (expressionEl && !expressionEl.isConnected) ||
+      (buttonEl && !buttonEl.isConnected) || examples.some(example => !example.isConnected)) return;
   const excludeSet = normalizeExcludeWords(finalExcludeWords);
 
   // Get phrases to hide from hide_1 field
@@ -773,16 +758,12 @@ export async function initPhraseHiding({
   const hiddenPhraseSpans = [];
 
   // Wrap phrases in example containers
-  exampleSelectors.forEach(selector => {
-    const container = resolveElement(selector);
-    if (!container) return;
-
-    // Store original HTML if not already stored
-    if (!container.dataset.originalHtml) {
-      container.dataset.originalHtml = container.innerHTML;
-    }
-
-    let html = container.innerHTML;
+  examples.forEach(container => {
+    // Snapshot once. A no-match field needs no DOM reconstruction or loss of
+    // existing edit/tooltip listeners.
+    const originalHtml = container.innerHTML;
+    if (!container.dataset.originalHtml) container.dataset.originalHtml = originalHtml;
+    let html = originalHtml;
 
     // Wrap each phrase with .hidden-phrase span (longest first to avoid partial matches)
     allPhrasesToHide.forEach(phrase => {
@@ -794,7 +775,7 @@ export async function initPhraseHiding({
       );
     });
 
-    container.innerHTML = html;
+    if (html !== originalHtml) container.innerHTML = html;
 
     // Ensure phrases have word-level spans with precomputed totals
     container.querySelectorAll('.hidden-phrase').forEach(span => {
@@ -807,6 +788,7 @@ export async function initPhraseHiding({
 
   // Add click handler to button if provided
   // Works together with initWordByWordBlur's handler - both fire on same button click
+  let clickCleanup = null;
   let keyboardCleanup = null;
   if (buttonEl) {
     // Use WeakMap to prevent duplicate handlers
@@ -827,13 +809,7 @@ export async function initPhraseHiding({
     }
 
     // Clean up existing handler if any
-    const existingHandler = phraseHidingClickRegistry.get(buttonEl);
-    if (existingHandler) {
-      buttonEl.removeEventListener('click', existingHandler.cleanup);
-    }
-
-    buttonEl.addEventListener('click', handlePhraseHidingClick);
-    phraseHidingClickRegistry.set(buttonEl, { cleanup: handlePhraseHidingClick });
+    clickCleanup = bindRevealClick(phraseHidingClickRegistry, buttonEl, handlePhraseHidingClick);
 
     // Set up keyboard shortcut if enabled
     if (keyboardKey) {
@@ -843,11 +819,7 @@ export async function initPhraseHiding({
 
   // Return cleanup function (optional, for advanced use cases)
   return () => {
-    const clickHandler = phraseHidingClickRegistry.get(buttonEl);
-    if (clickHandler) {
-      buttonEl.removeEventListener('click', clickHandler.cleanup);
-      phraseHidingClickRegistry.delete(buttonEl);
-    }
+    clickCleanup?.();
     if (keyboardCleanup) {
       keyboardCleanup();
     }

@@ -69,8 +69,16 @@ lifecycle:
   import { initWordByWordBlur, initPhraseHiding } from "./_blurReveal.js";
   import { wrapPronunciations } from "./_pronunciationTooltips.js";
   
+  // A reviewer can fire both ready and onShown, or replace this card while
+  // the exclusion media is loading. Keep this initializer tied to its owner.
+  const deContainer = document.getElementById("de-container");
+  const hintButton = document.getElementById("hint-button");
+  const isCurrent = () => deContainer && document.getElementById("de-container") === deContainer &&
+    document.getElementById("hint-button") === hintButton;
+  let initialized = false;
   async function initializeAll() {
-    const deContainer = document.getElementById("de-container");
+    if (initialized || !isCurrent()) return;
+    initialized = true;
     const toHideData = document.getElementById("toHideData");
     const note1 = document.getElementById("example1");
     
@@ -94,6 +102,7 @@ lifecycle:
       step: 1,
       keyboardKey: "8"
     });
+    if (!isCurrent()) return;
 
     if (!hasHide1Content) {
       await initWordByWordBlur({
@@ -103,12 +112,11 @@ lifecycle:
         keyboardKey: "8"
       });
     }
+    if (!isCurrent()) return;
     wrapPronunciations("#de-container", false);
 
     // Local tap/click reveal: tap blurred text to trigger the same behavior
     // as the Show Hint button (reveal-all by one step per interaction).
-    const hintButton = document.getElementById("hint-button");
-
     if (deContainer && hintButton && deContainer.dataset.localRevealAttached !== "true") {
       deContainer.dataset.localRevealAttached = "true";
 

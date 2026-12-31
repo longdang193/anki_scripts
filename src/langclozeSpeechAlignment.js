@@ -19,6 +19,14 @@ export function exactSpeechMatches(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) ||
       a.length > MAX_SPEECH_WORDS || b.length > MAX_SPEECH_WORDS) return [];
   const n = a.length, m = b.length, width = m + 1;
+  // With identical sequences, the sole zero-edit alignment is the diagonal.
+  // A correct recitation needs no dynamic-programming matrix (even for repeats).
+  if (!n || !m) return [];
+  if (n === m) {
+    let index = 0;
+    while (index < n && a[index] === b[index]) index++;
+    if (index === n) return Array.from({ length: n }, (_, index) => index);
+  }
   const f = new Uint16Array((n + 1) * width).fill(65535);
   const r = new Uint16Array(f.length).fill(65535);
   const ix = (i, j) => i * width + j;

@@ -92,6 +92,11 @@ assert.deepEqual(mixedTokens.map(({ text, isWhitespace, isTooltip, shouldConceal
   ["g", false, false, true], ["h", false, false, true],
 ], "unsorted block boundaries must advance through whitespace and unsplit tooltips");
 
+const longPassage = "wir gehen heute gemeinsam. ".repeat(5000);
+const longTokens = buildHintRevealTokens(longPassage, new Set(["gehen heute", "gehen", "heute", "wir", "gemeinsam"]));
+assert.equal(longTokens.filter(token => token.shouldConceal).length, 20000);
+assert.equal(longTokens.map(token => token.text).join(""), longPassage);
+
 await fs.rm(tempDir, { recursive: true, force: true });
 
 console.log("Hint reveal target matching regression tests passed");
