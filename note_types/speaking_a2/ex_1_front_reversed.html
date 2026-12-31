@@ -71,9 +71,9 @@ lifecycle:
   
   // A reviewer can fire both ready and onShown, or replace this card while
   // the exclusion media is loading. Keep this initializer tied to its owner.
-  const deContainer = document.getElementById("de-container");
+  const enContainer = document.getElementById("en-container");
   const hintButton = document.getElementById("hint-button");
-  const isCurrent = () => deContainer && document.getElementById("de-container") === deContainer &&
+  const isCurrent = () => enContainer && document.getElementById("en-container") === enContainer &&
     document.getElementById("hint-button") === hintButton;
   let initialized = false;
   async function initializeAll() {
@@ -82,11 +82,11 @@ lifecycle:
     const toHideData = document.getElementById("toHideData");
     const note1 = document.getElementById("example1");
     
-    if (deContainer) {
-      deContainer.dataset.originalText = deContainer.textContent.trim();
+    if (enContainer) {
+      enContainer.dataset.originalText = enContainer.textContent.trim();
     }
     
-    const selectors = ["#de-container"];
+    const selectors = ["#en-container"];
     if (note1) {
       selectors.push("#example1");
     }
@@ -96,8 +96,8 @@ lifecycle:
 
     await initPhraseHiding({
       hideFieldSelector: "#toHideData",
-      expressionSelector: "#de-container",
-      exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#de-container"],
+      expressionSelector: "#en-container",
+      exampleSelectors: hasHide1Content ? selectors : note1 ? ["#example1"] : ["#en-container"],
       button: "#hint-button",
       step: 1,
       keyboardKey: "8"
@@ -106,19 +106,19 @@ lifecycle:
 
     if (!hasHide1Content) {
       await initWordByWordBlur({
-        container: "#de-container",
+        container: "#en-container",
         button: "#hint-button",
         step: 1,
         keyboardKey: "8"
       });
     }
     if (!isCurrent()) return;
-    wrapPronunciations("#de-container", false);
+    wrapPronunciations("#en-container", false);
 
     // Local tap/click reveal: tap blurred text to trigger the same behavior
     // as the Show Hint button (reveal-all by one step per interaction).
-    if (deContainer && hintButton && deContainer.dataset.localRevealAttached !== "true") {
-      deContainer.dataset.localRevealAttached = "true";
+    if (enContainer && hintButton && enContainer.dataset.localRevealAttached !== "true") {
+      enContainer.dataset.localRevealAttached = "true";
 
       const handleLocalReveal = (e) => {
         const target = e.target && e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target;
@@ -135,8 +135,8 @@ lifecycle:
         }
       };
 
-      deContainer.addEventListener("click", handleLocalReveal, { passive: false });
-      deContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
+      enContainer.addEventListener("click", handleLocalReveal, { passive: false });
+      enContainer.addEventListener("touchend", handleLocalReveal, { passive: false });
     }
 
   }
