@@ -166,6 +166,45 @@ try {
       assert.equal(await hiddenSuffix("#meaning"),"");
     }
   }
+  // Sense labels in the headword distinguish dictionary entries, not lexical
+  // words. The user's excluded Bitte (a) must still be a named single target.
+  const originalExclusions=assets.get("/_blur-exclude-words.txt");
+  assets.set("/_blur-exclude-words.txt", originalExclusions+"\nBITTE\nbitten\nman\n");
+  for(const [word,base,variants,expected,headerExpected,initial] of [
+    ["Bitte (a)","Bitte","Bitte; Bitten","itte","itte",1],
+    ["Bitte (a)","Bitte","Bitte; Bitten","Bitte","Bitte",0],
+    ["<b>Bit</b>te (b)","bitte","Bitten","itte","itte",1],
+    ["Bitte (2)","","Bitte; Bitten","itte","itte",1],
+    ["Bitte (a)","bitten","Bitten","","a",0],
+    ["Bitte (Plan)","Bitte","Bitte; Bitten","","lan",1],
+    ["Bitte (B)","Bitte","Bitte; Bitten","","B",0],
+    ["man Bitte (a)","Bitte","Bitte; Bitten","","a",0],
+  ]) {
+    fixture=renderFront(initial,{show_reverse:"1",word,word_inf:base,word_variants:variants,
+      meaning:"die Bitte = request",de_1:"Ich habe noch eine Bitte.",en_1:"I have one more request."});
+    await page.goto("https://anki-reverse-fixture.test/");
+    await page.locator("#reverseWord[data-hint-ready]").waitFor();
+    assert.equal(await hiddenSuffix("#reverseWord"),headerExpected,word+" annotated header");
+    assert.equal(await hiddenSuffix("#meaning"),expected,word+" annotated meaning");
+    assert.equal(await hiddenSuffix("#contextShuffled"),expected,word+" annotated context");
+    if(expected) {
+      assert.equal(await page.locator("#reverseWord .exp-word[data-should-conceal=false]").last().innerText(),word.match(/\([^()]+\)$/)[0]);
+      await page.locator("#hintButton").click();
+      assert.equal(await hiddenSuffix("#reverseWord"),headerExpected.slice(1));
+      assert.equal(await hiddenSuffix("#meaning"),expected.slice(1));
+      assert.equal(await hiddenSuffix("#contextShuffled"),expected.slice(1));
+    }
+  }
+  // Aliases and repeated case variants should still mask, without expanding
+  // the override to unrelated exclusions or the label itself in context.
+  fixture=renderFront(0,{show_reverse:"1",word:"Bitte (a)",word_inf:"Bitte",word_variants:"Bitte; Bitten",
+    meaning:"die Bitte = request",de_1:"Man sagt Bitte (a), BITTEN und bitte.",en_1:"Visible translation"});
+  await page.goto("https://anki-reverse-fixture.test/");
+  await page.locator("#reverseWord[data-hint-ready]").waitFor();
+  assert.equal(await hiddenSuffix("#contextShuffled"),"BitteBITTENbitte");
+  assert.equal(await page.locator('#contextShuffled .exp-word[data-text="Man"]').innerText(),"Man");
+  assert.equal(await page.locator('#contextShuffled .exp-word[data-text="(a),"]').innerText(),"(a),");
+  assets.set("/_blur-exclude-words.txt",originalExclusions);
   // IMAGE_Q uses canonical cache fields rather than direct target values,
   // and deliberately starts with zero letters. It must opt into the same
   // explicit single-word override without altering its initial hint policy.
@@ -181,6 +220,15 @@ try {
     await page.locator("#hintButton").click();
     assert.equal(await hiddenSuffix("#contextShuffled"),word==="nur"?"uroch":"rbeiten");
   }
+  assets.set("/_blur-exclude-words.txt",originalExclusions+"\nBITTE\nbitten\n");
+  fixture=renderCard(imageFront,{image_question:"Question",word:"Bitte (a)",word_inf:"Bitte",word_variants:"Bitte; Bitten",meaning:"die Bitte = request",de_1:"Bitte und Bitten.",en_1:"Visible translation"});
+  await page.goto("https://anki-reverse-fixture.test/");
+  await page.locator("#contextShuffled .exp-word").first().waitFor();
+  assert.equal(await hiddenSuffix("#contextShuffled"),"BitteBitten");
+  assert.equal(await hiddenSuffix("#meaning"),"Bitte");
+  await page.locator("#hintButton").click();
+  assert.equal(await hiddenSuffix("#contextShuffled"),"itteitten");
+  assets.set("/_blur-exclude-words.txt",originalExclusions);
   // The actual listening/speaking fronts use standalone hide_1. Their
   // single-word choice wins, while a phrase and an empty field keep the
   // existing automatic exclusions and each card's initial-letter policy.

@@ -153,7 +153,10 @@ try {
   // mount the canonical reverse front at 60+ days and test its explicit nur.
   const nurFields={word:"nur",word_inf:"",word_variants:"",meaning:"nur = only, just",de_1:"Das kostet nur fünf Euro.",en_1:"It costs only five euros.",show_reverse:""};
   const phraseFields={...nurFields,word:"etwas herstellen",meaning:"etwas herstellen = to manufacture",de_1:"Wir wollen etwas herstellen.",en_1:"We want to manufacture something."};
-  for(const [note,expected,android] of [[nurFields,"ur",true],[nurFields,"ur",false],[phraseFields,"erstellen",true],[phraseFields,"erstellen",false]]) {
+  const bitteFields={...nurFields,word:"Bitte (a)",word_inf:"Bitte",word_variants:"Bitte; Bitten",meaning:"die Bitte = request",de_1:"Ich habe noch eine Bitte.",en_1:"I have one more request."};
+  const originalExclusions=assets.get("/_blur-exclude-words.txt");
+  assets.set("/_blur-exclude-words.txt", originalExclusions+"\nBITTE\n");
+  for(const [note,expected,android] of [[nurFields,"ur",true],[nurFields,"ur",false],[phraseFields,"erstellen",true],[phraseFields,"erstellen",false],[bitteFields,"itte",true],[bitteFields,"itte",false]]) {
     const nurPage=await context.newPage();
     await nurPage.addInitScript(android=>{
       if(android) {
@@ -183,6 +186,7 @@ try {
     await nurPage.close();
   }
 
+  assets.set("/_blur-exclude-words.txt",originalExclusions);
   const lookup = createHash("sha256")
     .update(JSON.stringify([fields.word, fields.de_1, fields.meaning, true, true]))
     .digest("hex");

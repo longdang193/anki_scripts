@@ -55,6 +55,26 @@ const LETTER_OR_NUMBER_RX = /[\p{L}\p{N}]/u;
 const TOOLTIP_PLACEHOLDER_RX = /^__HINT_TOOLTIP_(\d+)__$/;
 const TOKEN_SPLIT_RX = /__HINT_TOOLTIP_\d+__|\s+|(?:(?!__HINT_TOOLTIP_\d+__)[^\s])+/g;
 const VALUE_SPLIT_RX = /[;\n,]/;
+const SINGLE_LEXICAL_WORD_RX = /^\p{L}[\p{L}\p{M}]*$/u;
+// Dictionary sense suffixes such as Bitte (a) or in (1). Only recognize
+// this narrow convention when a separate base/variant confirms the word.
+// A real parenthesized expression (e.g. Plan (B)) stays ordinary text.
+const ANNOTATED_SINGLE_WORD_RX = /^\s*(\p{L}[\p{L}\p{M}]*)[^\S\r\n]+\(([a-z]|[0-9]+)\)\s*$/u;
+
+function annotatedSingleTarget(primary, hideTokens) {
+  const match = typeof primary === "string" && ANNOTATED_SINGLE_WORD_RX.exec(primary);
+  if (!match || !hideTokens.has(match[1].toLowerCase())) return null;
+  return { word: match[1].toLowerCase(), marker: match[2] };
+}
+
+function senseMarkerStart(text, target) {
+  // Tooltip placeholders are not lexical content. Preserve UTF-16 offsets
+  // while checking whether the dedicated answer matches this exact target.
+  const rendered = text.replace(/__HINT_TOOLTIP_\d+__/g, value => " ".repeat(value.length));
+  const match = ANNOTATED_SINGLE_WORD_RX.exec(rendered);
+  return match && match[1].toLowerCase() === target.word && match[2] === target.marker
+    ? rendered.lastIndexOf("(") : -1;
+}
 
 const BLOCK_BOUNDARY_TAGS = new Set([
   "address", "article", "aside", "blockquote", "caption", "dd", "details", "dialog",
@@ -656,6 +676,7 @@ function initProgressiveMode(
   keyboardKey,
   cachedButton,
   singleWordOverrides,
+  annotatedTarget,
   isCurrent
 ) {
   const noExclusions = new Set();
@@ -684,8 +705,9 @@ function initProgressiveMode(
     // pronunciation annotations, so formatting does not change this policy.
     const concealAll = container.hasAttribute("data-hint-conceal-all");
     const tokens = buildHintRevealTokens(text, concealAll ? noExclusions : hideTokens, wordBoundaryOffsets);
-    const singleAnswerWord = concealAll && tokens.reduce((count, token) =>
-      count + (token.shouldConceal ? (token.text.match(/\p{L}[\p{L}\p{M}]*/gu) || []).length : 0), 0) === 1;
+    const markerStart = concealAll && annotatedTarget ? senseMarkerStart(text, annotatedTarget) : -1;
+    const singleAnswerWord = concealAll && (markerStart >= 0 || tokens.reduce((count, token) =>
+      count + (token.shouldConceal ? (token.text.match(/\p{L}[\p{L}\p{M}]*/gu) || []).length : 0), 0) === 1);
     const editsByTextNode = new Map();
     let streamOffset = 0;
     let segmentIndex = 0;
@@ -709,7 +731,8 @@ function initProgressiveMode(
         id: ++nextGroupId,
         text: token.text,
         revealed: startRevealed,
-        shouldConceal: token.shouldConceal && !groupExcludeSet.has(token.text.toLowerCase()),
+        shouldConceal: token.shouldConceal && (markerStart < 0 || tokenStart < markerStart) &&
+          !groupExcludeSet.has(token.text.toLowerCase()),
         excludeSet: groupExcludeSet,
         // A formatting split is not a word boundary. Real whitespace and
         // subsequent content must follow this token in the same text run.
@@ -1018,17 +1041,22 @@ export async function initHintReveal({
   const primaryTarget = hasExplicitTargets ? hideTargetValues[0]
     : hideTargets[0]?.field === "word" ? readValue("word")
     : hideTargets.length === 1 && hideTargets[0]?.field === "hide_1" ? readValue("hide_1") : "";
-  const singleWord = /^\p{L}[\p{L}\p{M}]*$/u;
+  const annotatedTarget = annotatedSingleTarget(primaryTarget, hideTokens);
   const singleWordOverrides = new Set();
-  if (typeof primaryTarget === "string" && singleWord.test(primaryTarget.trim())) {
+  if (annotatedTarget) {
+    // The bare, corroborated word is already present in hideTokens. Do not
+    // match its sense label as part of a phrase in contextual text.
+    hideTokens.delete(primaryTarget.trim().toLowerCase());
+  }
+  if (annotatedTarget || (typeof primaryTarget === "string" && SINGLE_LEXICAL_WORD_RX.test(primaryTarget.trim()))) {
     // Only named single-word candidates can override exclusions, and only
     // in the renderer's matching groups. Phrase-internal stopwords,
     // unrelated context and automatic masking keep their existing rules.
-    for (const token of hideTokens) if (singleWord.test(token)) singleWordOverrides.add(token);
+    for (const token of hideTokens) if (SINGLE_LEXICAL_WORD_RX.test(token)) singleWordOverrides.add(token);
   }
 
   // Progressive mode (default)
-  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, cachedButton, singleWordOverrides, isCurrent);
+  const cleanup = initProgressiveMode(containers, hideTokens, excludeSet, step, initialReveal, keyboardKey, cachedButton, singleWordOverrides, annotatedTarget, isCurrent);
 
   if (cachedButton) {
     for (let index = 0; index < pendingKeyboardPresses.count; index++) {
