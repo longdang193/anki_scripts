@@ -83,9 +83,9 @@ export function boldMatchingContext(data = {}) {
 
   document.querySelectorAll(".hide_context").forEach((element) => {
     if (isProcessed(element, "processedBold")) return;
-    // Source-grounded emphasis from Vocabulary Capture is authoritative. Do not
-    // add other occurrences or nest new bold nodes in the exported evidence.
-    if (element.querySelector('b[data-vocab-capture="1"]')) {
+    // Vocabulary Capture's explicit manual choices (including no bold text)
+    // and source-grounded bold nodes are authoritative.
+    if (element.querySelector('span[data-vocab-capture-emphasis="manual"], b[data-vocab-capture="1"]')) {
       markProcessed(element, "processedBold");
       return;
     }

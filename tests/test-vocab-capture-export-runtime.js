@@ -54,7 +54,39 @@ try {
     assert.equal(await tag.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,"long visible tag wraps instead of overflowing");
     await show(back,{...fields,word:"Zweifel",de_1:'<b data-vocab-capture="1">Zweifel</b> hatte er, aber Zweifel verschwanden.'});
     assert.equal(await page.locator('.hide_context b').count(),1,"verified occurrence is authoritative; fallback does not bold unrelated repetition");
-    await show(back,{...fields,word:"Zweifel",de_1:"Zweifel hatte er."});assert.equal(await page.locator('.hide_context b').textContent(),"Zweifel","legacy literal highlighting still works");
+    for(const template of [front,back]) {
+      const prefix="Zweifel hatte er, doch ";
+      const suffix=" blieben. &amp; &lt;script&gt; &quot;Text&quot;.";
+      const manual=text=>`<span data-vocab-capture-emphasis="manual">${text}</span>`;
+      const expected="Zweifel hatte er, doch Zweifel blieben. & <script> \"Text\".";
+      for(const [html,expectedBold] of [
+        [manual(prefix+'<b data-vocab-capture="1">Zweifel</b>'+suffix),["Zweifel"]],
+        [manual(prefix+"Zweifel"+suffix),[]],
+      ]) {
+        await show(template,{...fields,word:"Zweifel",de_1:html});
+        const example=page.locator('.hide_context').filter({has:page.locator('[data-vocab-capture-emphasis="manual"]')});
+        assert.equal(await example.textContent().then(text=>text.trim()),expected);
+        assert.deepEqual(await example.locator('b').allTextContents(),expectedBold,"manual emphasis (including none) is authoritative");
+        if(expectedBold.length) {
+          assert.equal(await example.locator('b').evaluate(el=>el.previousSibling.textContent),prefix,"only the second occurrence is bold");
+        }
+        assert.equal(await example.locator('script').count(),0,"escaped text is not executable markup");
+        await page.evaluate(async()=>{
+          const {boldMatchingContext}=await import("/_contextHighlighter.js");
+          boldMatchingContext({word:"Zweifel"});
+          boldMatchingContext({word:"Zweifel"});
+        });
+        assert.deepEqual(await example.locator('b').allTextContents(),expectedBold,"repeated decoration cannot change manual emphasis");
+        assert.equal(await example.textContent().then(text=>text.trim()),expected);
+      }
+      for(const de_1 of [
+        "Zweifel hatte er, doch Zweifel blieben.",
+        '<span data-vocab-capture-emphasis="automatic">Zweifel hatte er, doch Zweifel blieben.</span>',
+      ]) {
+        await show(template,{...fields,word:"Zweifel",de_1});
+        assert.deepEqual(await page.locator('.hide_context b').allTextContents(),["Zweifel","Zweifel"],"legacy text and non-manual markers still use literal fallback");
+      }
+    }
     await context.close();
   }
 }finally{await browser.close();}
